@@ -14344,7 +14344,7 @@ async function mktTab(t){
       const lineTxt = lines.length ? '<br><span style="font-size:11px;color:#555">' + lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)).join('<br>') + '</span>' : '';
       const who = (r.party_name ? '🏬 '+esc(r.party_name) : '') + (r.retailer_name ? (r.party_name?'<br>':'') + '🏪 '+esc(r.retailer_name) : '') || '—';
       const cn = r.cn_no ? `<a href="#" onclick="event.preventDefault();window.__cnFocus='${r.credit_note_id}';mktTab('cn')"><b>${esc(r.cn_no)}</b></a><br><span style="font-size:11px;color:${CN_ST_COL[r.cn_status]||'#555'}">${CN_ST_LBL[r.cn_status]||r.cn_status}</span>`
-                 : (MKT_CN_CATS.includes(r.category) && r.party_id ? '<span style="font-size:11px;color:#999">issued on approval</span>' : '—');
+                 : (MKT_CN_CATS.includes(r.category) && r.party_id ? (r.status==='APPROVED' ? '<span style="font-size:11px;color:#b3382c">credit note deleted</span>' : r.status==='REJECTED' ? '—' : '<span style="font-size:11px;color:#999">issued on approval</span>') : '—');
       return `<tr><td><b>${esc(r.req_code)}</b></td><td>${esc(mktCatLbl(r.category))}</td><td class="amount">${inr(r.amount)}</td>
         <td>${esc(r.description||'—')}${lineTxt}${r.utilization?'<br><span style="font-size:11px;color:#777">'+esc(r.utilization)+'</span>':''}</td><td style="font-size:12px;">${who}</td>
         <td>${r.category==='SAMPLING' ? `<span style="font-size:11px;color:#777">credit note date</span><br><b>${r.date_from||'—'}</b>` : (r.date_from?`<b>${r.date_from}</b><br>to <b>${r.date_to}</b>`:(r.period||'—'))}${r.needed_by?'<br><span style="font-size:11px;color:#777">needed by '+r.needed_by+'</span>':''}</td>
@@ -14514,6 +14514,7 @@ async function mktCnTab(B){
     if (r.status==='ISSUED' && canMktApprove()) acts.push(`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="mktCnDecide('${r.id}',true)">✔ Approve</button>`, `<button class="mini" style="color:#c0392b" onclick="mktCnDecide('${r.id}',false)">Reject</button>`);
     if (r.status==='APPROVED' && left>0.004 && canMktApprove()) acts.push(`<button class="mini" onclick="mktCnApply('${r.party_id}')" title="Adjust against the distributor's open bills now">Adjust now</button>`);
     if (isDir() && (r.status==='ISSUED' || r.status==='APPROVED')) acts.push(`<button class="mini" style="color:#c0392b" onclick="mktCnCancel('${r.id}','${esc(r.cn_no)}')">Cancel</button>`);
+    if (isDir()) acts.push(`<button class="mini" style="color:#c0392b" onclick="mktCnDelete('${r.id}')" title="Delete this credit voucher entirely">🗑 Delete</button>`);   // v96
     return `<tr${window.__cnFocus===r.id?' style="background:#fff8e1"':''}><td><b>${esc(r.cn_no)}</b><br><span style="font-size:11px;color:#777">${r.cn_date}</span></td><td>${esc(mktCatLbl(r.category))}</td>
       <td>${r.retailer_name?'🏪 <b>'+esc(r.retailer_name)+'</b>'+(r.retailer_area?'<br><span style="font-size:11px;color:#777">'+esc(r.retailer_area)+'</span>':''):'🏬 <b>'+esc(r.party_name||'')+'</b><br><span style="font-size:11px;color:#777">distributor</span>'}</td>
       <td>🏬 ${esc(r.party_name||'')}<br><span style="font-size:11px;color:#777">${esc(r.party_code||'')}${r.party_city?' · '+esc(r.party_city):''}</span></td>
@@ -14537,6 +14538,14 @@ async function mktCnApply(partyId){
   if (error){ alert('Failed: ' + error.message); return; }
   await mktTab('cn');
   alert(Number(data) > 0.004 ? '₹ ' + inr(data) + ' adjusted against open bills.' : 'Nothing to adjust yet — no basic is outstanding on an approved bill.');
+}
+async function mktCnDelete(id){
+  const r = (window.__mktCns||[]).find(x=>x.id===id) || {};
+  const adj = Number(r.adjusted_amount||0);
+  if (!confirm('Delete credit voucher ' + (r.cn_no||'') + ' for ₹ ' + inr(r.amount||0) + ' entirely?' + (adj > 0.004 ? '\n\n₹ ' + inr(adj) + ' already adjusted on ' + (r.party_name||'the distributor') + "'s bills is reversed — the distributor owes it again." : '') + (r.req_code ? '\nThe budget request ' + r.req_code + ' stays, without a credit note.' : '') + '\n\nThis cannot be undone.')) return;
+  const { error } = await db.schema('sales').rpc('mkt_cn_delete', { p_id: id });
+  if (error){ alert('Could not delete: ' + error.message); return; }
+  mktTab('cn');
 }
 async function mktCnCancel(id, no){
   const note = prompt('Cancel credit note ' + no + '?\nAny amount already adjusted on bills is reversed and the distributor owes it again.\nReason:', '');
