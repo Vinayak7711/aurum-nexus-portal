@@ -103,6 +103,10 @@
   /* asset register: whole table on one screen, actions wrap in their own cell   v77b */
   #asset-table{table-layout:fixed; width:100%; font-size:12px;} #asset-table th{font-size:11px; white-space:normal;} #asset-table td{vertical-align:top; overflow-wrap:anywhere; padding:8px 6px;}
   #asset-table td.amount{white-space:nowrap; overflow-wrap:normal; padding-right:6px;} #asset-table td .acts{display:flex; flex-wrap:wrap; gap:3px;} #asset-table td .mini{display:inline-block; width:auto; margin:0; flex:0 0 auto; font-size:10.5px; padding:2px 6px;}
+  /* Marketing: budget requests & credit notes at one glance — no sideways scrolling   v95 */
+  .mkt-fit{table-layout:fixed; width:100%; font-size:11.5px;} .mkt-fit th{font-size:10.5px; white-space:normal; padding:8px 5px;} .mkt-fit td{vertical-align:top; overflow-wrap:anywhere; padding:7px 5px; line-height:1.35;}
+  .mkt-fit td.amount{white-space:nowrap; overflow-wrap:normal;} .mkt-fit td .acts{display:flex; flex-wrap:wrap; gap:3px;} .mkt-fit td .mini{display:inline-block; width:auto; margin:0; flex:0 0 auto; font-size:10.5px; padding:2px 6px; white-space:nowrap;}
+  .mkt-fit .btn.sm{font-size:10.5px; padding:3px 7px;}
   #rm-store-table select{max-width:100%; font-size:10.5px; padding:2px 4px; margin-top:2px;}
   #rm-store-table td .mini{font-size:10.5px; padding:3px 6px; display:block; width:100%; margin:0 0 3px; text-align:center;}
   #rm-store-table .rm-name{font-size:11px; color:#555;}
@@ -14325,17 +14329,17 @@ async function mktTab(t){
     }
     const stColor={PENDING_APPROVAL:'#7a5c10',APPROVED:'#1f7a4d',REJECTED:'#b3382c'};
     const stLabel={PENDING_APPROVAL:'Pending',APPROVED:'Approved',REJECTED:'Rejected'};
-    html+='<div class="table-scroll"><table><thead><tr><th>Code</th><th>Category</th><th class="amount">Amount ₹</th><th>Purpose / utilisation</th><th>Distributor / retailer</th><th>Date / time frame</th><th>Raised by</th><th>Status · approved by</th><th>Credit note</th><th>Action</th></tr></thead><tbody>';
+    html+='<div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:8%"><col style="width:7%"><col style="width:7%"><col style="width:17%"><col style="width:12%"><col style="width:9%"><col style="width:9%"><col style="width:11%"><col style="width:8%"><col style="width:12%"></colgroup><thead><tr><th>Code</th><th>Category</th><th class="amount">Amount ₹</th><th>Purpose / utilisation</th><th>Distributor / retailer</th><th>Date / time frame</th><th>Raised by</th><th>Status · approved by</th><th>Credit note</th><th>Action</th></tr></thead><tbody>';
     html+=(data||[]).map(r=>{
       const st=`<span style="font-weight:700;color:${stColor[r.status]||'#555'}">${stLabel[r.status]||r.status}</span>`;
       const decided = r.status!=='PENDING_APPROVAL' ? `<br><span style="font-size:11px;color:#555">${r.status==='APPROVED'?'approved':'rejected'} by <b>${esc(r.decided_by_name||'—')}</b><br>${fmtDT(r.decided_at)}${r.decision_note?'<br><span style="color:#777">'+esc(r.decision_note)+'</span>':''}</span>` : '<br><span style="font-size:11px;color:#999">not yet approved</span>';
       const mine = r.requested_by===me.id;
       const parts=[];
-      if(r.status==='PENDING_APPROVAL' && canMktApprove()) parts.push(`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="mktReqDecide('${r.id}',true)">✔ Approve</button> <button class="mini" style="color:#c0392b" onclick="mktReqDecide('${r.id}',false)">Reject</button>`);
+      if(r.status==='PENDING_APPROVAL' && canMktApprove()) parts.push(`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="mktReqDecide('${r.id}',true)">✔ Approve</button>`, `<button class="mini" style="color:#c0392b" onclick="mktReqDecide('${r.id}',false)">✕ Reject</button>`);
       if(r.status==='PENDING_APPROVAL' && (isDir() || mine) && canMktRequest()) parts.push(`<button class="mini" onclick="mktReqEdit('${r.id}')" title="Edit this request">✏️ Edit</button>`);
       if(isDir() || (mine && r.status==='PENDING_APPROVAL')) parts.push(`<button class="mini" style="color:#c0392b" onclick="mktReqDelete('${r.id}')" title="Delete this request">🗑 Delete</button>`);
       parts.push(`<button class="mini" onclick="mktReqPrint('${r.id}')" title="Print / save PDF">🖨 Print</button>`);
-      const act = `<div style="display:flex;flex-wrap:wrap;gap:4px;">${parts.join(' ')}</div>`;
+      const act = `<div class="acts">${parts.join('')}</div>`;
       const lines = Array.isArray(r.lines) ? r.lines : [];
       const lineTxt = lines.length ? '<br><span style="font-size:11px;color:#555">' + lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)).join('<br>') + '</span>' : '';
       const who = (r.party_name ? '🏬 '+esc(r.party_name) : '') + (r.retailer_name ? (r.party_name?'<br>':'') + '🏪 '+esc(r.retailer_name) : '') || '—';
@@ -14497,7 +14501,7 @@ async function mktCnTab(B){
       ${tile('Adjusted on bills', '₹ '+inr(sum(appr,'adjusted_amount')), '', 'deducted from distributor outstanding', 'APPROVED')}
       ${tile('Still to adjust', '₹ '+inr(sum(appr,'amount')-sum(appr,'adjusted_amount')), (sum(appr,'amount')-sum(appr,'adjusted_amount'))>0.004?'#b26a00':'#1f7a4d', 'waits for the next bill', 'PENDING_ADJ')}
     </div>
-    <div class="table-scroll"><table><thead><tr><th>Credit note</th><th>Category</th><th>Issued to</th><th>Deducted from</th><th>Details</th><th class="amount">Amount ₹</th><th class="amount">Adjusted ₹</th><th>Status · issued / approved by</th><th>Action</th></tr></thead><tbody>`;
+    <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:9%"><col style="width:8%"><col style="width:12%"><col style="width:11%"><col style="width:18%"><col style="width:8%"><col style="width:9%"><col style="width:14%"><col style="width:11%"></colgroup><thead><tr><th>Credit note</th><th>Category</th><th>Issued to</th><th>Deducted from</th><th>Details</th><th class="amount">Amount ₹</th><th class="amount">Adjusted ₹</th><th>Status · issued / approved by</th><th>Action</th></tr></thead><tbody>`;
   html += shown.map(r=>{
     const lines = Array.isArray(r.lines) ? r.lines : [];
     const det = (r.description ? esc(r.description) : '') + (lines.length ? '<br><span style="font-size:11px;color:#555">' + lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)+' (MRP '+inr(l.mrp)+' less '+Number(l.disc_pct)+'%)').join('<br>') + '</span>' : '') + (r.req_code ? '<br><span style="font-size:10.5px;color:#999">request '+esc(r.req_code)+(r.requested_by_name?' · '+esc(r.requested_by_name):'')+'</span>' : '');
@@ -14513,8 +14517,8 @@ async function mktCnTab(B){
     return `<tr${window.__cnFocus===r.id?' style="background:#fff8e1"':''}><td><b>${esc(r.cn_no)}</b><br><span style="font-size:11px;color:#777">${r.cn_date}</span></td><td>${esc(mktCatLbl(r.category))}</td>
       <td>${r.retailer_name?'🏪 <b>'+esc(r.retailer_name)+'</b>'+(r.retailer_area?'<br><span style="font-size:11px;color:#777">'+esc(r.retailer_area)+'</span>':''):'🏬 <b>'+esc(r.party_name||'')+'</b><br><span style="font-size:11px;color:#777">distributor</span>'}</td>
       <td>🏬 ${esc(r.party_name||'')}<br><span style="font-size:11px;color:#777">${esc(r.party_code||'')}${r.party_city?' · '+esc(r.party_city):''}</span></td>
-      <td style="font-size:12px;max-width:280px;">${det||'—'}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td><td class="amount">${inr(r.adjusted_amount)}${adjOn?'<br><span style="font-size:10.5px;color:#777">'+adjOn+'</span>':''}</td><td style="font-size:12px;">${st}</td>
-      <td style="white-space:nowrap">${acts.join(' ')}</td></tr>`;
+      <td>${det||'—'}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td><td class="amount">${inr(r.adjusted_amount)}${adjOn?'<br><span style="font-size:10.5px;color:#777">'+adjOn+'</span>':''}</td><td style="font-size:12px;">${st}</td>
+      <td><div class="acts">${acts.join('')}</div></td></tr>`;
   }).join('') || `<tr><td colspan="9" style="color:#777">${rows.length?'Nothing under this filter.':'No credit notes yet — approve a sampling or retailer-promotion budget request to issue one.'}</td></tr>`;
   B.innerHTML = html + '</tbody></table></div>';
   window.__cnFocus = null;
