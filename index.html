@@ -12642,6 +12642,7 @@ async function apprView(kind, id){
       ['Amount', '<b>₹ '+inr(r.amount)+'</b><br><span style="font-size:11px;color:#777">'+esc(inrWords(r.amount))+'</span>'],
       ['Purpose', esc(r.description||'—')], ['Utilisation', esc(r.utilization||'—')], ['For period', r.period||'—'], ['Needed by', r.needed_by||'—'],
       ['Distributor', esc(r.party_name||'—')], ['Retailer', esc(r.retailer_name||'—')],
+      ['Spot promotion', r.category==='SPOT_PROMOTION' ? Number(r.days||0)+' day(s) · '+esc(r.spot_person||'—') : '—'],
       ['Sampling', Array.isArray(r.lines)&&r.lines.length ? r.lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)+' = ₹ '+inr(l.value)).join('<br>') : '—'],
       ['Requested by', esc(r.requested_by_name||'—')], ['Status', 'AWAITING APPROVAL']];
   } else if (kind === 'slip'){
@@ -14317,7 +14318,7 @@ async function mktTab(t){
     let html='';
     if(canMktRequest()){
       html+=`<div class="card" id="mr-card" style="margin-bottom:14px;max-width:760px;"><h3 style="font-size:15px;" id="mr-title">Request a marketing budget</h3>
-       <p style="font-size:12px;color:#777;margin:2px 0 10px;">Pick the category first. <b>Sampling</b> asks for the brand, SKU and bottles taken and the distributor they were taken from — the value is MRP less a discount % you set for that credit note (usually ${MKT_CN_DISC}%) and a credit note is issued on approval. <b>Window hiring, board / digital board and spot sales promotion</b> ask for the retailer and the distributor — a credit voucher of the amount is issued to the retailer and deducted from the distributor's bill. Other categories are plain budget requests. The Director or Accounts approve or reject.</p>
+       <p style="font-size:12px;color:#777;margin:2px 0 10px;">Pick the category first. <b>Sampling</b> asks for the brand, SKU and bottles taken and the distributor they were taken from — the value is MRP less a discount % you set for that credit note (usually ${MKT_CN_DISC}%) and a credit note is issued on approval. <b>Window hiring and board / digital board</b> ask for the retailer, the distributor and a photograph — a credit voucher of the amount is issued to the retailer and deducted from the distributor's bill. <b>Spot sales promotion</b> has no amount: it records the retailer, the number of days and the assigned spot salesperson. Other categories are plain budget requests. The Director or Accounts approve or reject.</p>
        <div class="row2c"><div><label>Category *</label><select id="mr-cat" onchange="mktReqCatChange()">${mktCatOpts(true)}</select></div>
        <div><label>Amount ₹ <span id="mr-amt-note" style="font-weight:normal;color:#999;font-size:10.5px;"></span></label><input type="number" id="mr-amt" min="0" step="any"></div></div>
        <div id="mr-dyn"></div>
@@ -14346,8 +14347,9 @@ async function mktTab(t){
       const who = ((r.party_name ? '🏬 '+esc(r.party_name) : '') + (r.retailer_name ? (r.party_name?'<br>':'') + '🏪 '+esc(r.retailer_name) : '') || '—') + mktPhotoThumb(r.photo_path, 'Photograph attached — tap to enlarge');
       const cn = r.cn_no ? `<a href="#" onclick="event.preventDefault();window.__cnFocus='${r.credit_note_id}';mktTab('cn')"><b>${esc(r.cn_no)}</b></a><br><span style="font-size:11px;color:${CN_ST_COL[r.cn_status]||'#555'}">${CN_ST_LBL[r.cn_status]||r.cn_status}</span>`
                  : (MKT_CN_CATS.includes(r.category) && r.party_id ? (r.status==='APPROVED' ? '<span style="font-size:11px;color:#b3382c">credit note deleted</span>' : r.status==='REJECTED' ? '—' : '<span style="font-size:11px;color:#999">issued on approval</span>') : '—');
-      return `<tr><td><b>${esc(r.req_code)}</b></td><td>${esc(mktCatLbl(r.category))}</td><td class="amount">${inr(r.amount)}</td>
-        <td>${esc(r.description||'—')}${lineTxt}${r.utilization?'<br><span style="font-size:11px;color:#777">'+esc(r.utilization)+'</span>':''}</td><td style="font-size:12px;">${who}</td>
+      const spot = r.category==='SPOT_PROMOTION' ? `<br><span style="font-size:11px;color:#555">📅 <b>${Number(r.days||0)}</b> day${Number(r.days)===1?'':'s'} · 👤 <b>${esc(r.spot_person||'—')}</b></span>` : '';
+      return `<tr><td><b>${esc(r.req_code)}</b></td><td>${esc(mktCatLbl(r.category))}</td><td class="amount">${r.category==='SPOT_PROMOTION' ? '<span style="color:#777">'+Number(r.days||0)+' day'+(Number(r.days)===1?'':'s')+'</span>' : inr(r.amount)}</td>
+        <td>${esc(r.description||'—')}${lineTxt}${spot}${r.utilization?'<br><span style="font-size:11px;color:#777">'+esc(r.utilization)+'</span>':''}</td><td style="font-size:12px;">${who}</td>
         <td>${r.category==='SAMPLING' ? `<span style="font-size:11px;color:#777">credit note date</span><br><b>${r.date_from||'—'}</b>` : (r.date_from?`<b>${r.date_from}</b><br>to <b>${r.date_to}</b>`:(r.period||'—'))}${r.needed_by?'<br><span style="font-size:11px;color:#777">needed by '+r.needed_by+'</span>':''}</td>
         <td><b>${esc(r.requested_by_name||'—')}</b><br><span style="font-size:11px;color:#777">${fmtDT(r.created_at)}</span></td><td>${st}${decided}</td><td>${cn}</td><td>${act}</td></tr>`;
     }).join('')||'<tr><td colspan="10" style="color:#777">No budget requests yet.</td></tr>';
@@ -14358,7 +14360,7 @@ async function mktTab(t){
   if(t==='cn'){ await mktCnTab(B); }
 }
 /* ===== Marketing credit notes — sampling (MRP less 5%) and retailer credit vouchers, deducted from the distributor's bills   v93 / v94 ===== */
-const MKT_CN_CATS = ['SAMPLING','WINDOW_HIRING','DIGITAL_BOARD','SPOT_PROMOTION'];
+const MKT_CN_CATS = ['SAMPLING','WINDOW_HIRING','DIGITAL_BOARD'];   // v98: spot sales promotion carries days + salesperson, no amount / credit note
 const MKT_CN_DISC = 5;
 const CN_ST_COL = { ISSUED:'#7a5c10', APPROVED:'#1f7a4d', REJECTED:'#b3382c', CANCELLED:'#777' };
 const MKT_PHOTO_BUCKET = 'mkt-photos';   // v97: photograph of the window / board, required for Window hiring and Board / digital board
@@ -14437,6 +14439,17 @@ function mktReqCatChange(){
         <div id="mr-photo-prev" style="margin-top:6px;">${hasOld ? mktPhotoThumb(E0.photo_path, 'Photograph already attached') + '<span style="font-size:11px;color:#777">Photograph already attached — choose a file only to replace it.</span>' : ''}</div>
         <div style="font-size:10.5px;color:#999;margin-top:2px;">Required — the request cannot be submitted without it. It appears on the credit voucher for reference while approving.</div></div>` : ''}
       <p style="font-size:11.5px;color:#777;margin:8px 0 0;">On approval a credit voucher of the amount is issued in the retailer's name: the retailer deducts it from the distributor's bill, and the distributor deducts the same amount from his outstanding to Aurum once Accounts / the Director approve the credit note.</p></div>`;
+  } else if (cat === 'SPOT_PROMOTION'){
+    if ($('mr-frame')) $('mr-frame').classList.remove('hidden');
+    amt.readOnly = true; amt.style.background = '#f4f1e8'; amt.value = ''; aNote.textContent = '(no amount — days and the salesperson instead)';
+    const E0 = window.__mrEditRow || {}; const P = window.__mktPick || {};
+    const smOpts = '<option value="">— choose the spot salesperson —</option>' + (P.salesmen||[]).map(u=>`<option value="${u.id}" ${E0.spot_user_id===u.id?'selected':''}>${esc(u.name)}${u.login?' · '+esc(u.login):''}</option>`).join('') + `<option value="__OTHER" ${(E0.spot_person && !E0.spot_user_id)?'selected':''}>Other — type the name</option>`;
+    D.innerHTML = `<div class="card" style="background:#faf6ea;padding:12px;margin:0 0 10px;">
+      <div class="row2c"><div><label>Distributor *</label><select id="mr-party" onchange="$('mr-ret').innerHTML=mktRetOpts(this.value,'',false)">${mktDistOpts('')}</select></div>
+        <div><label>Retailer where the promotion is done *</label><select id="mr-ret">${mktRetOpts('','',false)}</select></div></div>
+      <div class="row2c" style="margin-top:8px;"><div><label>Number of days *</label><input type="number" id="mr-days" min="1" step="1" placeholder="e.g. 3" value="${E0.days||''}"></div>
+        <div><label>Assigned spot salesperson *</label><select id="mr-spot" onchange="$('mr-spot-name').style.display=this.value==='__OTHER'?'':'none'">${smOpts}</select><input type="text" id="mr-spot-name" placeholder="Type the salesperson's name" value="${esc((E0.spot_person && !E0.spot_user_id)?E0.spot_person:'')}" style="margin-top:6px;${(E0.spot_person && !E0.spot_user_id)?'':'display:none'}"></div></div>
+      <p style="font-size:11.5px;color:#777;margin:8px 0 0;">A spot sales promotion has no amount and no credit voucher — it records where it is done, for how many days and who is assigned. The Director or Accounts approve it.</p></div>`;
   } else {
     if ($('mr-frame')) $('mr-frame').classList.remove('hidden');
     D.innerHTML = '';
@@ -14485,7 +14498,8 @@ async function mktReqPrint(id){
     <table><tbody>
       <tr><th style="width:26%;text-align:left">Request no.</th><td><b>${esc(r.req_code)}</b></td><th style="width:18%;text-align:left">Category</th><td>${esc(mktCatLbl(r.category))}</td></tr>
       <tr><th style="text-align:left">${r.category==='SAMPLING'?'Credit note date':'Budget time frame'}</th><td>${r.category==='SAMPLING'?(r.date_from||'—'):(r.date_from?r.date_from+' to '+r.date_to:(r.period||'—'))}</td><th style="text-align:left">Needed by</th><td>${r.needed_by||'—'}</td></tr>
-      <tr><th style="text-align:left">Amount</th><td colspan="3"><b style="font-size:15px">₹ ${inr(r.amount)}</b><br><span style="font-size:11px;color:#555">${esc(inrWords(r.amount))}</span></td></tr>
+      ${r.category==='SPOT_PROMOTION' ? `<tr><th style="text-align:left">Days</th><td><b>${Number(r.days||0)}</b></td><th style="text-align:left">Spot salesperson</th><td><b>${esc(r.spot_person||'—')}</b></td></tr>`
+        : `<tr><th style="text-align:left">Amount</th><td colspan="3"><b style="font-size:15px">₹ ${inr(r.amount)}</b><br><span style="font-size:11px;color:#555">${esc(inrWords(r.amount))}</span></td></tr>`}
       ${r.party_name?`<tr><th style="text-align:left">Distributor</th><td colspan="3">${esc(r.party_name)} (${esc(r.party_code||'')})</td></tr>`:''}
       ${r.retailer_name?`<tr><th style="text-align:left">Retailer</th><td colspan="3">${esc(r.retailer_name)} (${esc(r.retailer_code||'')})</td></tr>`:''}
       <tr><th style="text-align:left">Purpose</th><td colspan="3">${esc(r.description||'—')}</td></tr>
@@ -14535,7 +14549,7 @@ async function mktCnTab(B){
   const sum = (arr, k) => arr.reduce((t,r)=>t+Number(r[k]||0),0);
   const issued = rows.filter(r=>r.status==='ISSUED'), appr = rows.filter(r=>r.status==='APPROVED');
   const tile = (l, v, c, sub, key) => `<div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;cursor:pointer;${f===key?'outline:2px solid #c9a227;':''}" onclick="window.__cnFilter='${key}';mktTab('cn')"><div style="font-size:11px;color:#777">${l}</div><div style="font-size:17px;font-weight:700;${c?'color:'+c:''}">${v}</div>${sub?`<div style="font-size:10.5px;color:#777">${sub}</div>`:''}</div>`;
-  let html = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Credit notes are issued automatically when a <b>Sampling</b>, <b>Window hiring</b>, <b>Board / digital board</b> or <b>Spot sales promotion</b> budget request is approved. Accounts or the Director then approve the credit note — only then is it deducted from the distributor's outstanding (basic of the oldest open bill first; anything left waits for the next bill). The voucher can be printed for the retailer and the distributor; it also shows in the distributor's dashboard and ledger.</p>
+  let html = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Credit notes are issued automatically when a <b>Sampling</b>, <b>Window hiring</b> or <b>Board / digital board</b> budget request is approved. Accounts or the Director then approve the credit note — only then is it deducted from the distributor's outstanding (basic of the oldest open bill first; anything left waits for the next bill). The voucher can be printed for the retailer and the distributor; it also shows in the distributor's dashboard and ledger.</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
       ${tile('All credit notes', rows.length, '', '₹ '+inr(sum(rows.filter(r=>r.status!=='REJECTED'&&r.status!=='CANCELLED'),'amount')), 'ALL')}
       ${tile('Awaiting approval', issued.length, issued.length?'#7a5c10':'', '₹ '+inr(sum(issued,'amount')), 'ISSUED')}
@@ -14562,7 +14576,7 @@ async function mktCnTab(B){
       <td>🏬 ${esc(r.party_name||'')}<br><span style="font-size:11px;color:#777">${esc(r.party_code||'')}${r.party_city?' · '+esc(r.party_city):''}</span></td>
       <td>${det||'—'}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td><td class="amount">${inr(r.adjusted_amount)}${adjOn?'<br><span style="font-size:10.5px;color:#777">'+adjOn+'</span>':''}</td><td style="font-size:12px;">${st}</td>
       <td><div class="acts">${acts.join('')}</div></td></tr>`;
-  }).join('') || `<tr><td colspan="9" style="color:#777">${rows.length?'Nothing under this filter.':'No credit notes yet — approve a sampling or retailer-promotion budget request to issue one.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="9" style="color:#777">${rows.length?'Nothing under this filter.':'No credit notes yet — approve a sampling, window hiring or board budget request to issue one.'}</td></tr>`;
   B.innerHTML = html + '</tbody></table></div>';
   window.__cnFocus = null;
   mktPhotoSign(B);
@@ -14650,6 +14664,16 @@ async function mktReqSave(){
     if((window.__mrLines||[]).some(l=>l.sku_id && !(Number(l.bottles)>0))){say('mr-msg','Enter the bottles for every SKU line (or remove the line).',false);return;}
     args.p_lines = L; args.p_amount = null; args.p_disc_pct = mktDisc();
     if (!($('mr-disc').value !== '' && Number($('mr-disc').value) >= 0 && Number($('mr-disc').value) < 100)){ say('mr-msg','Enter the discount % on MRP for this credit note (0 to 99).',false); return; }
+  } else if (cat==='SPOT_PROMOTION'){
+    args.p_party = $('mr-party').value || null; args.p_retailer = $('mr-ret').value || null; args.p_amount = null;
+    if(!args.p_party){say('mr-msg','Choose the distributor.',false);return;}
+    if(!args.p_retailer){say('mr-msg','Choose the retailer where the spot sales promotion is done.',false);return;}
+    const days = Number($('mr-days').value); if(!(days>0)){say('mr-msg','Enter the number of days the promotion will run.',false);return;}
+    args.p_days = Math.round(days);
+    const sp = $('mr-spot').value;
+    if (sp === '__OTHER'){ args.p_spot_person = $('mr-spot-name').value.trim(); if(!args.p_spot_person){say('mr-msg',"Type the spot salesperson's name.",false);return;} }
+    else { if(!sp){say('mr-msg','Choose the spot salesperson assigned to the promotion.',false);return;} args.p_spot_user = sp; }
+    if(!desc){say('mr-msg','Add a description of the spot sales promotion.',false);return;}
   } else if (MKT_CN_CATS.includes(cat)){
     args.p_party = $('mr-party').value || null; args.p_retailer = $('mr-ret').value || null;
     if(!args.p_party){say('mr-msg','Choose the distributor whose bill the credit voucher is deducted from.',false);return;}
