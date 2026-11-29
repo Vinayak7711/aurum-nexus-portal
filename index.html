@@ -419,11 +419,11 @@
   <section id="view-mkt" class="hidden">
     <div class="crumb" onclick="show('home')">&larr; Back to Home</div>
     <div class="welcome"><h2>Marketing &amp; Marketing Budgets</h2>
-      <p>Set the marketing budget month-wise and week-wise, log every spend, monitor utilisation — budget vs spent vs remaining.</p></div>
+      <p>Raise and approve marketing budget requests, issue credit notes for sampling and retailer promotions (deducted from the distributor's bills), and monitor utilisation — budget vs spent vs remaining.</p></div>
     <div class="subtabs">
-      <button class="chip on" id="mk-budget" onclick="mktTab('budget')">Budget &amp; utilisation</button>
-      <button class="chip" id="mk-spend" onclick="mktTab('spend')">Spends (where used)</button>
-      <button class="chip" id="mk-requests" onclick="mktTab('requests')">Budget requests</button>
+      <button class="chip on" id="mk-requests" onclick="mktTab('requests')">Budget requests</button>
+      <button class="chip" id="mk-cn" onclick="mktTab('cn')">Credit notes</button>
+      <button class="chip" id="mk-budget" onclick="mktTab('budget')">Budget &amp; utilisation</button>
     </div>
     <div id="mkt-body"></div>
   </section>
@@ -792,7 +792,7 @@ const SECTIONS = {
   mfg:      [['mt-fg','FG stock'],['mt-batches','Batches & QC'],['mt-report','Production report'],['mt-rm','Raw material'],
              ['pd-targets','Targets & completion'],['pd-log','Factory order list']],
   tasks:    [['kt-my','My tasks'],['kt-all','All tasks'],['kt-duties','Duties']],
-  mkt:      [['mk-budget','Budget & utilisation'],['mk-spend','Spends'],['mk-requests','Budget requests']],
+  mkt:      [['mk-requests','Budget requests'],['mk-cn','Credit notes'],['mk-budget','Budget & utilisation']],
   purchase: [['pu-pos','Purchase orders'],['pu-new','New PO'],['pu-req','Material requests'],
              ['pu-grn','Receipts & QC'],['pu-store','RM store'],['pu-hist','PO history'],['pu-rmcons','RM consumption report']],
   acct:     [['ac-banks','Banks'],['ac-newe','New entry'],['ac-ledger','Ledger'],
@@ -2150,7 +2150,7 @@ function daysBetweenStr(a, b){ return Math.round((new Date(b+'T00:00:00') - new 
 function saleDateOf(o){ return o.dispatched_at ? String(o.dispatched_at).slice(0,10) : (o.approved_at ? String(o.approved_at).slice(0,10) : o.order_date); }
 function discSlab(days, slabs){ let best = null; (slabs||[]).forEach(s=>{ if (days <= Number(s.paid_within_days) && (!best || Number(s.pct) > Number(best.pct))) best = s; }); return best; }
 function payModeLabel(m){
-  return m==='EXCISE_MMC' ? '🏭 Excise &amp; vend fees → MMC excise a/c' : m==='VAT_MMC' ? '🧾 VAT → paid to MMC' : m==='CASH_DISC' ? '🏷 Cash discount (early payment)' : m==='BASIC_MMC' ? '💼 Basic → paid to MMC (for Aurum)' : m==='OTHER_DISC' ? '🏷 Other discount' : m==='SCHEME' ? '🎁 Scheme' : m==='SCHEME_REIMB' ? '🎁 Scheme reimbursement adjusted against basic' : 'Basic paid direct to Aurum · ' + esc(m||'');
+  return m==='EXCISE_MMC' ? '🏭 Excise &amp; vend fees → MMC excise a/c' : m==='VAT_MMC' ? '🧾 VAT → paid to MMC' : m==='CASH_DISC' ? '🏷 Cash discount (early payment)' : m==='BASIC_MMC' ? '💼 Basic → paid to MMC (for Aurum)' : m==='OTHER_DISC' ? '🏷 Other discount' : m==='SCHEME' ? '🎁 Scheme' : m==='SCHEME_REIMB' ? '🎁 Scheme reimbursement adjusted against basic' : m==='MKT_CREDIT' ? '📣 Marketing credit note adjusted against basic' : 'Basic paid direct to Aurum · ' + esc(m||'');
 }
 function odPayKind(){
   const k = $('pay-kind').value, bd = window.__odPayBd;
@@ -2164,8 +2164,8 @@ function orderTerms(o, T, pays, PT, partyCredit, tcsPays){
   const sum = f => (pays||[]).filter(f).reduce((s,p)=>s+Number(p.amount),0);
   const levyPaid = sum(p=>p.mode==='EXCISE_MMC'), vatPaid = sum(p=>p.mode==='VAT_MMC'), disc = sum(p=>p.mode==='CASH_DISC');
   const basicMmc = sum(p=>p.mode==='BASIC_MMC');
-  const otherDisc = sum(p=>p.mode==='OTHER_DISC'), scheme = sum(p=>p.mode==='SCHEME'), schReimb = sum(p=>p.mode==='SCHEME_REIMB');
-  const basicDirect = sum(p=>!['EXCISE_MMC','VAT_MMC','CASH_DISC','BASIC_MMC','OTHER_DISC','SCHEME','SCHEME_REIMB'].includes(p.mode));
+  const otherDisc = sum(p=>p.mode==='OTHER_DISC'), scheme = sum(p=>p.mode==='SCHEME'), schReimb = sum(p=>p.mode==='SCHEME_REIMB'), mktCredit = sum(p=>p.mode==='MKT_CREDIT');
+  const basicDirect = sum(p=>!['EXCISE_MMC','VAT_MMC','CASH_DISC','BASIC_MMC','OTHER_DISC','SCHEME','SCHEME_REIMB','MKT_CREDIT'].includes(p.mode));
   const basicRecv = basicMmc + basicDirect;
   const sale = saleDateOf(o), provisional = !o.dispatched_at, today = ymdStr(new Date());
   const credit = Number(partyCredit) > 0 ? Number(partyCredit) : PT.credit;
@@ -2173,7 +2173,7 @@ function orderTerms(o, T, pays, PT, partyCredit, tcsPays){
   const basic = Number(T.basic||0), vat = Number(T.vat||0), exc = Number(T.exc||0), wine = Number(T.wine||0);
   // breakage discount: a manual amount given on the approved order, deducted from the final bill (comes off Aurum's basic)
   const breakage = Math.max(0, Number(o.breakage_discount||0));
-  const levyLeft = Math.max(0, exc + wine - levyPaid), vatLeft = vat - vatPaid, basicLeft = basic - basicRecv - disc - otherDisc - scheme - schReimb - breakage;
+  const levyLeft = Math.max(0, exc + wine - levyPaid), vatLeft = vat - vatPaid, basicLeft = basic - basicRecv - disc - otherDisc - scheme - schReimb - breakage - mktCredit;   // v93: marketing credit notes settle the basic
   const days = Math.max(0, daysBetweenStr(sale, today));
   const slab = basicLeft > 0.005 ? discSlab(days, PT.slabs) : null;
   const pct = slab ? Number(slab.pct) : 0, discNow = slab ? Math.round(basicLeft * pct) / 100 : 0;
@@ -2184,7 +2184,7 @@ function orderTerms(o, T, pays, PT, partyCredit, tcsPays){
   const tcsBase = Math.max(0, total - scheme - schReimb - breakage), tcs = Math.round(tcsBase * tcsRate) / 100;
   const tcsPaid = (tcsPays||[]).reduce((s,p)=>s+Number(p.amount),0), tcsLeft = tcs - tcsPaid;
   const tcsDue = vatDueStr(sale, PT.tcsDay ?? 5), tcsOver = tcsLeft > 0.005 && today > tcsDue;
-  return { sale, provisional, credit, basicDue, vatDue, basic, vat, exc, wine, levyPaid, vatPaid, disc, otherDisc, scheme, schReimb, basicRecv, basicMmc, basicDirect,
+  return { sale, provisional, credit, basicDue, vatDue, basic, vat, exc, wine, levyPaid, vatPaid, disc, otherDisc, scheme, schReimb, mktCredit, basicRecv, basicMmc, basicDirect,
            levyLeft, vatLeft, basicLeft, days, pct, discNow, discUntil, basicOver, vatOver, breakage,
            netBill: Math.max(0, total - scheme - schReimb - breakage),
            tcsRate, tcsBase, tcs, tcsPaid, tcsLeft, tcsDue, tcsOver, schemeDed: scheme + schReimb,
@@ -3542,7 +3542,7 @@ function ddTab(which){
     </tbody></table></div>`;
   }
   if (which === 'out'){
-    const pays = (D.payments||[]).filter(p=>!['SCHEME','SCHEME_REIMB','CASH_DISC','OTHER_DISC'].includes(p.mode)), ded = (D.payments||[]).filter(p=>['SCHEME','SCHEME_REIMB','CASH_DISC','OTHER_DISC'].includes(p.mode));
+    const pays = (D.payments||[]).filter(p=>!['SCHEME','SCHEME_REIMB','CASH_DISC','OTHER_DISC','MKT_CREDIT'].includes(p.mode)), ded = (D.payments||[]).filter(p=>['SCHEME','SCHEME_REIMB','CASH_DISC','OTHER_DISC','MKT_CREDIT'].includes(p.mode));
     const soOf = id => ((D.orders||[]).find(o=>o.id===id)||{}).so_no || '';
     B.innerHTML = head + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
       ${tile('Basic outstanding (to MMC)', '₹ '+inr(D.bills.reduce((s,o)=>s+Math.max(0,o.bd.basicLeft),0)), '', 'credit from the sale date')}
@@ -3569,6 +3569,15 @@ function ddTab(which){
     ${ded.length?`<h4 class="sec" style="margin-top:14px;">Discounts &amp; scheme amounts adjusted on bills</h4>
     <div class="table-scroll"><table><thead><tr><th>Date</th><th>Bill</th><th>Adjustment</th><th>Remarks</th><th class="amount">Amount ₹</th></tr></thead><tbody>
       ${ded.map(p=>`<tr><td>${p.pay_date}</td><td>${esc(soOf(p.order_id))}</td><td>${payModeLabel(p.mode)}</td><td style="font-size:11.5px;color:#777">${esc(p.remarks||'')}</td><td class="amount">${inr(p.amount)}</td></tr>`).join('')}
+    </tbody></table></div>`:''}
+    ${(D.credit_notes||[]).length?`<h4 class="sec" style="margin-top:14px;">📣 Marketing credit notes — sampling &amp; retailer promotion vouchers</h4>
+    <p style="font-size:12px;color:#555;margin:0 0 8px;">A voucher issued to a retailer is deducted by the retailer from your bill; you deduct the same amount from the basic payable to Aurum — it is adjusted against your oldest open bill once approved. Sampling stock taken from you is valued at MRP less the discount shown on the credit note.</p>
+    <div class="table-scroll"><table><thead><tr><th>Credit note</th><th>Category</th><th>Issued to</th><th>Details</th><th class="amount">Amount ₹</th><th class="amount">Adjusted ₹</th><th>Adjusted on</th><th>Status</th></tr></thead><tbody>
+      ${(D.credit_notes||[]).map(c=>{ const left = Number(c.amount)-Number(c.adjusted_amount); const lines = Array.isArray(c.lines)?c.lines:[];
+        return `<tr><td><b>${esc(c.cn_no)}</b><br><span style="font-size:11px;color:#777">${c.cn_date}</span></td><td>${esc(mktCatLbl(c.category))}</td><td>${c.retailer?'🏪 '+esc(c.retailer):'you (distributor)'}</td>
+          <td style="font-size:12px;">${esc(c.description||'')}${lines.length?'<br><span style="font-size:11px;color:#555">'+lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)).join('<br>')+'</span>':''}</td>
+          <td class="amount" style="font-weight:700">${inr(c.amount)}</td><td class="amount">${inr(c.adjusted_amount)}</td><td style="font-size:11.5px;">${(c.adjusted_on||[]).map(a=>esc(a.so_no)+' ₹ '+inr(a.amount)+' ('+a.date+')').join('<br>')||'—'}</td>
+          <td>${c.status==='ISSUED'?'<span class="pill RECEIVED">AWAITING APPROVAL</span>':left>0.004?(Number(c.adjusted_amount)>0.004?`<span class="pill DISPATCHED">PART ADJUSTED · ₹ ${inr(left)} ON NEXT BILL</span>`:'<span class="pill APPROVED">APPROVED · ON NEXT BILL</span>'):'<span class="pill DELIVERED">ADJUSTED ON BILL</span>'}</td></tr>`; }).join('')}
     </tbody></table></div>`:''}`;
   }
   if (which === 'sch'){
@@ -4319,9 +4328,11 @@ async function distLedger(B){
   let rows; try { rows = (await distLoadRows()).rows; } catch(e){ B.innerHTML = `<div class="msg err">Could not load: ${esc(e.message||String(e))}</div>`; return; }
   window.__rcptRefresh = () => ratesTab('led');
   const S = db.schema('sales');
-  const [{ data: reimb }, { data: schs }] = await Promise.all([
+  const [{ data: reimb }, { data: schs }, cnR] = await Promise.all([
     S.from('scheme_reimbursements').select('id, scheme_id, party_id, amount, adjusted_amount, reimb_date, remarks, settled_at'),
-    S.from('schemes').select('id, code, name') ]);
+    S.from('schemes').select('id, code, name'),
+    S.from('v_mkt_credit_notes').select('id, cn_no, cn_date, category, party_id, retailer_name, amount, adjusted_amount, status, description, decided_at') ]);
+  const cns = (cnR && cnR.data) || []; const cnBy = {}; cns.forEach(c=>cnBy[c.id]=c);   // v93 marketing credit notes
   const schBy = {}; (schs||[]).forEach(x=>schBy[x.id]=x);
   const rbBy = {}; (reimb||[]).forEach(r=>rbBy[r.id]=r);
   const canMark = await canMarkReimb();
@@ -4335,7 +4346,7 @@ async function distLedger(B){
   if (ledParty && !P[ledParty]) ledParty = '';
   const sumL = (list, k) => list.reduce((t,a)=>t+Number(a[k]||0),0);
   const pSum = g => { const l = g.list; const billed = sumL(l,'basic')+sumL(l,'vat')+sumL(l,'exc')+sumL(l,'wine')+sumL(l,'tcs');
-    const paid = sumL(l,'basicRecv')+sumL(l,'vatPaid')+sumL(l,'levyPaid')+sumL(l,'tcsPaid'); const ded = sumL(l,'disc')+sumL(l,'otherDisc')+sumL(l,'scheme')+sumL(l,'schReimb')+sumL(l,'breakage');
+    const paid = sumL(l,'basicRecv')+sumL(l,'vatPaid')+sumL(l,'levyPaid')+sumL(l,'tcsPaid'); const ded = sumL(l,'disc')+sumL(l,'otherDisc')+sumL(l,'scheme')+sumL(l,'schReimb')+sumL(l,'breakage')+sumL(l,'mktCredit');
     return { billed, paid, ded, schReimb: sumL(l,'schReimb'), basicLeft: sumL(l,'basicLeft'), out: l.reduce((t,a)=>t+a.outstanding,0), over: l.reduce((t,a)=>t+a.overdue,0) }; };
   const tile = (l, v, c, sub) => `<div class="card" style="flex:1;min-width:140px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">${l}</div><div style="font-size:16px;font-weight:700;${c?'color:'+c:''}">₹ ${inr(v||0)}</div>${sub?`<div style="font-size:10.5px;color:#777">${sub}</div>`:''}</div>`;
   const sel = `<div class="card" style="padding:12px;margin-bottom:10px;"><div class="row2c">
@@ -4373,10 +4384,16 @@ async function distLedger(B){
       else if (m==='SCHEME'){ cr.b = amt; type = 'Deduction'; part = 'Scheme given on the bill'; }
       else if (m==='SCHEME_REIMB'){ cr.b = amt; type = 'Deduction'; const r = rbBy[p.scheme_reimb_id] || {}, sc = schBy[r.scheme_id] || {};
         part = `Scheme reimbursement adjusted against basic — <b>${esc(sc.code||'')} ${esc(sc.name||'')}</b>${r.amount?` <span style="font-size:10.5px;color:#777">(reimbursement ₹ ${inr(r.amount)} marked ${r.reimb_date||''}${r.remarks?' · '+esc(r.remarks):''})</span>`:''}`; }
+      else if (m==='MKT_CREDIT'){ cr.b = amt; type = 'Deduction'; const c = cnBy[p.credit_note_id] || {};
+        part = `Marketing credit note adjusted against basic — <b>${esc(c.cn_no||'')}</b> ${esc(mktCatLbl(c.category||''))}${c.retailer_name?' · voucher to '+esc(c.retailer_name):''}${c.description?` <span style="font-size:10.5px;color:#777">(${esc(c.description)})</span>`:''}`; }
       else { cr.b = amt; part = esc(m); }
       const note = p.remarks && m!=='SCHEME_REIMB' ? `<br><span style="font-size:10.5px;color:#777">${esc(p.remarks)}</span>` : '';
       E.push({ date:p.pay_date || a.sale, ord:1, so:a.o.so_no, oid:a.o.id, type, mode:m, part: part + (inst && ['BASIC_MMC','VAT_MMC'].concat(DIRECT).includes(m) ? ` <span style="font-size:10.5px;color:#777">· ${inst}</span>` : '') + note, dr:{ b:0, v:0, l:0, t:0 }, cr });
     });
+  });
+  (cns||[]).filter(c=>c.party_id===ledParty && c.status==='APPROVED' && Number(c.amount) - Number(c.adjusted_amount||0) > 0.004).forEach(c=>{
+    const left = Number(c.amount) - Number(c.adjusted_amount||0);
+    E.push({ date:String(c.decided_at||c.cn_date).slice(0,10), ord:2, so:'', type:'Credit', mode:'MKT_CREDIT_PENDING', part:`Marketing credit note — <b>${esc(c.cn_no)}</b> ${esc(mktCatLbl(c.category))}${c.retailer_name?' · voucher to '+esc(c.retailer_name):''} · approved, not yet adjusted<br><span style="font-size:10.5px;color:#777">credit note ₹ ${inr(c.amount)}${Number(c.adjusted_amount)>0.004?' · adjusted so far ₹ '+inr(c.adjusted_amount):''} — it is deducted from the basic of the next bill</span>`, dr:{ b:0, v:0, l:0, t:0 }, cr:{ b:left, v:0, l:0, t:0 } });
   });
   (reimb||[]).filter(r=>r.party_id===ledParty && Number(r.amount) - Number(r.adjusted_amount||0) > 0.004).forEach(r=>{
     const sc = schBy[r.scheme_id] || {}, c = Number(r.amount) - Number(r.adjusted_amount||0);
@@ -4389,8 +4406,9 @@ async function distLedger(B){
   window.__ledRows = L; window.__ledName = g.party?.name || '';
   const DR = L.reduce((t,e)=>t+e.d,0), CR = L.reduce((t,e)=>t+e.c,0);
   const ded = E.filter(e=>e.type==='Deduction' || e.type==='Credit');
-  const dedBy = {}; ded.forEach(e=>{ const k = e.mode==='SCHEME_CREDIT' ? 'SCHEME_REIMB' : e.mode; dedBy[k] = (dedBy[k]||0) + e.cr.b; });
-  const dLbl = { CASH_DISC:'Cash discount', OTHER_DISC:'Other discount', SCHEME:'Scheme on bill', SCHEME_REIMB:'Scheme reimbursement' };
+  const dedBy = {}; ded.forEach(e=>{ const k = e.mode==='SCHEME_CREDIT' ? 'SCHEME_REIMB' : e.mode==='MKT_CREDIT_PENDING' ? 'MKT_CREDIT' : e.mode; dedBy[k] = (dedBy[k]||0) + e.cr.b; });
+  const dLbl = { CASH_DISC:'Cash discount', OTHER_DISC:'Other discount', SCHEME:'Scheme on bill', SCHEME_REIMB:'Scheme reimbursement', MKT_CREDIT:'Marketing credit note' };
+  const mktPend = cns.filter(c=>c.party_id===ledParty && c.status==='APPROVED' && Number(c.amount)-Number(c.adjusted_amount||0) > 0.004).reduce((t,c)=>t+Number(c.amount)-Number(c.adjusted_amount||0),0);
   const chip = (k, l) => `<button class="chip${ledComp===k?' on':''}" onclick="ledComp='${k}';ratesTab('led')">${l}</button>`;
   const typeCol = t => t==='Bill' ? '#333' : t==='Deduction' || t==='Credit' ? '#7a5c10' : '#0b57d0';
   B.innerHTML = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Running account of the distributor: every approved bill is a <b>debit</b>; money paid to MMC and every <b>deduction</b> (cash discount, other discount, scheme on the bill, scheme reimbursement adjusted against the basic) is a <b>credit</b>.</p>${sel}
@@ -4399,16 +4417,23 @@ async function distLedger(B){
     </div>
     <div style="margin:0 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${chip('all','All')}${chip('b','Basic')}${chip('v','VAT')}${chip('l','Excise &amp; vend fee')}${chip('t','TCS')}
       <span style="flex:1"></span><button class="btn ghost sm" onclick="ledCsv()">⬇ Download (CSV / Excel)</button> <button class="btn ghost sm" onclick="ledPrint()">🖨 Print / save PDF</button>
-      ${(canMark && g.credit>0.005 && sm.basicLeft>0.005)?`<button class="btn gold sm" onclick="ledApplyCredit('${g.pid}')">Adjust scheme credit against open bills</button>`:''}</div>
+      ${(canMark && g.credit>0.005 && sm.basicLeft>0.005)?`<button class="btn gold sm" onclick="ledApplyCredit('${g.pid}')">Adjust scheme credit against open bills</button>`:''}
+      ${(mktPend>0.005 && sm.basicLeft>0.005 && (isDir()||inAccountsJS()))?`<button class="btn gold sm" onclick="ledApplyMkt('${g.pid}')">Adjust marketing credit notes (₹ ${inr(mktPend)}) against open bills</button>`:''}</div>
     <div class="table-scroll"><table><thead><tr><th>Date</th><th>Bill</th><th>Particulars</th><th>Type</th><th class="amount">Debit ₹</th><th class="amount">Credit ₹</th><th class="amount">Balance ₹</th></tr></thead><tbody>
     ${L.map(e=>`<tr><td style="white-space:nowrap">${e.date||''}</td><td>${e.oid?`<a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${e.oid}')">${esc(e.so)}</a>`:'—'}</td><td style="font-size:12px;">${e.part}</td><td><span style="font-size:11.5px;font-weight:600;color:${typeCol(e.type)}">${e.type}</span></td><td class="amount">${e.d>0.004?inr(e.d):''}</td><td class="amount" style="color:${typeCol(e.type)}">${e.c>0.004?inr(e.c):''}</td><td class="amount" style="font-weight:600">${inr(e.bal)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:#777">Nothing in this ledger yet.</td></tr>'}
     ${L.length?`<tr style="font-weight:700;background:#faf6ea;"><td colspan="4">Total · closing balance</td><td class="amount">${inr(DR)}</td><td class="amount">${inr(CR)}</td><td class="amount" style="color:${DR-CR>0.005?'#b3261e':'#1a7f37'}">${inr(DR-CR)}</td></tr>`:''}
     </tbody></table></div>
     <h4 class="sec" style="margin-top:14px;">Deductions — what was deducted and under what</h4>
     <div class="table-scroll"><table><thead><tr><th>Date</th><th>Bill</th><th>Deduction</th><th>Under / details</th><th class="amount">₹</th></tr></thead><tbody>
-    ${ded.map(e=>`<tr><td>${e.date||''}</td><td>${esc(e.so||'—')}</td><td><b>${dLbl[e.mode==='SCHEME_CREDIT'?'SCHEME_REIMB':e.mode]||esc(e.mode)}</b>${e.mode==='SCHEME_CREDIT'?'<br><span style="font-size:10.5px;color:#777">credit, not yet adjusted</span>':''}</td><td style="font-size:12px;">${e.part}</td><td class="amount" style="font-weight:600">${inr(e.cr.b)}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#777">No deductions for this distributor.</td></tr>'}
+    ${ded.map(e=>`<tr><td>${e.date||''}</td><td>${esc(e.so||'—')}</td><td><b>${dLbl[e.mode==='SCHEME_CREDIT'?'SCHEME_REIMB':e.mode==='MKT_CREDIT_PENDING'?'MKT_CREDIT':e.mode]||esc(e.mode)}</b>${(e.mode==='SCHEME_CREDIT'||e.mode==='MKT_CREDIT_PENDING')?'<br><span style="font-size:10.5px;color:#777">credit, not yet adjusted</span>':''}</td><td style="font-size:12px;">${e.part}</td><td class="amount" style="font-weight:600">${inr(e.cr.b)}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#777">No deductions for this distributor.</td></tr>'}
     ${ded.length?`<tr style="font-weight:700;background:#faf6ea;"><td colspan="4">Total deductions</td><td class="amount">${inr(ded.reduce((t,e)=>t+e.cr.b,0))}</td></tr>`:''}
     </tbody></table></div>`;
+}
+async function ledApplyMkt(pid){
+  const { data, error } = await db.schema('sales').rpc('mkt_cn_apply', { p_party: pid });
+  if (error){ alert('Could not adjust: ' + error.message); return; }
+  await ratesTab('led');
+  alert(Number(data) > 0.004 ? `₹ ${inr(data)} of marketing credit notes adjusted against the open basic.` : 'Nothing could be adjusted — no basic is outstanding on an approved bill.');
 }
 async function ledApplyCredit(pid){
   const { data, error } = await db.schema('sales').rpc('apply_scheme_credit', { p_party: pid });
@@ -9222,6 +9247,8 @@ async function acctTab(t){
       A.from('vendor_pay_requests').select('*').eq('status','PENDING_APPROVAL').order('requested_at',{ascending:false}).limit(300),
       A.from('v_staff_bonuses').select('*').eq('status','DRAFT').order('created_at',{ascending:false}).limit(300)
     ]);
+    const cnR = finAppr ? await db.schema('sales').from('v_mkt_credit_notes').select('*').eq('status','ISSUED').order('cn_date',{ascending:false}).limit(300) : { data: [] };
+    const cnsP = (cnR && cnR.data) || []; window.__mktCns = cnsP;   // v93 marketing credit notes awaiting approval
     const bns = finAppr ? ((bonR && bonR.data) ? bonR.data : []) : [];
     // each approver sees only what they may decide: petty-cash approvers get the petty cash queue only
     const ents = finAppr ? entR.data||[] : [], pcs = pettyAppr ? pcR.data||[] : [], sls = finAppr ? slR.data||[] : [], advs = finAppr ? advR.data||[] : [],
@@ -9290,6 +9317,10 @@ async function acctTab(t){
       ${SEC('🧱 Material requests', rqs.length, T('<th>Request</th><th>Vendor</th><th>Needed by</th><th>Remarks</th><th></th>',
         rqs.map(r=>`<tr><td><b>${esc(r.req_no)}</b></td><td>${esc(venBy[r.vendor_id]||'—')}</td><td>${r.needed_by||'—'}</td><td style="max-width:240px">${esc(r.remarks||'')}</td>`+
           `<td style="white-space:nowrap"><button class="mini" onclick="apprView('rm','${r.id}')" title="See requested materials">👁 View</button> <button class="mini" onclick="apprPrint('rm','${r.id}')" title="Print / save PDF">🖨 Print</button> <button class="mini" onclick="apprAct('rm','${r.id}',false)">✔ Approve</button> <button class="mini" style="color:#c0392b;" onclick="apprAct('rm','${r.id}',true)">Reject</button> ${dirDelBtn('mfg','rm_requests', r.id, r.req_no, "acctTab('appr')")}</td></tr>`).join('')))}
+      ${SEC('📣 Marketing credit notes — sampling & retailer vouchers', cnsP.length, T('<th>Credit note</th><th>Category</th><th class="amount">Amount ₹</th><th>Issued to / deducted from</th><th>Details</th><th></th>',
+        cnsP.map(r=>`<tr><td><b>${esc(r.cn_no)}</b><br><span style="font-size:11px;color:#777">${r.cn_date}</span></td><td>${esc(mktCatLbl(r.category))}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td>`+
+          `<td>${r.retailer_name?'🏪 '+esc(r.retailer_name)+'<br>':''}🏬 ${esc(r.party_name||'')}</td><td style="max-width:260px;font-size:12px;">${esc(r.description||'—')}${Array.isArray(r.lines)&&r.lines.length?'<br><span style="font-size:11px;color:#555">'+r.lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl').join(', ')+'</span>':''}</td>`+
+          `<td style="white-space:nowrap"><button class="mini" onclick="mktCnPrint('${r.id}')" title="Print / save the voucher">🖨 Print</button> <button class="mini" onclick="apprAct('mktcn','${r.id}',false)">✔ Approve</button> <button class="mini" style="color:#c0392b;" onclick="apprAct('mktcn','${r.id}',true)">Reject</button></td></tr>`).join('')))}
       ${SEC('📣 Marketing budget requests', mks.length, T('<th>Code</th><th>Category</th><th class="amount">Amount ₹</th><th>Purpose</th><th>Requested by</th><th></th>',
         mks.map(r=>`<tr><td><b>${esc(r.req_code)}</b></td><td>${esc(r.category)}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td>`+
           `<td style="max-width:240px">${esc(r.description||'—')}</td><td>${esc(r.requested_by_name||'—')}</td>`+
@@ -12525,6 +12556,10 @@ async function apprAct(kind, id, reject){
     const note = prompt(reject ? 'Reason for rejection (optional):' : 'Approval note (optional):', '');
     if (note === null) return;
     r = await db.schema('sales').rpc('mkt_request_decide', { p_id: id, p_approve: !reject, p_note: note || null });
+  } else if (kind === 'mktcn'){
+    const note = prompt(reject ? 'Reason for rejection (optional):' : 'Approve this credit note? It is deducted from the distributor\'s outstanding (oldest open bill first).\nNote (optional):', '');
+    if (note === null) return;
+    r = await db.schema('sales').rpc('mkt_cn_decide', { p_id: id, p_approve: !reject, p_note: note || null });
   }
   if (r && r.error){ alert('Could not update: ' + r.error.message); return; }
   acctTab('appr');
@@ -12598,9 +12633,11 @@ async function apprView(kind, id){
   } else if (kind === 'mkt'){
     const r = (D.mks||[]).find(x=>x.id===id); if (!r) return;
     title = 'Marketing budget request ' + r.req_code;
-    rows = [['Code', '<b>'+esc(r.req_code)+'</b>'], ['Category', esc(r.category)],
+    rows = [['Code', '<b>'+esc(r.req_code)+'</b>'], ['Category', esc(mktCatLbl(r.category))],
       ['Amount', '<b>₹ '+inr(r.amount)+'</b><br><span style="font-size:11px;color:#777">'+esc(inrWords(r.amount))+'</span>'],
       ['Purpose', esc(r.description||'—')], ['Utilisation', esc(r.utilization||'—')], ['For period', r.period||'—'], ['Needed by', r.needed_by||'—'],
+      ['Distributor', esc(r.party_name||'—')], ['Retailer', esc(r.retailer_name||'—')],
+      ['Sampling', Array.isArray(r.lines)&&r.lines.length ? r.lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)+' = ₹ '+inr(l.value)).join('<br>') : '—'],
       ['Requested by', esc(r.requested_by_name||'—')], ['Status', 'AWAITING APPROVAL']];
   } else if (kind === 'slip'){
     const { data: s } = await db.schema('acct').from('salary_slips').select('*').eq('id', id).single();
@@ -14239,10 +14276,11 @@ async function schSummary(){
     '</tbody></table></div></div>';
   box.scrollIntoView({behavior:'smooth', block:'start'});
 }
-async function openMkt(){ mktTab('budget'); show('mkt'); }
+async function openMkt(){ mktTab('requests'); show('mkt'); }
 async function mktTab(t){
   if (t === 'schemes'){ openSalesRep('sch'); return; }   // Scheme master now lives in Sales Report
-  ['budget','spend','requests'].forEach(k=>{ const c=$('mk-'+k); if (c) c.classList.toggle('on',k===t); });
+  if (t === 'spend') t = 'requests';   // the Spends tab was removed — utilisation now comes from approved requests & credit notes   v93
+  ['requests','cn','budget'].forEach(k=>{ const c=$('mk-'+k); if (c) c.classList.toggle('on',k===t); });
   const B=$('mkt-body'); B.innerHTML='<p style="color:#777">Loading…</p>'; const S=db.schema('sales');
   if(t==='schemes'){ window.__mkB = B; await schRenderMain(); return; }
   if(t==='budget'){
@@ -14258,48 +14296,36 @@ async function mktTab(t){
        <label>Note</label><input type="text" id="bg-note">
        <button class="btn gold sm" style="margin-top:10px;" onclick="mktSaveBudget()">Save budget</button><div id="bg-msg"></div></div>`;
     }
+    html+='<p style="font-size:12px;color:#777;margin:0 0 8px;">Spent = approved budget requests (incl. the credit notes they issued) whose time frame starts in the period, plus spends logged earlier.</p>';
     html+='<div class="table-scroll"><table><thead><tr><th>Period</th><th>Type</th><th>Category</th><th class="amount">Budget ₹</th><th class="amount">Spent ₹</th><th class="amount">Remaining ₹</th><th>Utilisation</th></tr></thead><tbody>';
     html+=(data||[]).map(b=>{const pct=b.amount>0?Math.round(b.spent*100/b.amount):0;const c=pct>=100?'#b3382c':(pct>=80?'#7a5c10':'#1f7a4d');
-      return `<tr><td><b>${b.period}</b></td><td>${b.period_type==='MONTH'?'Month':'Week'}</td><td>${mktCatLbl(b.category)}</td><td class="amount">${inr(b.amount)}</td><td class="amount">${inr(b.spent)}</td><td class="amount" style="font-weight:700;color:${(b.amount-b.spent)<0?'#b3382c':'#1f7a4d'}">${inr(b.amount-b.spent)}</td>
+      return `<tr><td><b>${b.period}</b></td><td>${b.period_type==='MONTH'?'Month':'Week'}</td><td>${mktCatLbl(b.category)}</td><td class="amount">${inr(b.amount)}</td><td class="amount">${inr(b.spent)}${Number(b.approved_requests)>0?'<br><span style="font-size:10.5px;color:#777">approved requests ₹ '+inr(b.approved_requests)+'</span>':''}</td><td class="amount" style="font-weight:700;color:${(b.amount-b.spent)<0?'#b3382c':'#1f7a4d'}">${inr(b.amount-b.spent)}</td>
       <td><div style="background:#eee;border-radius:6px;height:16px;width:110px;overflow:hidden;display:inline-block;vertical-align:middle;"><div style="height:16px;width:${Math.min(pct,100)}%;background:${c};"></div></div> <span style="font-size:11px;color:${c};font-weight:600">${pct}%</span></td></tr>`;}).join('')||'<tr><td colspan="7" style="color:#777">No budgets set yet.</td></tr>';
     B.innerHTML=html+'</tbody></table></div>';
   }
-  if(t==='spend'){
-    if(!window.__mktRetailers){ try { const {data:rl}=await S.rpc('retailer_pick_list'); window.__mktRetailers=rl||[]; } catch(e){ window.__mktRetailers=[]; } }
-    const {data,error}=await S.from('v_mkt_expenses').select('*').order('expense_date',{ascending:false}).limit(200);
-    if(error){B.innerHTML=`<div class="msg err">${esc(error.message)}</div>`;return;}
-    let html='';
-    if(canMktEdit()){
-      html+=`<div class="card" style="margin-bottom:14px;max-width:660px;"><h3 style="font-size:15px;">Log a marketing spend</h3>
-       <div class="row2c"><div><label>Date</label><input type="date" id="ex-date" value="${calFmt(new Date())}"></div>
-       <div><label>Category</label><select id="ex-cat">${mktCatOpts(false)}</select></div></div>
-       <div class="row2c"><div><label>Amount ₹</label><input type="number" id="ex-amt" min="0"></div><div><label style="display:flex;align-items:center;gap:6px;margin:0 0 6px;"><input type="checkbox" id="ex-ret-on" style="width:auto;" onchange="$('ex-ret-wrap').style.display=this.checked?'':'none';if(!this.checked){$('ex-vendor-id').value='';$('ex-vendor').style.display='none';$('ex-vendor').value='';}"> Link with retailer</label><div id="ex-ret-wrap" style="display:none;"><select id="ex-vendor-id" onchange="$('ex-vendor').style.display=this.value==='__OTHER'?'':'none'">${mktRetailerOpts()}</select><input type="text" id="ex-vendor" placeholder="Type the retailer / party name" style="display:none;margin-top:6px;"></div></div></div>
-       <label>Where used / description</label><input type="text" id="ex-desc" placeholder="e.g. Diwali hoardings — Bhiwandi">
-       <button class="btn gold sm" style="margin-top:10px;" onclick="mktSaveExpense()">Add spend</button><div id="ex-msg"></div></div>`;
-    }
-    html+='<div class="table-scroll"><table><thead><tr><th>Date</th><th>Month / Week</th><th>Category</th><th class="amount">Amount ₹</th><th>Where used</th><th>Retailer</th></tr></thead><tbody>';
-    html+=(data||[]).map(e=>`<tr><td>${e.expense_date}</td><td>${e.month}<br><span style="font-size:11px;color:#777">${e.week}</span></td><td>${mktCatLbl(e.category)}</td><td class="amount">${inr(e.amount)}</td><td>${esc(e.description||'—')}</td><td>${esc(e.vendor||'—')}</td></tr>`).join('')||'<tr><td colspan="6" style="color:#777">No spends logged yet.</td></tr>';
-    B.innerHTML=html+'</tbody></table></div>';
-  }
+  // the Spends (where used) tab was removed in v93 — approved requests and credit notes are the utilisation now
   if(t==='requests'){
-    const {data,error}=await S.from('v_mkt_requests').select('*').order('created_at',{ascending:false}).limit(200);
+    await mktPickLists();
+    const {data,error}=await S.from('v_mkt_requests').select('*').order('created_at',{ascending:false}).limit(300);
     if(error){B.innerHTML=`<div class="msg err">${esc(error.message)}</div>`;return;}
+    window.__mktReqs = data || [];
     let html='';
     if(canMktRequest()){
-      html+=`<div class="card" style="margin-bottom:14px;max-width:660px;"><h3 style="font-size:15px;">Request a marketing budget</h3>
-       <p style="font-size:12px;color:#777;margin:2px 0 10px;">Raise a request with the amount, purpose and how it will be utilised. The Director or Accounts will approve or reject it.</p>
-       <div class="row2c"><div><label>Amount ₹</label><input type="number" id="mr-amt" min="0"></div>
-       <div><label>Category</label><select id="mr-cat">${mktCatOpts(true)}</select></div></div>
-       <div class="row2c"><div><label>Budget time frame — from *</label><input type="date" id="mr-from"></div>
-       <div><label>To *</label><input type="date" id="mr-to"></div></div>
+      html+=`<div class="card" style="margin-bottom:14px;max-width:760px;"><h3 style="font-size:15px;">Request a marketing budget</h3>
+       <p style="font-size:12px;color:#777;margin:2px 0 10px;">Pick the category first. <b>Sampling</b> asks for the brand, SKU and bottles taken and the distributor they were taken from — the value is MRP less a discount % you set for that credit note (usually ${MKT_CN_DISC}%) and a credit note is issued on approval. <b>Window hiring, board / digital board and spot sales promotion</b> ask for the retailer and the distributor — a credit voucher of the amount is issued to the retailer and deducted from the distributor's bill. Other categories are plain budget requests. The Director or Accounts approve or reject.</p>
+       <div class="row2c"><div><label>Category *</label><select id="mr-cat" onchange="mktReqCatChange()">${mktCatOpts(true)}</select></div>
+       <div><label>Amount ₹ <span id="mr-amt-note" style="font-weight:normal;color:#999;font-size:10.5px;"></span></label><input type="number" id="mr-amt" min="0" step="any"></div></div>
+       <div id="mr-dyn"></div>
+       <div class="row2c"><div><label>Budget time frame — from *</label><input type="date" id="mr-from" value="${calFmt(new Date())}"></div>
+       <div><label>To *</label><input type="date" id="mr-to" value="${calFmt(new Date())}"></div></div>
        <div class="row2c"><div><label>Needed by (optional)</label><input type="date" id="mr-needed"></div><div></div></div>
-       <label>Purpose / description</label><input type="text" id="mr-desc" placeholder="e.g. Q3 Instagram + influencer campaign">
+       <label>Purpose / description <span id="mr-desc-note" style="font-weight:normal;color:#999;font-size:10.5px;"></span></label><input type="text" id="mr-desc" placeholder="e.g. Q3 Instagram + influencer campaign">
        <label>Utilisation (how it will be spent)</label><textarea id="mr-util" rows="2" placeholder="e.g. Ads ₹30k, influencer ₹20k"></textarea>
        <button class="btn gold sm" style="margin-top:10px;" onclick="mktReqSave()">Submit request</button><div id="mr-msg"></div></div>`;
     }
     const stColor={PENDING_APPROVAL:'#7a5c10',APPROVED:'#1f7a4d',REJECTED:'#b3382c'};
     const stLabel={PENDING_APPROVAL:'Pending',APPROVED:'Approved',REJECTED:'Rejected'};
-    html+='<div class="table-scroll"><table><thead><tr><th>Code</th><th>Category</th><th class="amount">Amount ₹</th><th>Purpose / utilisation</th><th>Time frame</th><th>Requested by</th><th>Status</th><th>Action</th></tr></thead><tbody>';
+    html+='<div class="table-scroll"><table><thead><tr><th>Code</th><th>Category</th><th class="amount">Amount ₹</th><th>Purpose / utilisation</th><th>Distributor / retailer</th><th>Time frame</th><th>Requested by</th><th>Status</th><th>Credit note</th><th>Action</th></tr></thead><tbody>';
     html+=(data||[]).map(r=>{
       const st=`<span style="font-weight:700;color:${stColor[r.status]||'#555'}">${stLabel[r.status]||r.status}</span>`;
       const decided = r.status!=='PENDING_APPROVAL' ? `<br><span style="font-size:11px;color:#777">by ${esc(r.decided_by_name||'—')}${r.decision_note?': '+esc(r.decision_note):''}</span>` : '';
@@ -14310,23 +14336,207 @@ async function mktTab(t){
         if(isDir() || r.requested_by===me.id) parts.push(`<button class="btn sm" onclick="mktReqWithdraw('${r.id}')">Withdraw</button>`);
         act=parts.join(' ')||'—';
       }
+      const lines = Array.isArray(r.lines) ? r.lines : [];
+      const lineTxt = lines.length ? '<br><span style="font-size:11px;color:#555">' + lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)).join('<br>') + '</span>' : '';
+      const who = (r.party_name ? '🏬 '+esc(r.party_name) : '') + (r.retailer_name ? (r.party_name?'<br>':'') + '🏪 '+esc(r.retailer_name) : '') || '—';
+      const cn = r.cn_no ? `<a href="#" onclick="event.preventDefault();window.__cnFocus='${r.credit_note_id}';mktTab('cn')"><b>${esc(r.cn_no)}</b></a><br><span style="font-size:11px;color:${CN_ST_COL[r.cn_status]||'#555'}">${CN_ST_LBL[r.cn_status]||r.cn_status}</span>`
+                 : (MKT_CN_CATS.includes(r.category) && r.party_id ? '<span style="font-size:11px;color:#999">issued on approval</span>' : '—');
       return `<tr><td><b>${esc(r.req_code)}</b></td><td>${esc(mktCatLbl(r.category))}</td><td class="amount">${inr(r.amount)}</td>
-        <td>${esc(r.description||'—')}${r.utilization?'<br><span style="font-size:11px;color:#777">'+esc(r.utilization)+'</span>':''}</td>
+        <td>${esc(r.description||'—')}${lineTxt}${r.utilization?'<br><span style="font-size:11px;color:#777">'+esc(r.utilization)+'</span>':''}</td><td style="font-size:12px;">${who}</td>
         <td>${r.date_from?`<b>${r.date_from}</b><br>to <b>${r.date_to}</b>`:(r.period||'—')}${r.needed_by?'<br><span style="font-size:11px;color:#777">needed by '+r.needed_by+'</span>':''}</td>
-        <td>${esc(r.requested_by_name||'—')}</td><td>${st}${decided}</td><td>${act}</td></tr>`;
-    }).join('')||'<tr><td colspan="8" style="color:#777">No budget requests yet.</td></tr>';
+        <td>${esc(r.requested_by_name||'—')}</td><td>${st}${decided}</td><td>${cn}</td><td>${act}</td></tr>`;
+    }).join('')||'<tr><td colspan="10" style="color:#777">No budget requests yet.</td></tr>';
     B.innerHTML=html+'</tbody></table></div>';
+    if (canMktRequest()) mktReqCatChange();
+  }
+  if(t==='cn'){ await mktCnTab(B); }
+}
+/* ===== Marketing credit notes — sampling (MRP less 5%) and retailer credit vouchers, deducted from the distributor's bills   v93 ===== */
+const MKT_CN_CATS = ['SAMPLING','WINDOW_HIRING','DIGITAL_BOARD','SPOT_PROMOTION'];
+const MKT_CN_DISC = 5;
+const CN_ST_COL = { ISSUED:'#7a5c10', APPROVED:'#1f7a4d', REJECTED:'#b3382c', CANCELLED:'#777' };
+function mktDisc(){ const el = $('mr-disc'); const v = el ? Number(el.value) : MKT_CN_DISC; return (isFinite(v) && v >= 0 && v < 100) ? v : MKT_CN_DISC; }
+const CN_ST_LBL = { ISSUED:'Issued — awaiting approval', APPROVED:'Approved', REJECTED:'Rejected', CANCELLED:'Cancelled' };
+async function mktPickLists(){
+  if (window.__mktPick) return window.__mktPick;
+  try { const { data } = await db.schema('sales').rpc('mkt_pick_lists'); window.__mktPick = data || {}; } catch(e){ window.__mktPick = {}; }
+  return window.__mktPick;
+}
+function mktDistOpts(sel){ const P = window.__mktPick || {}; return '<option value="">— choose the distributor —</option>' + (P.distributors||[]).filter(d=>d.is_active!==false || d.id===sel).map(d=>`<option value="${d.id}" ${d.id===sel?'selected':''}>${esc(d.name)} (${esc(d.code||'')})${d.city?' · '+esc(d.city):''}</option>`).join(''); }
+function mktRetOpts(distId, sel, optional){
+  const P = window.__mktPick || {}; let list = P.retailers || [];
+  const mine = distId ? list.filter(r=>r.distributor_id===distId) : [];
+  const grp = (title, arr) => arr.length ? `<optgroup label="${title}">` + arr.map(r=>`<option value="${r.id}" ${r.id===sel?'selected':''}>${esc(r.name)}${r.code?' ('+esc(r.code)+')':''}${r.area?' · '+esc(r.area):''}</option>`).join('') + '</optgroup>' : '';
+  return `<option value="">${optional ? '— none · stock taken from the distributor directly —' : '— choose the retailer —'}</option>` + grp('Retailers of this distributor', mine) + grp(mine.length ? 'Other retailers' : 'Retailers', list.filter(r=>!mine.includes(r)));
+}
+function mktReqCatChange(){
+  const cat = $('mr-cat') ? $('mr-cat').value : '', D = $('mr-dyn'); if (!D) return;
+  const amt = $('mr-amt'), aNote = $('mr-amt-note'), dNote = $('mr-desc-note');
+  amt.readOnly = false; amt.style.background = ''; aNote.textContent = ''; dNote.textContent = '';
+  if (cat === 'SAMPLING'){
+    amt.readOnly = true; amt.style.background = '#f4f1e8'; aNote.textContent = '(auto — bottles × MRP less the discount %)'; dNote.textContent = '(optional — filled from the SKUs if left blank)';
+    window.__mrLines = window.__mrLines && window.__mrLines.length ? window.__mrLines : [{ sku_id:'', bottles:'' }];
+    D.innerHTML = `<div class="card" style="background:#faf6ea;padding:12px;margin:0 0 10px;">
+      <div class="row2c"><div><label>Sample stock taken from distributor *</label><select id="mr-party" onchange="$('mr-ret').innerHTML=mktRetOpts(this.value,'',true)">${mktDistOpts('')}</select></div>
+        <div><label>Retailer the credit voucher is issued to <span style="font-weight:normal;color:#999;font-size:10.5px;">(if the stock came from a retailer's counter)</span></label><select id="mr-ret">${mktRetOpts('','',true)}</select></div></div>
+      <div class="row2c" style="margin-top:8px;"><div><label>Discount on MRP for this credit note % *</label><input type="number" id="mr-disc" min="0" max="99" step="any" value="${window.__mrDisc!=null?window.__mrDisc:MKT_CN_DISC}" oninput="window.__mrDisc=this.value;mktLinesDraw()"><div style="font-size:10.5px;color:#999;margin-top:2px;">Usually ${MKT_CN_DISC}% — change it for this credit note if needed; the rate per bottle = MRP less this %.</div></div><div></div></div>
+      <label style="margin-top:8px;">Brand, SKU and bottles taken for sampling *</label>
+      <div id="mr-lines"></div>
+      <button class="btn ghost sm" style="margin-top:6px;" onclick="window.__mrLines.push({sku_id:'',bottles:''});mktLinesDraw()">＋ Add another SKU</button>
+      <p style="font-size:11.5px;color:#777;margin:8px 0 0;">Value of the sample = bottles × (MRP less the discount % above). On approval a credit note of this value is issued; once Accounts / the Director approve the credit note it is deducted from the distributor's outstanding (basic of the oldest open bill first).</p></div>`;
+    mktLinesDraw();
+  } else if (MKT_CN_CATS.includes(cat)){
+    aNote.textContent = '(value of the credit voucher)';
+    D.innerHTML = `<div class="card" style="background:#faf6ea;padding:12px;margin:0 0 10px;">
+      <div class="row2c"><div><label>Distributor whose bill it is deducted from *</label><select id="mr-party" onchange="$('mr-ret').innerHTML=mktRetOpts(this.value,'',false)">${mktDistOpts('')}</select></div>
+        <div><label>Retailer the credit voucher is given to *</label><select id="mr-ret">${mktRetOpts('','',false)}</select></div></div>
+      <p style="font-size:11.5px;color:#777;margin:8px 0 0;">On approval a credit voucher of the amount is issued in the retailer's name: the retailer deducts it from the distributor's bill, and the distributor deducts the same amount from his outstanding to Aurum once Accounts / the Director approve the credit note.</p></div>`;
+  } else {
+    D.innerHTML = '';
   }
 }
+function mktSkuOpts(sel){
+  const P = window.__mktPick || {}; const by = {};
+  (P.skus||[]).forEach(k=>{ (by[k.brand||'Other'] = by[k.brand||'Other'] || []).push(k); });
+  return '<option value="">— brand · SKU —</option>' + Object.keys(by).sort().map(b=>`<optgroup label="${esc(b)}">` + by[b].map(k=>`<option value="${k.id}" ${k.id===sel?'selected':''}>${esc(b)} · ${esc(k.sku_code)}${k.size_ml?' · '+k.size_ml+' ml':''} · MRP ₹ ${inr(k.mrp||0)}</option>`).join('') + '</optgroup>').join('');
+}
+function mktLinesDraw(){
+  const W = $('mr-lines'); if (!W) return; const P = window.__mktPick || {}; const L = window.__mrLines || [];
+  let tot = 0; const disc = mktDisc();
+  W.innerHTML = `<table style="width:100%;font-size:12.5px;"><thead><tr><th style="text-align:left">Brand · SKU</th><th class="amount">Bottles</th><th class="amount">MRP ₹</th><th class="amount">Less ${disc}% → rate ₹</th><th class="amount">Value ₹</th><th></th></tr></thead><tbody>` +
+    L.map((l,i)=>{ const k = (P.skus||[]).find(x=>x.id===l.sku_id) || {}; const mrp = Number(k.mrp||0), rate = Math.round(mrp*(100-disc))/100, b = Number(l.bottles||0), v = Math.round(b*rate*100)/100; tot += v;
+      return `<tr><td><select style="width:100%;" onchange="window.__mrLines[${i}].sku_id=this.value;mktLinesDraw()">${mktSkuOpts(l.sku_id)}</select>${k.units_per_case?'<div style="font-size:10.5px;color:#999">'+k.units_per_case+' bottles per case'+(b?' · '+(Math.round(b/k.units_per_case*100)/100)+' case(s)':'')+'</div>':''}</td>
+        <td class="amount" style="width:90px"><input type="number" min="1" step="1" value="${l.bottles||''}" style="width:80px;text-align:right" oninput="window.__mrLines[${i}].bottles=this.value;mktLinesTotal()"></td>
+        <td class="amount">${mrp?inr(mrp):'—'}</td><td class="amount">${mrp?inr(rate):'—'}</td><td class="amount mr-val" style="font-weight:600">${inr(v)}</td>
+        <td>${L.length>1?`<button class="mini" onclick="window.__mrLines.splice(${i},1);mktLinesDraw()">✕</button>`:''}</td></tr>`; }).join('') +
+    `<tr style="font-weight:700;background:#fff;"><td colspan="4">Total value of the sample (credit note amount)</td><td class="amount" id="mr-tot">${inr(tot)}</td><td></td></tr></tbody></table>`;
+  if ($('mr-amt')) $('mr-amt').value = tot ? tot.toFixed(2) : '';
+}
+function mktLinesTotal(){
+  const P = window.__mktPick || {}; const L = window.__mrLines || []; let tot = 0; const disc = mktDisc();
+  const rows = document.querySelectorAll('#mr-lines tbody tr');
+  L.forEach((l,i)=>{ const k = (P.skus||[]).find(x=>x.id===l.sku_id) || {}; const rate = Math.round(Number(k.mrp||0)*(100-disc))/100; const v = Math.round(Number(l.bottles||0)*rate*100)/100; tot += v; const c = rows[i] && rows[i].querySelector('.mr-val'); if (c) c.textContent = inr(v); });
+  if ($('mr-tot')) $('mr-tot').textContent = inr(tot); if ($('mr-amt')) $('mr-amt').value = tot ? tot.toFixed(2) : '';
+}
+async function mktCnTab(B){
+  const S = db.schema('sales');
+  const { data, error } = await S.from('v_mkt_credit_notes').select('*').order('cn_date',{ascending:false}).order('created_at',{ascending:false}).limit(300);
+  if (error){ B.innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  const rows = data || []; window.__mktCns = rows;
+  const f = window.__cnFilter || 'ALL';
+  const shown = rows.filter(r => f==='ALL' || (f==='PENDING_ADJ' ? (r.status==='APPROVED' && Number(r.amount)-Number(r.adjusted_amount) > 0.004) : r.status===f));
+  const sum = (arr, k) => arr.reduce((t,r)=>t+Number(r[k]||0),0);
+  const issued = rows.filter(r=>r.status==='ISSUED'), appr = rows.filter(r=>r.status==='APPROVED');
+  const tile = (l, v, c, sub, key) => `<div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;cursor:pointer;${f===key?'outline:2px solid #c9a227;':''}" onclick="window.__cnFilter='${key}';mktTab('cn')"><div style="font-size:11px;color:#777">${l}</div><div style="font-size:17px;font-weight:700;${c?'color:'+c:''}">${v}</div>${sub?`<div style="font-size:10.5px;color:#777">${sub}</div>`:''}</div>`;
+  let html = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Credit notes are issued automatically when a <b>Sampling</b>, <b>Window hiring</b>, <b>Board / digital board</b> or <b>Spot sales promotion</b> budget request is approved. Accounts or the Director then approve the credit note — only then is it deducted from the distributor's outstanding (basic of the oldest open bill first; anything left waits for the next bill). The voucher can be printed for the retailer and the distributor; it also shows in the distributor's dashboard and ledger.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      ${tile('All credit notes', rows.length, '', '₹ '+inr(sum(rows.filter(r=>r.status!=='REJECTED'&&r.status!=='CANCELLED'),'amount')), 'ALL')}
+      ${tile('Awaiting approval', issued.length, issued.length?'#7a5c10':'', '₹ '+inr(sum(issued,'amount')), 'ISSUED')}
+      ${tile('Approved', appr.length, '#1f7a4d', '₹ '+inr(sum(appr,'amount')), 'APPROVED')}
+      ${tile('Adjusted on bills', '₹ '+inr(sum(appr,'adjusted_amount')), '', 'deducted from distributor outstanding', 'APPROVED')}
+      ${tile('Still to adjust', '₹ '+inr(sum(appr,'amount')-sum(appr,'adjusted_amount')), (sum(appr,'amount')-sum(appr,'adjusted_amount'))>0.004?'#b26a00':'#1f7a4d', 'waits for the next bill', 'PENDING_ADJ')}
+    </div>
+    <div class="table-scroll"><table><thead><tr><th>Credit note</th><th>Category</th><th>Issued to</th><th>Deducted from</th><th>Details</th><th class="amount">Amount ₹</th><th class="amount">Adjusted ₹</th><th>Status</th><th>Action</th></tr></thead><tbody>`;
+  html += shown.map(r=>{
+    const lines = Array.isArray(r.lines) ? r.lines : [];
+    const det = (r.description ? esc(r.description) : '') + (lines.length ? '<br><span style="font-size:11px;color:#555">' + lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)+' (MRP '+inr(l.mrp)+' less '+Number(l.disc_pct)+'%)').join('<br>') + '</span>' : '') + (r.req_code ? '<br><span style="font-size:10.5px;color:#999">request '+esc(r.req_code)+(r.requested_by_name?' · '+esc(r.requested_by_name):'')+'</span>' : '');
+    const adjOn = (r.adjusted_on||[]).map(a=>esc(a.so_no)+' ₹ '+inr(a.amount)+' ('+a.date+')').join('<br>');
+    const left = Number(r.amount) - Number(r.adjusted_amount);
+    const st = `<span style="font-weight:700;color:${CN_ST_COL[r.status]||'#555'}">${CN_ST_LBL[r.status]||r.status}</span>` + (r.status==='APPROVED' ? `<br><span style="font-size:10.5px;color:${left>0.004?'#b26a00':'#1f7a4d'}">${left>0.004?'₹ '+inr(left)+' waits for the next bill':'fully adjusted'}</span>` : '') + (r.decided_by_name ? `<br><span style="font-size:10.5px;color:#777">by ${esc(r.decided_by_name)}${r.decision_note?': '+esc(r.decision_note):''}</span>` : '');
+    const acts = [`<button class="mini" onclick="mktCnPrint('${r.id}')" title="Print / save the credit voucher">🖨 Voucher</button>`];
+    if (r.status==='ISSUED' && canMktApprove()) acts.push(`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="mktCnDecide('${r.id}',true)">✔ Approve</button>`, `<button class="mini" style="color:#c0392b" onclick="mktCnDecide('${r.id}',false)">Reject</button>`);
+    if (r.status==='APPROVED' && left>0.004 && canMktApprove()) acts.push(`<button class="mini" onclick="mktCnApply('${r.party_id}')" title="Adjust against the distributor's open bills now">Adjust now</button>`);
+    if (isDir() && (r.status==='ISSUED' || r.status==='APPROVED')) acts.push(`<button class="mini" style="color:#c0392b" onclick="mktCnCancel('${r.id}','${esc(r.cn_no)}')">Cancel</button>`);
+    return `<tr${window.__cnFocus===r.id?' style="background:#fff8e1"':''}><td><b>${esc(r.cn_no)}</b><br><span style="font-size:11px;color:#777">${r.cn_date}</span></td><td>${esc(mktCatLbl(r.category))}</td>
+      <td>${r.retailer_name?'🏪 <b>'+esc(r.retailer_name)+'</b>'+(r.retailer_area?'<br><span style="font-size:11px;color:#777">'+esc(r.retailer_area)+'</span>':''):'🏬 <b>'+esc(r.party_name||'')+'</b><br><span style="font-size:11px;color:#777">distributor</span>'}</td>
+      <td>🏬 ${esc(r.party_name||'')}<br><span style="font-size:11px;color:#777">${esc(r.party_code||'')}${r.party_city?' · '+esc(r.party_city):''}</span></td>
+      <td style="font-size:12px;max-width:280px;">${det||'—'}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td><td class="amount">${inr(r.adjusted_amount)}${adjOn?'<br><span style="font-size:10.5px;color:#777">'+adjOn+'</span>':''}</td><td style="font-size:12px;">${st}</td>
+      <td style="white-space:nowrap">${acts.join(' ')}</td></tr>`;
+  }).join('') || `<tr><td colspan="9" style="color:#777">${rows.length?'Nothing under this filter.':'No credit notes yet — approve a sampling or retailer-promotion budget request to issue one.'}</td></tr>`;
+  B.innerHTML = html + '</tbody></table></div>';
+  window.__cnFocus = null;
+}
+async function mktCnDecide(id, approve){
+  const r = (window.__mktCns||[]).find(x=>x.id===id) || {};
+  const note = prompt((approve ? 'Approve credit note ' + (r.cn_no||'') + ' for ₹ ' + inr(r.amount||0) + '?\nIt will be deducted from ' + (r.party_name||'the distributor') + "'s outstanding (oldest open bill first).\nNote (optional):" : 'Reject credit note ' + (r.cn_no||'') + '?\nReason (optional):'), '');
+  if (note === null) return;
+  const { data, error } = await db.schema('sales').rpc('mkt_cn_decide', { p_id: id, p_approve: approve, p_note: note || null });
+  if (error){ alert('Failed: ' + error.message); return; }
+  await mktTab('cn');
+  if (approve) alert(Number(data) > 0.004 ? '₹ ' + inr(data) + ' adjusted against ' + (r.party_name||'the distributor') + "'s open bills." : 'Approved. No basic is outstanding on an approved bill right now — it will be deducted on the next bill.');
+}
+async function mktCnApply(partyId){
+  const { data, error } = await db.schema('sales').rpc('mkt_cn_apply', { p_party: partyId });
+  if (error){ alert('Failed: ' + error.message); return; }
+  await mktTab('cn');
+  alert(Number(data) > 0.004 ? '₹ ' + inr(data) + ' adjusted against open bills.' : 'Nothing to adjust yet — no basic is outstanding on an approved bill.');
+}
+async function mktCnCancel(id, no){
+  const note = prompt('Cancel credit note ' + no + '?\nAny amount already adjusted on bills is reversed and the distributor owes it again.\nReason:', '');
+  if (note === null) return;
+  const { error } = await db.schema('sales').rpc('mkt_cn_cancel', { p_id: id, p_note: note || null });
+  if (error){ alert('Failed: ' + error.message); return; }
+  mktTab('cn');
+}
+function mktCnPrint(id){
+  const r = (window.__mktCns||[]).find(x=>x.id===id); if (!r){ alert('Reload the tab and try again.'); return; }
+  const lines = Array.isArray(r.lines) ? r.lines : [];
+  const toRet = !!r.retailer_name;
+  const lineTbl = lines.length ? `<h3 style="font-size:13px;margin:14px 0 4px;">Goods taken for sampling — valued at MRP less ${Number(lines[0].disc_pct||MKT_CN_DISC)}%</h3>
+    <table><thead><tr><th>Brand</th><th>SKU</th><th class="amount">Bottles</th><th class="amount">Cases</th><th class="amount">MRP / btl ₹</th><th class="amount">Rate / btl ₹</th><th class="amount">Value ₹</th></tr></thead><tbody>
+    ${lines.map(l=>`<tr><td>${esc(l.brand||'')}</td><td>${esc(l.sku_code)}</td><td class="amount">${Number(l.bottles)}</td><td class="amount">${l.units_per_case?Math.round(Number(l.bottles)/Number(l.units_per_case)*100)/100:'—'}</td><td class="amount">${inr(l.mrp)}</td><td class="amount">${inr(l.rate)}</td><td class="amount">${inr(l.value)}</td></tr>`).join('')}
+    <tr class="tot"><td colspan="6">Total</td><td class="amount">${inr(r.amount)}</td></tr></tbody></table>` : '';
+  const adjOn = (r.adjusted_on||[]);
+  const body = `<h1>AURUM SPIRITS INDIA LIMITED</h1><h2>MARKETING CREDIT NOTE${toRet?' / CREDIT VOUCHER':''}</h2>
+    <table><tbody>
+      <tr><th style="width:26%;text-align:left">Credit note no.</th><td><b>${esc(r.cn_no)}</b></td><th style="width:18%;text-align:left">Date</th><td>${r.cn_date}</td></tr>
+      <tr><th style="text-align:left">Status</th><td colspan="3"><b>${esc(CN_ST_LBL[r.status]||r.status)}</b>${r.decided_by_name?' · by '+esc(r.decided_by_name)+(r.decided_at?' on '+String(r.decided_at).slice(0,10):''):''}${r.decision_note?' · '+esc(r.decision_note):''}</td></tr>
+      <tr><th style="text-align:left">Issued to</th><td colspan="3">${toRet?'<b>'+esc(r.retailer_name)+'</b>'+(r.retailer_code?' ('+esc(r.retailer_code)+')':'')+(r.retailer_area||r.retailer_district?'<br>'+esc([r.retailer_area,r.retailer_district].filter(Boolean).join(', ')):'')+'<br><span style="font-size:11px;color:#555">Retailer — may deduct this amount from the bill of the distributor named below</span>':'<b>'+esc(r.party_name||'')+'</b> ('+esc(r.party_code||'')+')'+(r.party_city?' · '+esc(r.party_city):'')}</td></tr>
+      <tr><th style="text-align:left">Deducted from distributor</th><td colspan="3"><b>${esc(r.party_name||'')}</b> (${esc(r.party_code||'')})${r.party_city?' · '+esc(r.party_city):''}<br><span style="font-size:11px;color:#555">The distributor deducts the same amount from the basic payable to Aurum Spirits India Limited — adjusted against the oldest open bill first.</span></td></tr>
+      <tr><th style="text-align:left">Category</th><td>${esc(mktCatLbl(r.category))}</td><th style="text-align:left">Budget request</th><td>${esc(r.req_code||'—')}${r.date_from?' · '+r.date_from+' to '+r.date_to:''}</td></tr>
+      <tr><th style="text-align:left">Purpose</th><td colspan="3">${esc(r.description||'—')}${r.utilization?'<br><span style="font-size:11px;color:#555">'+esc(r.utilization)+'</span>':''}</td></tr>
+      <tr><th style="text-align:left">Amount</th><td colspan="3"><b style="font-size:15px">₹ ${inr(r.amount)}</b><br><span style="font-size:11px;color:#555">${esc(inrWords(r.amount))}</span></td></tr>
+    </tbody></table>
+    ${lineTbl}
+    <h3 style="font-size:13px;margin:14px 0 4px;">Adjustment against the distributor's bills</h3>
+    <table><thead><tr><th>Bill</th><th>Date</th><th class="amount">Adjusted ₹</th></tr></thead><tbody>
+      ${adjOn.map(a=>`<tr><td>${esc(a.so_no)}</td><td>${a.date}</td><td class="amount">${inr(a.amount)}</td></tr>`).join('') || `<tr><td colspan="3" style="color:#666">${r.status==='APPROVED'?'Not yet adjusted — will be deducted on the next bill.':r.status==='ISSUED'?'Awaiting approval by Accounts / Director.':'—'}</td></tr>`}
+      ${adjOn.length?`<tr class="tot"><td colspan="2">Adjusted so far</td><td class="amount">${inr(r.adjusted_amount)}</td></tr><tr><td colspan="2">Balance to adjust on the next bill</td><td class="amount">${inr(Number(r.amount)-Number(r.adjusted_amount))}</td></tr>`:''}
+    </tbody></table>
+    <table style="margin-top:28px;border:none;"><tbody><tr>
+      <td style="border:none;width:33%;text-align:center;padding-top:30px;">__________________<br><span style="font-size:11px">Prepared by (Marketing)</span></td>
+      <td style="border:none;width:33%;text-align:center;padding-top:30px;">__________________<br><span style="font-size:11px">Approved by (Accounts / Director)</span></td>
+      <td style="border:none;width:33%;text-align:center;padding-top:30px;">__________________<br><span style="font-size:11px">Received by (${toRet?'Retailer':'Distributor'})</span></td></tr></tbody></table>
+    <p style="font-size:11px;color:#666;margin-top:10px;">Issued by ${esc(r.issued_by_name||'')} on ${String(r.issued_at||'').slice(0,10)} · Printed from Aurum Nexus on ${new Date().toLocaleString('en-IN')}</p>`;
+  printHtml('Credit note ' + r.cn_no, body);
+}
 async function mktReqSave(){
-  const amt=Number($('mr-amt').value); const desc=$('mr-desc').value.trim();
-  if(!(amt>=0)){say('mr-msg','Enter an amount.',false);return;}
-  if(!desc){say('mr-msg','Add a description of what the budget is for.',false);return;}
+  const cat=$('mr-cat').value, amt=Number($('mr-amt').value); const desc=$('mr-desc').value.trim();
   const dFrom=$('mr-from').value, dTo=$('mr-to').value;
   if(!dFrom||!dTo){say('mr-msg','Enter the time frame of the budget — from date and to date.',false);return;}
   if(dTo<dFrom){say('mr-msg','The To date cannot be before the From date.',false);return;}
-  const {error}=await db.schema('sales').rpc('mkt_request_create',{p_amount:amt,p_category:$('mr-cat').value,p_description:desc,p_utilization:$('mr-util').value.trim()||null,p_period:null,p_needed_by:$('mr-needed').value||null,p_date_from:dFrom,p_date_to:dTo});
+  const args={p_amount:amt,p_category:cat,p_description:desc||null,p_utilization:$('mr-util').value.trim()||null,p_period:null,p_needed_by:$('mr-needed').value||null,p_date_from:dFrom,p_date_to:dTo,p_party:null,p_retailer:null,p_lines:null,p_disc_pct:MKT_CN_DISC};
+  if (cat==='SAMPLING'){
+    args.p_party = $('mr-party').value || null; args.p_retailer = $('mr-ret').value || null;
+    if(!args.p_party){say('mr-msg','Choose the distributor the sample stock was taken from.',false);return;}
+    const L=(window.__mrLines||[]).filter(l=>l.sku_id && Number(l.bottles)>0).map(l=>({sku_id:l.sku_id,bottles:Number(l.bottles)}));
+    if(!L.length){say('mr-msg','Add at least one SKU with the number of bottles taken.',false);return;}
+    if((window.__mrLines||[]).some(l=>l.sku_id && !(Number(l.bottles)>0))){say('mr-msg','Enter the bottles for every SKU line (or remove the line).',false);return;}
+    args.p_lines = L; args.p_amount = null; args.p_disc_pct = mktDisc();
+    if (!($('mr-disc').value !== '' && Number($('mr-disc').value) >= 0 && Number($('mr-disc').value) < 100)){ say('mr-msg','Enter the discount % on MRP for this credit note (0 to 99).',false); return; }
+  } else if (MKT_CN_CATS.includes(cat)){
+    args.p_party = $('mr-party').value || null; args.p_retailer = $('mr-ret').value || null;
+    if(!args.p_party){say('mr-msg','Choose the distributor whose bill the credit voucher is deducted from.',false);return;}
+    if(!args.p_retailer){say('mr-msg','Choose the retailer the credit voucher is given to.',false);return;}
+    if(!(amt>0)){say('mr-msg','Enter the amount of the credit voucher.',false);return;}
+    if(!desc){say('mr-msg','Add a description of what the budget is for.',false);return;}
+  } else {
+    if(!(amt>=0)){say('mr-msg','Enter an amount.',false);return;}
+    if(!desc){say('mr-msg','Add a description of what the budget is for.',false);return;}
+  }
+  const {error}=await db.schema('sales').rpc('mkt_request_create',args);
   if(error){say('mr-msg','Submit failed: '+error.message,false);return;}
+  window.__mrLines = null; window.__mrDisc = null;
   mktTab('requests');
 }
 async function mktReqDecide(id,approve){
