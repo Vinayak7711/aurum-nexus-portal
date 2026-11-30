@@ -14557,7 +14557,7 @@ async function mktCnTab(B){
       ${tile('Adjusted on bills', '₹ '+inr(sum(appr,'adjusted_amount')), '', 'deducted from distributor outstanding', 'APPROVED')}
       ${tile('Still to adjust', '₹ '+inr(sum(appr,'amount')-sum(appr,'adjusted_amount')), (sum(appr,'amount')-sum(appr,'adjusted_amount'))>0.004?'#b26a00':'#1f7a4d', 'waits for the next bill', 'PENDING_ADJ')}
     </div>
-    <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:9%"><col style="width:8%"><col style="width:12%"><col style="width:11%"><col style="width:18%"><col style="width:8%"><col style="width:9%"><col style="width:14%"><col style="width:11%"></colgroup><thead><tr><th>Credit note</th><th>Category</th><th>Issued to</th><th>Deducted from</th><th>Details</th><th class="amount">Amount ₹</th><th class="amount">Adjusted ₹</th><th>Status · issued / approved by</th><th>Action</th></tr></thead><tbody>`;
+    <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:9%"><col style="width:7%"><col style="width:10%"><col style="width:11%"><col style="width:10%"><col style="width:16%"><col style="width:8%"><col style="width:8%"><col style="width:13%"><col style="width:8%"></colgroup><thead><tr><th>Credit note</th><th>Category</th><th>Issued to</th><th>Deducted from</th><th>Contract maturity</th><th>Details</th><th class="amount">Amount ₹</th><th class="amount">Adjusted ₹</th><th>Status · issued / approved by</th><th>Action</th></tr></thead><tbody>`;
   html += shown.map(r=>{
     const lines = Array.isArray(r.lines) ? r.lines : [];
     const det = (r.description ? esc(r.description) : '') + (lines.length ? '<br><span style="font-size:11px;color:#555">' + lines.map(l=>esc((l.brand?l.brand+' ':'')+l.sku_code)+' × '+Number(l.bottles)+' btl @ ₹ '+inr(l.rate)+' (MRP '+inr(l.mrp)+' less '+Number(l.disc_pct)+'%)').join('<br>') + '</span>' : '') + (r.req_code ? '<br><span style="font-size:10.5px;color:#999">request '+esc(r.req_code)+(r.requested_by_name?' · '+esc(r.requested_by_name):'')+'</span>' : '') + mktPhotoThumb(r.photo_path, 'Photograph — tap to enlarge');
@@ -14574,12 +14574,20 @@ async function mktCnTab(B){
     return `<tr${window.__cnFocus===r.id?' style="background:#fff8e1"':''}><td><b>${esc(r.cn_no)}</b><br><span style="font-size:11px;color:#777">${r.cn_date}</span></td><td>${esc(mktCatLbl(r.category))}</td>
       <td>${r.retailer_name?'🏪 <b>'+esc(r.retailer_name)+'</b>'+(r.retailer_area?'<br><span style="font-size:11px;color:#777">'+esc(r.retailer_area)+'</span>':''):'🏬 <b>'+esc(r.party_name||'')+'</b><br><span style="font-size:11px;color:#777">distributor</span>'}</td>
       <td>🏬 ${esc(r.party_name||'')}<br><span style="font-size:11px;color:#777">${esc(r.party_code||'')}${r.party_city?' · '+esc(r.party_city):''}</span></td>
+      <td>${mktCnMaturity(r)}</td>
       <td>${det||'—'}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td><td class="amount">${inr(r.adjusted_amount)}${adjOn?'<div style="white-space:normal;overflow-wrap:anywhere;font-size:10.5px;color:#777;text-align:right;line-height:1.3;margin-top:2px;">'+adjOn+'</div>':''}</td><td style="font-size:12px;">${st}</td>
       <td><div class="acts">${acts.join('')}</div></td></tr>`;
-  }).join('') || `<tr><td colspan="9" style="color:#777">${rows.length?'Nothing under this filter.':'No credit notes yet — approve a sampling, window hiring or board budget request to issue one.'}</td></tr>`;
+  }).join('') || `<tr><td colspan="10" style="color:#777">${rows.length?'Nothing under this filter.':'No credit notes yet — approve a sampling, window hiring or board budget request to issue one.'}</td></tr>`;
   B.innerHTML = html + '</tbody></table></div>';
   window.__cnFocus = null;
   mktPhotoSign(B);
+}
+// window hiring / board contracts: the maturity date is the end of the contract period (the request's To date)   v100
+function mktCnMaturity(r){
+  if (!(r.category==='WINDOW_HIRING' || r.category==='DIGITAL_BOARD') || !r.date_to) return '<span style="color:#aaa">—</span>';
+  const today = calFmt(new Date()), left = daysBetweenStr(today, r.date_to);
+  const tag = left < 0 ? `<span style="color:#b3261e">matured ${-left} day${-left===1?'':'s'} ago</span>` : left === 0 ? '<span style="color:#b26a00">matures today</span>' : left <= 15 ? `<span style="color:#b26a00">${left} day${left===1?'':'s'} left</span>` : `<span style="color:#1a7f37">${left} days left</span>`;
+  return `<span style="font-size:11px;color:#777">matures on</span><br><b>${r.date_to}</b><br><span style="font-size:10.5px;">${tag}</span>${r.date_from?`<br><span style="font-size:10.5px;color:#999">from ${r.date_from}</span>`:''}`;
 }
 async function mktCnDecide(id, approve){
   const r = (window.__mktCns||[]).find(x=>x.id===id) || {};
@@ -14632,6 +14640,7 @@ async function mktCnPrint(id){
       <tr><th style="text-align:left">Issued to</th><td colspan="3">${toRet?'<b>'+esc(r.retailer_name)+'</b>'+(r.retailer_code?' ('+esc(r.retailer_code)+')':'')+(r.retailer_area||r.retailer_district?'<br>'+esc([r.retailer_area,r.retailer_district].filter(Boolean).join(', ')):'')+'<br><span style="font-size:11px;color:#555">Retailer — may deduct this amount from the bill of the distributor named below</span>':'<b>'+esc(r.party_name||'')+'</b> ('+esc(r.party_code||'')+')'+(r.party_city?' · '+esc(r.party_city):'')}</td></tr>
       <tr><th style="text-align:left">Deducted from distributor</th><td colspan="3"><b>${esc(r.party_name||'')}</b> (${esc(r.party_code||'')})${r.party_city?' · '+esc(r.party_city):''}<br><span style="font-size:11px;color:#555">The distributor deducts the same amount from the basic payable to Aurum Spirits India Limited — adjusted against the oldest open bill first.</span></td></tr>
       <tr><th style="text-align:left">Category</th><td>${esc(mktCatLbl(r.category))}</td><th style="text-align:left">Budget request</th><td>${esc(r.req_code||'—')}${r.date_from?' · '+r.date_from+' to '+r.date_to:''}</td></tr>
+      ${isContract ? `<tr><th style="text-align:left">Contract period</th><td>${r.date_from||'—'} to ${r.date_to||'—'}</td><th style="text-align:left">Maturity date</th><td><b>${r.date_to||'—'}</b><br><span style="font-size:11px;color:#555">the contract ends on this date</span></td></tr>` : ''}
       <tr><th style="text-align:left">Purpose</th><td colspan="3">${esc(r.description||'—')}${r.utilization?'<br><span style="font-size:11px;color:#555">'+esc(r.utilization)+'</span>':''}</td></tr>
       <tr><th style="text-align:left">Amount</th><td colspan="3"><b style="font-size:15px">₹ ${inr(r.amount)}</b><br><span style="font-size:11px;color:#555">${esc(inrWords(r.amount))}</span></td></tr>
     </tbody></table>
