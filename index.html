@@ -14574,7 +14574,7 @@ async function mktCnTab(B){
     return `<tr${window.__cnFocus===r.id?' style="background:#fff8e1"':''}><td><b>${esc(r.cn_no)}</b><br><span style="font-size:11px;color:#777">${r.cn_date}</span></td><td>${esc(mktCatLbl(r.category))}</td>
       <td>${r.retailer_name?'🏪 <b>'+esc(r.retailer_name)+'</b>'+(r.retailer_area?'<br><span style="font-size:11px;color:#777">'+esc(r.retailer_area)+'</span>':''):'🏬 <b>'+esc(r.party_name||'')+'</b><br><span style="font-size:11px;color:#777">distributor</span>'}</td>
       <td>🏬 ${esc(r.party_name||'')}<br><span style="font-size:11px;color:#777">${esc(r.party_code||'')}${r.party_city?' · '+esc(r.party_city):''}</span></td>
-      <td>${det||'—'}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td><td class="amount">${inr(r.adjusted_amount)}${adjOn?'<br><span style="font-size:10.5px;color:#777">'+adjOn+'</span>':''}</td><td style="font-size:12px;">${st}</td>
+      <td>${det||'—'}</td><td class="amount" style="font-weight:700">${inr(r.amount)}</td><td class="amount">${inr(r.adjusted_amount)}${adjOn?'<div style="white-space:normal;overflow-wrap:anywhere;font-size:10.5px;color:#777;text-align:right;line-height:1.3;margin-top:2px;">'+adjOn+'</div>':''}</td><td style="font-size:12px;">${st}</td>
       <td><div class="acts">${acts.join('')}</div></td></tr>`;
   }).join('') || `<tr><td colspan="9" style="color:#777">${rows.length?'Nothing under this filter.':'No credit notes yet — approve a sampling, window hiring or board budget request to issue one.'}</td></tr>`;
   B.innerHTML = html + '</tbody></table></div>';
@@ -14622,9 +14622,11 @@ async function mktCnPrint(id){
     ${lines.map(l=>`<tr><td>${esc(l.brand||'')}</td><td>${esc(l.sku_code)}</td><td class="amount">${Number(l.bottles)}</td><td class="amount">${l.units_per_case?Math.round(Number(l.bottles)/Number(l.units_per_case)*100)/100:'—'}</td><td class="amount">${inr(l.mrp)}</td><td class="amount">${inr(l.rate)}</td><td class="amount">${inr(l.value)}</td></tr>`).join('')}
     <tr class="tot"><td colspan="6">Total</td><td class="amount">${inr(r.amount)}</td></tr></tbody></table>` : '';
   const adjOn = (r.adjusted_on||[]);
-  const body = `<h1>AURUM SPIRITS INDIA LIMITED</h1><h2>MARKETING CREDIT NOTE${toRet?' / CREDIT VOUCHER':''}</h2>
+  const title = r.category==='WINDOW_HIRING' ? 'WINDOW HIRING CONTRACT' : r.category==='DIGITAL_BOARD' ? 'BOARD CONTRACT' : r.category==='SAMPLING' ? 'SAMPLING CREDIT NOTE' : 'MARKETING CREDIT NOTE';   // v99
+  const isContract = r.category==='WINDOW_HIRING' || r.category==='DIGITAL_BOARD';
+  const body = `<h1>AURUM SPIRITS INDIA LIMITED</h1><h2 style="font-size:17px;color:#1a1a2e;font-weight:bold;margin:6px 0 2px;">${title}</h2><div style="font-size:12px;color:#555;margin:0 0 14px;">Marketing credit note${toRet?' / credit voucher':''}${isContract && r.date_from ? ' · contract period ' + r.date_from + ' to ' + r.date_to : ''}</div>
     <table><tbody>
-      <tr><th style="width:26%;text-align:left">Credit note no.</th><td><b>${esc(r.cn_no)}</b></td><th style="width:18%;text-align:left">Date</th><td>${r.cn_date}</td></tr>
+      <tr><th style="width:26%;text-align:left">${isContract?'Contract / credit note no.':'Credit note no.'}</th><td><b>${esc(r.cn_no)}</b></td><th style="width:18%;text-align:left">Date</th><td>${r.cn_date}</td></tr>
       <tr><th style="text-align:left">Issued by</th><td>${esc(r.issued_by_name||'—')}</td><th style="text-align:left">Issued on</th><td>${fmtDT(r.issued_at)}</td></tr>
       <tr><th style="text-align:left">Status</th><td colspan="3"><b>${esc(CN_ST_LBL[r.status]||r.status)}</b>${r.decided_by_name?' · '+(r.status==='APPROVED'?'approved':r.status==='REJECTED'?'rejected':'decided')+' by <b>'+esc(r.decided_by_name)+'</b> on '+fmtDT(r.decided_at):''}${r.decision_note?' · '+esc(r.decision_note):''}</td></tr>
       <tr><th style="text-align:left">Issued to</th><td colspan="3">${toRet?'<b>'+esc(r.retailer_name)+'</b>'+(r.retailer_code?' ('+esc(r.retailer_code)+')':'')+(r.retailer_area||r.retailer_district?'<br>'+esc([r.retailer_area,r.retailer_district].filter(Boolean).join(', ')):'')+'<br><span style="font-size:11px;color:#555">Retailer — may deduct this amount from the bill of the distributor named below</span>':'<b>'+esc(r.party_name||'')+'</b> ('+esc(r.party_code||'')+')'+(r.party_city?' · '+esc(r.party_city):'')}</td></tr>
@@ -14645,7 +14647,7 @@ async function mktCnPrint(id){
       <td style="border:none;width:33%;text-align:center;padding-top:30px;">__________________<br><span style="font-size:11px">Approved by (Accounts / Director)</span></td>
       <td style="border:none;width:33%;text-align:center;padding-top:30px;">__________________<br><span style="font-size:11px">Received by (${toRet?'Retailer':'Distributor'})</span></td></tr></tbody></table>
     <p style="font-size:11px;color:#666;margin-top:10px;">Issued by ${esc(r.issued_by_name||'')} on ${fmtDT(r.issued_at)}${r.requested_by_name?' · request raised by '+esc(r.requested_by_name):''}${r.decided_by_name?' · '+(r.status==='APPROVED'?'approved':'decided')+' by '+esc(r.decided_by_name)+' on '+fmtDT(r.decided_at):''} · Printed from Aurum Nexus on ${new Date().toLocaleString('en-IN')}</p>`;
-  printHtml('Credit note ' + r.cn_no, body);
+  printHtml((r.category==='WINDOW_HIRING' ? 'Window hiring contract ' : r.category==='DIGITAL_BOARD' ? 'Board contract ' : 'Credit note ') + r.cn_no, body);
 }
 async function mktReqSave(){
   const cat=$('mr-cat').value, amt=Number($('mr-amt').value); const desc=$('mr-desc').value.trim();
