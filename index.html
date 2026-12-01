@@ -5260,10 +5260,22 @@ async function prodTab(t){
     const curDone = cur.reduce((a,r)=>a+Math.max(Number(r.reported_cases||0), Number(r.produced_cases||0)),0);
     const curPct = curTgt ? Math.round(curDone*100/curTgt) : 0;
     const lbl = statPeriod === now ? "This month's" : 'Targets of ' + statPeriod + ' —';
+    // v101: where the production stands — batches of the running month and the last batch in the book, so a 0 is never a mystery
+    const skuOf = id => { const k = (M.skus||[]).find(x=>x.id===id); return k ? k.sku_code : ''; };
+    const monthB = (allB||[]).filter(b => String(b.production_date).slice(0,7) === now);
+    const lastB = (allB||[]).slice().sort((a,b)=>a.production_date<b.production_date?1:-1)[0] || null;
+    window.__ptLastBatch = lastB ? { date: lastB.production_date, no: lastB.product_batch_no || lastB.batch_no, sku: skuOf(lastB.sku_id), cases: Number(lastB.cases||0) } : null;
+    window.__ptMonthCases = monthB.reduce((a,b)=>a+Number(b.cases||0),0);
+    const prevM = (()=>{ const [y,m] = now.split('-').map(Number); const d = new Date(y, m-2, 1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); })();
+    const prevRows = rows.filter(r=>r.period===prevM), prevT = prevRows.reduce((a,r)=>a+ptTgt(r),0), prevA = prevRows.reduce((a,r)=>a+ptAch(r),0);
+    const noProdNote = (statPeriod === now && !monthB.length) ? `<div class="card" style="background:#fff8e1;border-color:#e6cf7a;padding:10px 12px;margin:-4px 0 12px;font-size:12.5px;">
+        📭 <b>No production recorded for ${ptMonthName(now)} yet</b>${lastB ? ` — the last batch in the Production report is <b>${esc(window.__ptLastBatch.no)}</b> (${esc(window.__ptLastBatch.sku)}, ${inr(window.__ptLastBatch.cases)} cases) on <b>${lastB.production_date}</b>` : ''}, so Produced shows 0 for this month.
+        ${prevRows.length ? `Production is counted in the month it was produced: <b>${ptMonthName(prevM)}</b> achieved <b>${inr(prevA)}</b> of <b>${inr(prevT)}</b> cases (${prevT?Math.round(prevA*100/prevT):0}%) against its own targets — <a href="#" onclick="event.preventDefault();window.ptRep=window.ptRep||{};window.ptRep.mode='month';window.ptRep.from='${prevM}';window.ptRep.to='${prevM}';ptReportRender();document.getElementById('pt-report').scrollIntoView({behavior:'smooth'})">open the ${ptMonthName(prevM)} report</a>. Its shortfall or excess is already carried into ${ptMonthName(now)}'s targets (“+ N carried” / “− N excess carried”).` : ''}
+        Batches entered in the Production report with a ${ptMonthName(now)} date appear here at once.</div>` : '';
     let html = `<div class="statgrid">
       <div class="stat"><div class="n">${inr(curTgt)}</div><div class="l">${lbl} target (cases)</div></div>
-      <div class="stat"><div class="n">${inr(curDone)}</div><div class="l">Produced / completed</div></div>
-      <div class="stat"><div class="n" style="color:${curPct>=100?'#1f7a4d':(curPct>=60?'#7a5c10':'#b3382c')}">${curPct}%</div><div class="l">${lbl} progress</div></div></div>
+      <div class="stat"><div class="n">${inr(curDone)}</div><div class="l">Produced / completed${statPeriod===now && lastB ? '<br><span style="font-size:10.5px;color:#999">last batch '+lastB.production_date+'</span>':''}</div></div>
+      <div class="stat"><div class="n" style="color:${curPct>=100?'#1f7a4d':(curPct>=60?'#7a5c10':'#b3382c')}">${curPct}%</div><div class="l">${lbl} progress</div></div></div>${noProdNote}
       <p style="font-size:12px;color:#555;margin:-4px 0 12px;">⛓ Linked to the <b>Production report</b>: every batch recorded there counts toward the latest target set for its SKU on or before the production date, so a target stays open until it is met — production in a later month fills it until a new target is set for that SKU. QC-failed batches are left out. <b>The balance carries forward:</b> whatever a month misses is added to that SKU's next target, and whatever it produces over the target is deducted from the next one. “Mark completion” is only for cases produced outside the batch book.</p>`;
     if (isDir()){
       // brand first, then every pack of that brand on one screen — one entry sets the whole brand's targets for the month
@@ -5396,6 +5408,7 @@ function ptReportRender(){
   const monthSel = (which, val, opts) => `<select onchange="window.ptRep.${which}=this.value;${which==='from'?"if(window.ptRep.to<this.value)window.ptRep.to=this.value;":""}ptReportRender()" style="min-width:130px;">${opts.map(p=>`<option value="${p}" ${p===val?'selected':''}>${ptMonthName(p)}</option>`).join('') || `<option>${ptMonthName(val)}</option>`}</select>`;
   el.innerHTML = `<div class="card" style="padding:14px;margin:0 0 14px;">
     <h4 class="sec" style="margin-top:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">📊 Target vs achieved — ${label}${P.brand?' · '+esc(P.brand):''}${P.mode==='month' && months.length===1 ? ' ' + ptMonthReportBtn(P.from) : ''}</h4>
+    ${(P.mode==='month' && months.length===1 && P.from===monthLabelJS() && !(window.__ptMonthCases>0)) ? `<p style="font-size:12px;color:#7a5c10;margin:-4px 0 10px;">📭 Nothing produced in ${ptMonthName(P.from)} so far${window.__ptLastBatch ? ' — last batch ' + esc(window.__ptLastBatch.no) + ' on ' + window.__ptLastBatch.date : ''}; the targets below include what was carried from earlier months. Pick an earlier month above to see its production.</p>` : ''}
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:10px;">
       <div><label style="font-size:12px;">View</label><div style="display:flex;gap:6px;"><button class="btn sm ${P.mode==='month'?'gold':'ghost'}" onclick="window.ptRep.mode='month';ptReportRender()">As targets were given</button><button class="btn sm ${P.mode==='year'?'gold':'ghost'}" onclick="window.ptRep.mode='year';ptReportRender()">Year-wise (Apr–Mar)</button></div></div>
       ${P.mode==='month'
