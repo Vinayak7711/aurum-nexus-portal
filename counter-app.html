@@ -202,7 +202,8 @@
    database functions under his own login; he reads no table directly. */
 const SUPABASE_URL = "https://qkytrfvmamgtyxvivppu.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_v8dCD02l_APLF6jKHVMz9Q_mPbUc9ax";
-const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+// own storage key: the app may share a browser with the Aurum Nexus ERP (same site) and must never touch its login
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { storageKey: 'aurum-counter-auth', persistSession: true, autoRefreshToken: true } });
 const $ = id => document.getElementById(id);
 const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => { n = Number(n)||0; return n % 1 === 0 ? String(n) : n.toFixed(2); };
