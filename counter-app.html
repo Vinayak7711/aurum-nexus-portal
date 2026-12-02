@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#1a1a2e">
+<link rel="manifest" href="counter-app-manifest.webmanifest">
+<link rel="apple-touch-icon" href="counter-icon-180.png">
+<link rel="icon" href="counter-icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Counter">
+<title>Aurum Counter — Aurum Spirits India Limited</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<style>
+  :root{ --brand:#1a1a2e; --brand2:#2d2d4e; --gold:#c9a227; --bg:#f2f5f9; --card:#fff; --text:#1c2733; --muted:#6b7a8c; --ok:#1e8e5a; --err:#c0392b; --radius:14px; }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;min-height:100%;}
+  body{font-family:-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;background:var(--bg);color:var(--text);}
+  .screen{display:none;min-height:100dvh;flex-direction:column;}
+  .screen.active{display:flex;}
+  header{background:var(--brand);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5;padding-top:calc(14px + env(safe-area-inset-top));}
+  header .back{background:none;border:none;color:#fff;font-size:22px;padding:2px 8px 2px 0;cursor:pointer;}
+  header h1{font-size:17px;margin:0;font-weight:600;flex:1;}
+  header .who{font-size:11.5px;opacity:.85;max-width:45%;text-align:right;}
+  .content{flex:1;padding:16px;display:flex;flex-direction:column;gap:14px;max-width:520px;width:100%;margin:0 auto;}
+  .card{background:var(--card);border-radius:var(--radius);padding:16px;box-shadow:0 1px 4px rgba(16,42,67,.08);}
+  .btn{display:block;width:100%;padding:15px;border:none;border-radius:var(--radius);font-size:16px;font-weight:600;cursor:pointer;}
+  .btn-primary{background:var(--brand);color:#fff;}
+  .btn-primary:disabled{background:#9da3c8;}
+  .btn-gold{background:var(--gold);color:#1a1a2e;}
+  .btn-ghost{background:#e8eaf5;color:var(--brand);}
+  label{font-size:13px;font-weight:600;color:var(--muted);display:block;margin-bottom:6px;}
+  input,select{width:100%;padding:13px;border:1.5px solid #d7dfe8;border-radius:10px;font-size:16px;background:#fff;color:var(--text);}
+  input:focus,select:focus{outline:none;border-color:var(--gold);}
+  .muted{color:var(--muted);font-size:13px;}
+  .msg{font-size:13.5px;padding:10px 12px;border-radius:10px;display:none;}
+  .msg.show{display:block;}
+  .msg.ok{background:#e3f6ec;color:var(--ok);}
+  .msg.bad{background:#fdecea;color:var(--err);}
+  .hero{background:linear-gradient(160deg,var(--brand),var(--brand2));color:#fff;padding:52px 24px 36px;text-align:center;border-radius:0 0 28px 28px;padding-top:calc(52px + env(safe-area-inset-top));}
+  .hero .logo{font-size:44px;}
+  .hero h2{margin:10px 0 4px;font-size:24px;color:var(--gold);}
+  .hero p{margin:0;opacity:.85;font-size:14px;}
+  .stat-row{display:flex;gap:12px;}
+  .stat{flex:1;background:var(--card);border-radius:var(--radius);padding:14px;text-align:center;box-shadow:0 1px 4px rgba(16,42,67,.08);}
+  .stat b{font-size:24px;color:var(--brand);display:block;}
+  .stat span{font-size:12px;color:var(--muted);}
+  .sku{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:var(--radius);padding:13px;box-shadow:0 1px 3px rgba(16,42,67,.07);}
+  .sku .info{flex:1;min-width:0;}
+  .sku .info b{display:block;font-size:15px;}
+  .sku .info span{font-size:12px;color:var(--muted);}
+  .sku .left{text-align:right;}
+  .sku .left b{font-size:20px;color:var(--brand);display:block;}
+  .sku .left span{font-size:11px;color:var(--muted);}
+  .sku .edit{border:none;background:#e8eaf5;color:var(--brand);border-radius:8px;width:34px;height:34px;font-size:15px;cursor:pointer;flex-shrink:0;}
+  .earn{color:var(--ok);font-weight:700;}
+  .row2{display:flex;gap:8px;}
+  .row2 > *{flex:1;}
+  .shopbar{background:var(--card);border-radius:var(--radius);padding:12px 14px;box-shadow:0 1px 4px rgba(16,42,67,.08);}
+  .seg{display:flex;background:#e8eaf5;border-radius:10px;padding:3px;}
+  .seg button{flex:1;border:none;background:transparent;padding:10px;border-radius:8px;font-size:14px;font-weight:600;color:var(--brand);cursor:pointer;}
+  .seg button.on{background:var(--brand);color:#fff;}
+  .brandhead{font-size:12px;font-weight:700;color:var(--gold);letter-spacing:.3px;margin:6px 0 -4px;}
+  #toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1c2733;color:#fff;padding:12px 20px;border-radius:30px;font-size:14px;opacity:0;pointer-events:none;transition:.3s;z-index:99;max-width:88vw;}
+  #toast.show{opacity:1;}
+  h3{margin:0 0 4px;font-size:16px;}
+  .spin{display:inline-block;width:15px;height:15px;border:2.5px solid #fff;border-top-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:8px;}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div class="screen active" id="scr-auth">
+  <div class="hero">
+    <div class="logo">🥃</div>
+    <h2>Aurum Counter</h2>
+    <p>Aurum Spirits India Limited<br>Counter Sales &amp; Incentives</p>
+  </div>
+  <div class="content">
+    <div class="card">
+      <label>Login ID</label>
+      <input type="text" id="aLogin" autocapitalize="none" autocomplete="username">
+      <div style="height:12px"></div>
+      <label>Password</label>
+      <input type="password" id="aPass" autocomplete="current-password">
+      <div style="height:12px"></div>
+      <button class="btn btn-primary" id="btnLogin" onclick="doLogin()">Login</button>
+      <div style="height:8px"></div>
+      <div class="msg" id="authMsg"></div>
+    </div>
+    <button class="btn btn-ghost" onclick="openRegister()">New here? Fill your details</button>
+    <div class="muted" style="text-align:center;">Forgot your password? Ask Aurum — they reset it from the ERP.</div>
+  </div>
+</div>
+
+<!-- ============ REGISTER ============ -->
+<div class="screen" id="scr-register">
+  <header><button class="back" onclick="go('scr-auth')">‹</button><h1>Your Details</h1></header>
+  <div class="content">
+    <div class="card">
+      <h3>About you</h3>
+      <label>Your full name</label><input type="text" id="rName" placeholder="e.g. Ramesh Kumar">
+      <div style="height:10px"></div>
+      <label>Your mobile number</label><input type="tel" id="rPhone" placeholder="10-digit mobile">
+      <div style="height:10px"></div>
+      <label>WhatsApp / alternate number (optional)</label><input type="tel" id="rContact" placeholder="can be the same as mobile">
+      <div style="height:10px"></div>
+      <label>Address (optional)</label><input type="text" id="rAddr" placeholder="your address">
+    </div>
+    <div class="card">
+      <h3>Where do you sell?</h3>
+      <div class="seg" style="margin-bottom:10px;"><button id="segR" class="on" onclick="setShopType('RETAILER')">🏪 Wine shop (retailer)</button><button id="segD" onclick="setShopType('DISTRIBUTOR')">🏬 Distributor counter</button></div>
+      <label id="rShopLbl">The wine shop you work at</label>
+      <select id="rShop"><option value="">Loading…</option></select>
+      <div class="muted" style="margin-top:6px;">Can't find your shop? Register with the nearest one and tell Aurum — they fix the link while approving you.</div>
+    </div>
+    <div class="card">
+      <h3>Your login</h3>
+      <label>Choose a Login ID</label><input type="text" id="rLogin" autocapitalize="none" placeholder="e.g. ramesh01">
+      <div style="height:10px"></div>
+      <label>Choose a password (min 8)</label><input type="password" id="rPass">
+    </div>
+    <div class="msg" id="regMsg"></div>
+    <button class="btn btn-primary" id="btnReg" onclick="doRegister()">Submit my details →</button>
+    <div class="muted" style="text-align:center;">After submitting, Aurum approves you from the ERP — then the app opens for you. Your stock and incentive rates come from the ERP.</div>
+  </div>
+</div>
+
+<!-- ============ PENDING ============ -->
+<div class="screen" id="scr-pending">
+  <header><h1>Aurum Counter</h1></header>
+  <div class="content" style="justify-content:center;text-align:center;">
+    <div style="font-size:56px;">⏳</div>
+    <h2 style="margin:0;">Waiting for approval</h2>
+    <p class="muted" id="pendName">Your details have reached Aurum Spirits India Limited. The app opens as soon as the company approves you.</p>
+    <button class="btn btn-primary" onclick="recheck()">Check again</button>
+    <button class="btn btn-ghost" onclick="logout()">Log out</button>
+  </div>
+</div>
+
+<!-- ============ HOME ============ -->
+<div class="screen" id="scr-home">
+  <header><h1>Aurum Counter</h1><span class="who" id="whoami"></span></header>
+  <div class="content">
+    <div class="shopbar"><label id="shopLbl">Your counter</label><div id="shopName" style="font-weight:700;font-size:15px;"></div><div class="muted" id="shopPlace"></div></div>
+    <div class="stat-row">
+      <div class="stat"><b id="statCases">–</b><span>Cases sold this month</span></div>
+      <div class="stat"><b id="statEarn">–</b><span>Incentive earned this month</span></div>
+    </div>
+    <div>
+      <label>Stock at your counter — brand &amp; SKU wise</label>
+      <div id="balList" style="display:flex;flex-direction:column;gap:10px;"></div>
+    </div>
+    <button class="btn btn-gold" id="btnRecord" onclick="openSale()">🛒 Record today's sales</button>
+    <div class="row2">
+      <button class="btn btn-ghost" onclick="openHistory()">📋 My history</button>
+      <button class="btn btn-ghost" onclick="shareReport()">📤 Share month report</button>
+    </div>
+    <button class="btn btn-ghost" onclick="logout()">Log out</button>
+    <div class="muted" style="text-align:center;font-size:11.5px;">Stock = what reached your counter in the ERP (distributor supplies / company bills) minus what counter salesmen have sold. If it looks wrong, tell Aurum.</div>
+  </div>
+</div>
+
+<!-- ============ RECORD SALES ============ -->
+<div class="screen" id="scr-sale">
+  <header><button class="back" onclick="openHome()">‹</button><h1 id="saleShopName">Record today's sales</h1></header>
+  <div class="content">
+    <div class="card">
+      <label>Brand &amp; SKU</label>
+      <select id="saleProd" onchange="saleProdChanged()"></select>
+      <div style="height:4px"></div>
+      <div class="muted" id="saleAvail"></div>
+      <div style="height:10px"></div>
+      <label>Cases sold (added to today's total)</label>
+      <input type="number" id="saleCases" min="1" step="any" inputmode="decimal" placeholder="e.g. 2">
+      <div style="height:12px"></div>
+      <button class="btn btn-primary" id="btnAddSale" onclick="addSale()">Add sale ✓</button>
+      <div style="height:8px"></div>
+      <div class="msg" id="saleMsg"></div>
+    </div>
+    <div>
+      <label>Recorded today</label>
+      <div id="todayList" style="display:flex;flex-direction:column;gap:10px;"></div>
+      <div class="muted" style="margin-top:8px;">Tap ✎ to correct a product's total for today. Everything goes straight into Aurum's ERP under your login.</div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ HISTORY ============ -->
+<div class="screen" id="scr-history">
+  <header><button class="back" onclick="openHome()">‹</button><h1>My history</h1></header>
+  <div class="content"><div id="histList" style="display:flex;flex-direction:column;gap:10px;"></div></div>
+</div>
+
+<div id="toast"></div>
+<script>
+/* Aurum Counter — ERP-connected (Aurum Nexus / Supabase). The salesman registers, Aurum approves him from the ERP
+   (Sales Team → Counter sales), and his stock, incentive rates and records all live in the ERP. Everything goes through
+   database functions under his own login; he reads no table directly. */
+const SUPABASE_URL = "https://qkytrfvmamgtyxvivppu.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_v8dCD02l_APLF6jKHVMz9Q_mPbUc9ax";
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => { n = Number(n)||0; return n % 1 === 0 ? String(n) : n.toFixed(2); };
+const inr = n => Number(n||0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+const todayISO = () => new Date().toLocaleDateString('en-CA');
+const monthISO = () => todayISO().slice(0,7);
+function go(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); $(id).classList.add('active'); window.scrollTo(0,0); }
+function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3400); }
+function say(id,m,ok=true){ const el=$(id); el.textContent=m; el.className='msg show '+(ok?'ok':'bad'); if(!m) el.className='msg'; }
+let me=null, stock=[], todayMap={}, shops={ retailers:[], distributors:[] }, shopType='RETAILER';
+
+/* ---------------- auth ---------------- */
+async function doLogin(){
+  const login=$('aLogin').value.trim(), pass=$('aPass').value;
+  if(!login||!pass){ say('authMsg','Enter your Login ID and password.',false); return; }
+  const b=$('btnLogin'); b.disabled=true; b.textContent='Logging in…';
+  try{
+    const { data: email, error: e1 } = await db.schema('app').rpc('counter_login_email', { p_login_id: login });
+    if (e1) throw new Error(e1.message);
+    if (!email) throw new Error('Invalid Login ID or password.');
+    const { error: e2 } = await db.auth.signInWithPassword({ email, password: pass });
+    if (e2) throw new Error(/invalid/i.test(e2.message) ? 'Invalid Login ID or password.' : e2.message);
+    say('authMsg',''); await boot();
+  }catch(err){ say('authMsg', err.message, false); }
+  finally{ b.disabled=false; b.textContent='Login'; }
+}
+async function logout(){ await db.auth.signOut(); me=null; go('scr-auth'); }
+async function boot(){
+  const { data:{ session } } = await db.auth.getSession();
+  if(!session){ go('scr-auth'); return; }
+  const { data, error } = await db.schema('sales').rpc('counter_my_profile');
+  if (error || !data){ say('authMsg','Your details were not found — register first or contact Aurum.',false); await db.auth.signOut(); go('scr-auth'); return; }
+  if (!data.is_active){ say('authMsg','Your account has been deactivated by Aurum.' + (data.note ? ' ' + data.note : ''),false); await db.auth.signOut(); go('scr-auth'); return; }
+  me = data;
+  if (!me.is_approved){ $('pendName').textContent = `Hello ${me.full_name} — your details have reached Aurum Spirits India Limited. The app opens as soon as the company approves you.`; go('scr-pending'); return; }
+  $('whoami').textContent = '👤 ' + me.full_name;
+  openHome();
+}
+db.auth.onAuthStateChange((_e,s)=>{ if(s&&!me) boot(); });
+async function recheck(){ me=null; await boot(); if(me && !me.is_approved) toast('Not approved yet — Aurum will do it from the ERP.'); }
+
+/* ---------------- register ---------------- */
+function setShopType(t){
+  shopType = t; $('segR').classList.toggle('on', t==='RETAILER'); $('segD').classList.toggle('on', t==='DISTRIBUTOR');
+  $('rShopLbl').textContent = t==='RETAILER' ? 'The wine shop you work at' : 'The distributor counter you work at';
+  const list = t==='RETAILER' ? shops.retailers : shops.distributors;
+  $('rShop').innerHTML = '<option value="">— select —</option>' + (list||[]).map(s=>`<option value="${s.id}">${esc(s.name)}${(s.area||s.district||s.city)?(' ('+esc([s.area,s.district,s.city].filter(Boolean).join(', '))+')'):''}</option>`).join('');
+}
+async function openRegister(){
+  go('scr-register'); say('regMsg','');
+  try{ const r = await fetch(`${SUPABASE_URL}/functions/v1/counter-register`); shops = await r.json(); if (shops.error) throw new Error(shops.error); }
+  catch(e){ shops = { retailers:[], distributors:[] }; toast('Could not load the shop list — check internet'); }
+  setShopType(shopType);
+}
+async function doRegister(){
+  const body = { login_id:$('rLogin').value.trim(), password:$('rPass').value, full_name:$('rName').value.trim(), phone:$('rPhone').value.trim(),
+                 contact:$('rContact').value.trim(), address:$('rAddr').value.trim(), shop_type: shopType };
+  if (shopType==='RETAILER') body.retailer_id = $('rShop').value; else body.party_id = $('rShop').value;
+  if(!body.full_name){ say('regMsg','Enter your name.',false); return; }
+  if(!/^[0-9+\-\s]{10,15}$/.test(body.phone)){ say('regMsg','Enter a valid mobile number (10 digits).',false); return; }
+  if(!$('rShop').value){ say('regMsg', shopType==='RETAILER' ? 'Select your wine shop.' : 'Select your distributor counter.', false); return; }
+  if(!body.login_id || body.password.length<8){ say('regMsg','Choose a Login ID and a password of at least 8 characters.',false); return; }
+  const b=$('btnReg'); b.disabled=true; b.innerHTML='<span class="spin"></span>Submitting…';
+  try{
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/counter-register`,{ method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(body) });
+    const j = await r.json().catch(()=>({error:'Unexpected response'}));
+    if(!r.ok||j.error) throw new Error(j.error||'Could not submit');
+    toast('✅ Details submitted! Now log in.');
+    $('aLogin').value = body.login_id; $('aPass').value = '';
+    go('scr-auth'); say('authMsg','Details submitted. Log in — the app opens once Aurum approves you.',true);
+  }catch(e){ say('regMsg', e.message, false); }
+  finally{ b.disabled=false; b.textContent='Submit my details →'; }
+}
+
+/* ---------------- data ---------------- */
+async function loadStock(){
+  const { data, error } = await db.schema('sales').rpc('counter_my_stock');
+  if (error) throw new Error(error.message);
+  stock = (data||[]).map(x=>Object.assign({}, x, { balance: Number(x.balance||0), rupees_per_case: Number(x.rupees_per_case||0) }));
+}
+async function loadSummary(){
+  const { data, error } = await db.schema('sales').rpc('counter_my_summary');
+  if (error) throw new Error(error.message);
+  todayMap = Object.fromEntries(((data||{}).today||[]).map(t=>[t.sku_id, Number(t.cases)]));
+  return data || {};
+}
+
+/* ---------------- home ---------------- */
+async function openHome(){
+  go('scr-home');
+  $('shopLbl').textContent = me.shop_type==='RETAILER' ? '🏪 Your wine shop' : '🏬 Your distributor counter';
+  $('shopName').textContent = me.shop_name || '—'; $('shopPlace').textContent = me.shop_place || '';
+  let S = {};
+  try{ [S] = await Promise.all([ loadSummary(), loadStock() ]); }catch(e){ toast(e.message); }
+  $('statCases').textContent = fmt(S.cases||0);
+  $('statEarn').textContent = '₹ ' + inr(S.earned||0);
+  const list=$('balList'); list.innerHTML='';
+  if(!stock.length){ list.innerHTML='<div class="card muted">No stock is recorded for your counter yet — stock arrives here when the distributor\'s supply to your shop is recorded in the ERP.</div>'; }
+  let lastBrand = null;
+  stock.forEach(b=>{
+    if ((b.brand||'') !== lastBrand){ lastBrand = b.brand||''; const h=document.createElement('div'); h.className='brandhead'; h.textContent=(b.brand||'Other').toUpperCase(); list.appendChild(h); }
+    const el=document.createElement('div'); el.className='sku';
+    el.innerHTML=`<div class="info"><b>${esc(b.sku_code)}</b><span>Received ${fmt(b.received + (b.adjusted||0) - (b.passed_on||0))} · Sold ${fmt(b.sold)}${b.rupees_per_case>0?(' · ₹'+fmt(b.rupees_per_case)+'/case for you'):''}</span></div>
+      <div class="left"><b>${fmt(b.balance)}</b><span>cases left</span></div>`;
+    list.appendChild(el);
+  });
+  $('btnRecord').disabled = !stock.some(b=>b.balance>0);
+}
+
+/* ---------------- record sales ---------------- */
+async function openSale(){
+  go('scr-sale'); say('saleMsg','');
+  $('saleShopName').textContent = me.shop_name ? ('Sales at ' + me.shop_name) : "Record today's sales";
+  try{ await loadStock(); await loadSummary(); }catch(e){ toast(e.message); }
+  $('saleProd').innerHTML = stock.filter(b=>b.balance>0 || todayMap[b.sku_id]).map(b=>`<option value="${b.sku_id}">${esc((b.brand?b.brand+' · ':'')+b.sku_code)}</option>`).join('');
+  $('saleCases').value='';
+  saleProdChanged(); drawToday();
+}
+function rowOf(skuId){ return stock.find(b=>b.sku_id===skuId); }
+function saleProdChanged(){
+  const b = rowOf($('saleProd').value);
+  if(!b){ $('saleAvail').textContent=''; return; }
+  $('saleAvail').textContent = 'Available: '+fmt(b.balance)+' cases' + (b.rupees_per_case>0 ? ' · you earn ₹'+fmt(b.rupees_per_case)+'/case' : '');
+}
+async function setDayTotal(skuId, total){
+  const { error } = await db.schema('sales').rpc('record_counter_sale', { p_sku: skuId, p_cases: total });
+  if (error) throw new Error(error.message);
+  await loadStock(); await loadSummary();
+}
+async function addSale(){
+  const skuId = $('saleProd').value, v = Number($('saleCases').value), b = rowOf(skuId);
+  if(!b){ say('saleMsg','Select the brand & SKU.',false); return; }
+  if(!(v>0)){ say('saleMsg','Enter the cases sold (more than zero).',false); return; }
+  if(v > b.balance){ say('saleMsg','Only '+fmt(b.balance)+' cases of '+b.sku_code+' are at your counter — you cannot record '+fmt(v)+'.',false); return; }
+  const btn=$('btnAddSale'); btn.disabled=true; btn.innerHTML='<span class="spin"></span>Recording…';
+  try{
+    await setDayTotal(skuId, (todayMap[skuId]||0) + v);
+    say('saleMsg','Recorded ✓ — '+fmt(v)+' case'+(v>1?'s':'')+' of '+b.sku_code+(b.rupees_per_case>0?' · ₹'+inr(v*b.rupees_per_case)+' incentive':'')+'.',true);
+    toast('✅ Recorded in Aurum ERP'); $('saleCases').value=''; saleProdChanged(); drawToday();
+  }catch(e){ say('saleMsg', e.message, false); }
+  finally{ btn.disabled=false; btn.textContent='Add sale ✓'; }
+}
+function drawToday(){
+  const list=$('todayList'); list.innerHTML='';
+  const entries = Object.entries(todayMap).filter(([,c])=>c>0);
+  if(!entries.length){ list.innerHTML='<div class="card muted">Nothing recorded today yet.</div>'; return; }
+  entries.forEach(([skuId, cases])=>{
+    const b = rowOf(skuId); if(!b) return;
+    const el=document.createElement('div'); el.className='sku';
+    el.innerHTML=`<div class="info"><b>${esc(b.sku_code)} — ${fmt(cases)} cases today</b><span><span class="earn">₹ ${inr(cases*b.rupees_per_case)}</span> today</span></div>
+      <button class="edit" onclick="correctToday('${skuId}')" title="Correct today's total">✎</button>`;
+    list.appendChild(el);
+  });
+}
+async function correctToday(skuId){
+  const b = rowOf(skuId); if(!b) return;
+  const cur = todayMap[skuId]||0, maxTotal = b.balance + cur;
+  const ans = prompt('Correct today\'s total for '+b.sku_code+' (0 to '+fmt(maxTotal)+' cases):', fmt(cur));
+  if (ans === null) return;
+  const v = Number(ans);
+  if(!(v>=0) || v>maxTotal){ toast('Enter a number between 0 and '+fmt(maxTotal)); return; }
+  try{ await setDayTotal(skuId, v); toast('✅ Corrected'); saleProdChanged(); drawToday(); }catch(e){ toast(e.message); }
+}
+
+/* ---------------- history ---------------- */
+async function openHistory(){
+  go('scr-history');
+  const list=$('histList'); list.innerHTML='<div class="card muted">Loading…</div>';
+  let S; try{ S = await loadSummary(); }catch(e){ list.innerHTML=`<div class="card muted">${esc(e.message)}</div>`; return; }
+  const rows = S.history||[];
+  if(!rows.length){ list.innerHTML='<div class="card muted">No sales recorded yet.</div>'; return; }
+  list.innerHTML='';
+  rows.forEach(h=>{
+    const el=document.createElement('div'); el.className='sku';
+    el.innerHTML=`<div class="info"><b>${esc((h.brand?h.brand+' · ':'')+h.sku_code)} — ${fmt(h.cases)} cases</b><span>${esc(h.sale_date)} · ₹${fmt(h.rate)}/case</span></div>
+      <div class="left"><span class="earn">₹ ${inr(Number(h.cases)*Number(h.rate||0))}</span></div>`;
+    list.appendChild(el);
+  });
+}
+
+/* ---------------- share ---------------- */
+async function shareReport(){
+  let S; try{ S = await loadSummary(); }catch(e){ toast(e.message); return; }
+  const rows = (S.history||[]).filter(x=>String(x.sale_date).slice(0,7)===monthISO());
+  const byProd={};
+  rows.forEach(x=>{ const k=(x.brand?x.brand+' ':'')+x.sku_code; byProd[k]=byProd[k]||{c:0,e:0}; byProd[k].c+=Number(x.cases); byProd[k].e+=Number(x.cases)*Number(x.rate||0); });
+  let tc=0, te=0;
+  const lines = ['*Aurum Counter — Monthly Report*', '👤 '+me.full_name+' · 📱 '+me.phone, (me.shop_type==='RETAILER'?'🏪 ':'🏬 ')+(me.shop_name||''), '📅 '+monthISO(), ''];
+  Object.keys(byProd).sort().forEach(k=>{ lines.push('• '+k+': '+fmt(byProd[k].c)+' cases — ₹'+inr(byProd[k].e)); tc+=byProd[k].c; te+=byProd[k].e; });
+  lines.push('', '*Total: '+fmt(tc)+' cases — ₹'+inr(te)+' incentive*');
+  const text = lines.join('\n');
+  if (navigator.share){ navigator.share({ text }).catch(()=>{}); } else window.open('https://wa.me/?text='+encodeURIComponent(text), '_blank');
+}
+boot();
+</script>
+</body>
+</html>
