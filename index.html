@@ -14803,7 +14803,7 @@ async function csmLoad(sub){
   let C; try { C = await csmMasters(true); } catch(e){ B.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
   const chip = (k, l) => `<button class="chip ${sub===k?'on':''}" onclick="csmLoad('${k}')">${l}</button>`;
   const pend = C.staff.filter(x=>!x.is_approved && x.is_active).length;
-  let html = `<p style="font-size:12.5px;color:#555;margin:0 0 8px;">Counter salesmen (CSM) sell at a retailer's wine shop or at a distributor's counter and earn a ₹-per-case incentive. They register themselves in the <b>Aurum Counter</b> app, you approve them here and link each to his shop; the stock he can sell against is what the ERP knows reached that counter (distributor → retailer secondary sales, or the distributor's dispatched bills less what it passed on), plus any adjustment you make. <b>The incentive (₹ per case) is fixed per salesman</b> — you set it while approving him and can change it any time with the ₹ Rate button; every sale he records snapshots the rate of that day, so past earnings never change.
+  let html = `<p style="font-size:12.5px;color:#555;margin:0 0 8px;">Counter salesmen (CSM) sell at a retailer's wine shop or at a distributor's counter and earn a ₹-per-case incentive. They register themselves in the <b>Aurum Counter</b> app, you approve them here and link each to his shop; the stock he can sell against is what the ERP knows reached that counter (distributor → retailer secondary sales, or the distributor's dispatched bills less what it passed on), plus any adjustment you make. <b>The incentive (₹ per case) is fixed per salesman</b> — you set it while approving him and can change it any time with the ₹ Rate button (applies from that day); every sale he records snapshots the rate of that day, so earlier earnings never change.
     <span style="white-space:nowrap">📲 App: <a href="${CSM_APP_URL}" target="_blank" rel="noopener">${CSM_APP_URL.replace('https://','')}</a></span> · <a href="${CSM_APK_URL}" target="_blank" rel="noopener">Android APK (AurumCounter.apk)</a></p>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">${chip('staff','👤 Counter salesmen' + (pend?' <span style="background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;">'+pend+' to approve</span>':''))}${chip('stock','📦 Stock at counters')}${chip('payout','💰 Monthly payout')}${chip('log','📋 Sales log')}</div><div id="csm-body"></div>`;
   B.innerHTML = html;
@@ -14855,7 +14855,7 @@ async function csmApprove(id){
 async function csmRateEdit(id){
   const u = window.__csm.staff.find(x=>x.id===id); if (!u) return;
   const { data: log } = await db.schema('sales').from('counter_rate_log').select('old_rate,new_rate,set_at,set_by,note').eq('staff_id', id).order('set_at',{ascending:false}).limit(8);
-  apprModal('Incentive rate — ' + u.full_name, `<p style="font-size:12px;color:#777;margin:0 0 8px;">₹ he earns for every case he sells, on every SKU. The new rate applies to sales recorded from now on; days already recorded keep the rate of that day. His app shows the new rate at once.</p>
+  apprModal('Incentive rate — ' + u.full_name, `<p style="font-size:12px;color:#777;margin:0 0 8px;">₹ he earns for every case he sells, on every SKU. The new rate applies from today (today's tally, if already filed, is re-rated); earlier days keep the rate of that day. His app shows the new rate at once.</p>
     <label>₹ per case</label><input type="number" id="cr-rate" min="0" step="0.5" value="${Number(u.rate_per_case||0)}" style="max-width:160px;">
     <label style="margin-top:8px;">Note (optional)</label><input type="text" id="cr-note" placeholder="e.g. revised for Diwali season">
     <div style="margin-top:12px;display:flex;gap:8px;align-items:center;"><button class="btn gold sm" onclick="csmRateSave('${id}')">Save rate</button><span id="cr-msg" style="font-size:12px;"></span></div>
@@ -14866,7 +14866,7 @@ async function csmRateSave(id){
   if (rv === '' || !(rate >= 0)){ m.textContent = 'Enter ₹ per case (0 or more).'; m.style.color='#b3261e'; return; }
   const { error } = await db.schema('sales').rpc('set_counter_staff_rate', { p_staff:id, p_rate:rate, p_note: $('cr-note').value.trim()||null });
   if (error){ m.textContent = error.message; m.style.color='#b3261e'; return; }
-  apprModalClose(); await csmLoad('staff'); say('csm-msg','Rate saved — ₹ ' + inr(rate) + ' per case from now on.', true);
+  apprModalClose(); await csmLoad('staff'); say('csm-msg','Rate saved — ₹ ' + inr(rate) + ' per case from today.', true);
 }
 function csmRelink(id){
   const u = window.__csm.staff.find(x=>x.id===id); if (!u) return;
