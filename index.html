@@ -9319,7 +9319,7 @@ async function acctTab(t){
           `<td>${r.mode!=='CASH'?'🏦 '+esc(acBankName(r.bank_id))+' <span style="font-size:10px;color:#999">('+esc(r.mode)+')</span>':'💵 Cash'}${r.remarks?'<br><span style="font-size:11px;color:#777">'+esc(r.remarks)+'</span>':''}</td>`+
           `<td style="white-space:nowrap">${r.po_id?`<button class="mini" onclick="poView('${r.po_id}')" title="Open the purchase order this payment is against">📄 View PO</button> `:''}<button class="mini" onclick="acVpApprove('${r.id}',false)">✔ Approve &amp; pay</button> <button class="mini" style="color:#0b57d0;" onclick="acVpUseExisting('${r.id}')" title="If the money already went out, record it against that bank entry instead of creating a new one">Already paid…</button> ${isDir() ? dirDelBtn('acct','vendor_pay_requests', r.id, r.req_no, "acctTab('appr')") : `<button class="mini" style="color:#c0392b;" onclick="acVpApprove('${r.id}',true)">Reject</button>`}</td></tr>`).join('')))}
       ${SEC('💵 Petty cash', pcs.length, T('<th>No.</th><th>Date</th><th>Type</th><th>Category</th><th>Paid to</th><th class="amount">Amount ₹</th><th></th>',
-        pcs.map(r=>`<tr><td><b>${esc(r.pc_no)}</b></td><td>${r.expense_date}</td><td>${r.entry_kind==='TOPUP'?'Top-up':'Expense'}</td><td>${esc(r.category||'—')}</td><td>${esc(r.payee||'—')}</td>`+
+        pcs.map(r=>`<tr><td><b>${esc(r.pc_no)}</b></td><td>${r.expense_date}</td><td>${r.entry_kind==='TOPUP'?'Top-up':(r.entry_kind==='ADVANCE'?'Staff advance':'Expense')}</td><td>${esc(r.category||'—')}</td><td>${esc(r.payee||'—')}</td>`+
           `<td class="amount" style="font-weight:700">${inr(r.amount)}</td>`+
           `<td style="white-space:nowrap"><button class="mini" onclick="apprView('petty','${r.id}')" title="See full details">👁 View</button> <button class="mini" onclick="acPettyVoucher('${r.id}')" title="Print / save PDF voucher">🖨 Print</button> <button class="mini" onclick="apprAct('petty','${r.id}',false)">✔ Approve</button> <button class="mini" style="color:#c0392b;" onclick="apprAct('petty','${r.id}',true)">Reject</button> ${dirDelBtn('acct','petty_cash', r.id, r.pc_no, "acctTab('appr')")}</td></tr>`).join('')))}
       ${SEC('🧾 Salary slips', sls.length, T('<th>Slip</th><th>Staff</th><th>Month</th><th class="amount">Net ₹</th><th></th>',
@@ -9530,7 +9530,7 @@ async function acctTab(t){
       const tInC = inRange.filter(r=>r.status==='APPROVED' && isTopC(r)).reduce((s,r)=>s+Number(r.amount),0);
       const tOutC = inRange.filter(r=>r.status==='APPROVED' && !isTopC(r)).reduce((s,r)=>s+Number(r.amount),0);
       const pendC = inRange.filter(r=>r.status==='PENDING_APPROVAL').length;
-      window.__ledBank = null; window.__ledRows = inRange.map(r=>({ entry_no:r.pc_no, entry_date:r.expense_date, kind:isTopC(r)?'TOP-UP':'CASH EXPENSE', payee:isTopC(r)?('Top-up from '+bankNm(r.bank_id)):(r.paid_to||''),
+      window.__ledBank = null; window.__ledRows = inRange.map(r=>({ entry_no:r.pc_no, entry_date:r.expense_date, kind:isTopC(r)?'TOP-UP':(r.entry_kind==='ADVANCE'?'STAFF ADVANCE':'CASH EXPENSE'), payee:isTopC(r)?('Top-up from '+bankNm(r.bank_id)):(r.paid_to||''),
         narration:(isTopC(r)?'':(r.category||'')+' — ')+(r.description||'')+(pvLinks[r.id]?' [Linked to vendor '+pvLinks[r.id].vendor+' · '+pvLinks[r.id].pay_nos+']':''), bank_name_label:'Petty cash box', counter_bank_label:'', mode:'CASH', ref_no:'',
         amount:Number(r.amount), direction:isTopC(r)?'IN':'OUT', status:r.status }));
       window.__ledLabel = 'Petty cash book';
@@ -9550,7 +9550,7 @@ async function acctTab(t){
       <p style="font-size:11.5px;color:#777;margin:-4px 0 8px;">Cash taken out of the bank for the box shows as a top-up (money in); every cash expense shows as money out. The bank-side withdrawal sits in the bank ledger, linked to its PC number.${pvCan?' If a cash expense was really a payment to a vendor, press <b>🔗 Link to vendor</b> on that line — the vendor’s outstanding comes down by that amount (cash in hand does not change).':''}${pvCount?' <b>'+pvCount+'</b> entr'+(pvCount===1?'y is':'ies are')+' linked to vendors.':''}</p>
       <div class="table-scroll"><table><thead><tr><th>No.</th><th>Date</th><th>Entry</th><th>Paid to / note</th><th class="amount">In ₹</th><th class="amount">Out ₹</th><th class="amount">Cash in hand ₹</th><th>Status</th><th></th></tr></thead><tbody>
       ${rowsC.map(({r,bal})=>`<tr${isTopC(r)?' style="background:#f4faf5;"':''}><td><b>${esc(r.pc_no)}</b></td><td>${r.expense_date}</td>` +
-        `<td>${isTopC(r)?'💵 Top-up from <b>'+esc(bankNm(r.bank_id))+'</b>':esc(r.category||'Cash expense')}</td>` +
+        `<td>${isTopC(r)?'💵 Top-up from <b>'+esc(bankNm(r.bank_id))+'</b>':(r.entry_kind==='ADVANCE'?'👤 <b>Staff advance</b> (cash)':esc(r.category||'Cash expense'))}</td>` +
         `<td>${esc(r.paid_to||'—')}${r.description?'<br><span style="font-size:11px;color:#777">'+esc(r.description)+'</span>':''}${pvCell(r)}</td>` +
         `<td class="amount" style="font-weight:600;color:#1a7f37">${isTopC(r)?inr(r.amount):''}</td>` +
         `<td class="amount" style="font-weight:600;color:#b3261e">${isTopC(r)?'':inr(r.amount)}</td>` +
@@ -9963,16 +9963,17 @@ async function acctTab(t){
         <button class="btn gold sm" style="margin-top:10px;" onclick="acPettyAdd()">Post expense</button>
         <div id="pc-msg"></div></div>` : ''}
       ${(()=>{
-        const pcRow = r => `<tr${isTop(r)?' style="background:#f4faf5;"':''}><td><b>${esc(r.pc_no)}</b></td><td>${r.expense_date}</td>` +
-          `<td>${isTop(r)?'💵 Top-up from <b>'+esc(bankName(r.bank_id))+'</b>':esc(r.category)}</td>` +
+        const isAdv = r => r.entry_kind === 'ADVANCE';
+        const pcRow = r => `<tr${isTop(r)?' style="background:#f4faf5;"':(isAdv(r)?' style="background:#fbf7ec;"':'')}><td><b>${esc(r.pc_no)}</b></td><td>${r.expense_date}</td>` +
+          `<td>${isTop(r)?'💵 Top-up from <b>'+esc(bankName(r.bank_id))+'</b>':(isAdv(r)?'👤 <b>Staff advance</b> <span style="font-size:10.5px;color:#777">paid in cash · see Advances</span>':esc(r.category))}</td>` +
           `<td>${esc(r.paid_to||'—')}${r.description?'<br><span style="font-size:11px;color:#777">'+esc(r.description)+'</span>':''}${r.approval_note?'<br><span style="font-size:10.5px;color:#b8860b">note: '+esc(r.approval_note)+'</span>':''}</td>` +
           `<td class="amount" style="font-weight:600;color:#1a7f37">${isTop(r)?inr(r.amount):''}</td>` +
           `<td class="amount" style="font-weight:600;color:#b3261e">${isTop(r)?'':inr(r.amount)}</td>` +
           `<td style="font-size:12px;">${esc(acStaffName(r.created_by))}</td>` +
           `<td><span style="color:${AC_ST[r.status]||'#333'};font-weight:600;font-size:12px">${acLbl(r.status)}</span>${r.approved_by?'<br><span style="font-size:10.5px;color:#777">by '+esc(acStaffName(r.approved_by))+'</span>':''}</td>` +
-          `<td style="white-space:nowrap"><button class="mini" onclick="acPettyVoucher('${r.id}')">🖨 Voucher</button> ${(isDir()||canPetty('admin'))&&!r.journal_id?`<button class="mini" onclick="acPettyEdit('${r.id}')" title="Edit this entry">✏️ Edit</button> `:''}${r.status==='PENDING_APPROVAL'&&canPetty('admin')
+          `<td style="white-space:nowrap"><button class="mini" onclick="acPettyVoucher('${r.id}')">🖨 Voucher</button> ${isAdv(r) ? `<button class="mini" onclick="acctTab('adv')" title="This line follows the advance — change or delete it there">↗ Advances</button>` : `${(isDir()||canPetty('admin'))&&!r.journal_id?`<button class="mini" onclick="acPettyEdit('${r.id}')" title="Edit this entry">✏️ Edit</button> `:''}${r.status==='PENDING_APPROVAL'&&canPetty('admin')
               ? `<button class="mini" onclick="acPettyDecide('${r.id}',true)">Approve</button> <button class="mini" onclick="acPettyDecide('${r.id}',false)" style="color:#c0392b;">Reject</button> `
-              : ''}${dirDelBtn('acct','petty_cash', r.id, r.pc_no, "acctTab('petty')")}</td></tr>`;
+              : ''}${dirDelBtn('acct','petty_cash', r.id, r.pc_no, "acctTab('petty')")}`}</td></tr>`;
         const head = '<tr><th>No.</th><th>Date</th><th>Category</th><th>Paid to / note</th><th class="amount">In ₹</th><th class="amount">Out ₹</th><th>Posted by</th><th>Status</th><th></th></tr>';
         const pend = rows.filter(r=>r.status==='PENDING_APPROVAL');
         const appr = rows.filter(r=>r.status!=='PENDING_APPROVAL'
@@ -10275,9 +10276,11 @@ async function acctTab(t){
   if (t === 'adv'){
     const { data: advs, error } = await A.from('v_advances').select('*').order('given_on', {ascending:false}).limit(200);
     if (error){ B.innerHTML = `<div class="msg err">Load failed: ${esc(error.message)}</div>`; return; }
+    window.__acAdvs = advs || [];
+    const advPaid = a => a.status==='PENDING_APPROVAL' || a.status==='REJECTED' ? '' : (a.paid_via==='PETTY' ? '<br><span style="font-size:10.5px;color:#777;font-weight:400">💵 petty cash' + (a.petty_no?' · '+esc(a.petty_no):'') + '</span>' : (a.bank_account_id ? '<br><span style="font-size:10.5px;color:#777;font-weight:400">🏦 ' + esc(acBankName(a.bank_account_id)) + '</span>' : ''));
     const advRow = a => `<tr><td><b>${esc(a.adv_no)}</b></td><td>${esc(a.staff_name)}</td><td>${a.given_on}</td>` +
         `<td class="amount">${inr(a.amount)}</td><td class="amount">${inr(a.recovered)}</td><td class="amount" style="font-weight:700">${inr(a.outstanding)}</td>` +
-        `<td><span style="color:${AC_ST[a.status]};font-weight:600;font-size:12px">${acLbl(a.status)}</span></td>` +
+        `<td><span style="color:${AC_ST[a.status]};font-weight:600;font-size:12px">${acLbl(a.status)}</span>${advPaid(a)}</td>` +
         `<td style="white-space:nowrap">${a.status==='PENDING_APPROVAL'&&canFinApprove()?`<button class="mini" onclick="acAdvApprove('${a.id}',false)">Approve &amp; pay</button> <button class="mini" onclick="acAdvApprove('${a.id}',true)">Reject</button> `:''}${(a.adv_type||'SALARY')==='EXPENSE'&&a.status==='APPROVED'&&Number(a.outstanding)>0&&canFinEdit()?`<button class="mini" style="color:#0b57d0;font-weight:600" title="Book the staff member's bills against this advance" onclick="acExpSettle('${a.id}')">🧾 Settle by bill</button> `:''}${isDir()?`<button class="mini" title="Move to the other list (salary ⇄ expenses)" onclick="acAdvType('${a.id}','${(a.adv_type||'SALARY')==='EXPENSE'?'SALARY':'EXPENSE'}')">⇄ ${(a.adv_type||'SALARY')==='EXPENSE'?'To salary':'To expenses'}</button> <button class="mini" title="Record this advance against a different staff member" onclick="acAdvStaff('${a.id}','${esc(a.staff_name||'')}')">👤 Change staff</button> `:''}${dirDelBtn('acct','advances', a.id, a.adv_no, "acctTab('adv')")}</td></tr>`;
     const advTable = (rows, empty) => `<div class="table-scroll"><table><thead><tr><th>No.</th><th>Staff</th><th>Given</th><th class="amount">Amount ₹</th><th class="amount">Recovered ₹</th><th class="amount">Outstanding ₹</th><th>Status</th><th></th></tr></thead><tbody>` +
         (rows.map(advRow).join('') || `<tr><td colspan="8" style="color:#555">${empty}</td></tr>`) +
@@ -10467,7 +10470,7 @@ function acPettyVoucher(id){
   const bk = acBanks.find(x=>x.id===r.bank_id);
   const body = `
     <h1 style="text-align:center;">AURUM SPIRITS INDIA LIMITED</h1>
-    <h2 style="text-align:center;">PETTY CASH ${isTop?'TOP-UP':''} VOUCHER</h2>
+    <h2 style="text-align:center;">PETTY CASH ${isTop?'TOP-UP':(r.entry_kind==='ADVANCE'?'ADVANCE':'')} VOUCHER</h2>
     <table style="margin-top:10px;">
       <tr><th style="width:30%;">Voucher no.</th><td><b>${esc(r.pc_no)}</b></td></tr>
       <tr><th>Date</th><td>${r.expense_date}</td></tr>
@@ -11165,6 +11168,7 @@ function acTdsCsv(){
 /* edit a petty-cash line (cash expense or bank top-up) — Director / Accounts head   v92 */
 function acPettyEdit(id){
   const r = (window.__pcAll||[]).find(x=>x.id===id); if (!r){ alert('Entry not found — reload the tab.'); return; }
+  if (r.entry_kind === 'ADVANCE'){ alert('This cash line is the payment of a staff advance — its amount follows the advance. Change or delete the advance under Accounting → Advances.'); return; }
   const isTop = r.entry_kind === 'TOPUP';
   const CATS = ['Office supplies','Tea, coffee & snacks','Postage & courier','Emergency repairs','Local travel (taxi / auto)','Other'];
   const cats = CATS.includes(r.category) || !r.category ? CATS : [r.category].concat(CATS);
@@ -12524,17 +12528,45 @@ async function acAdvSave(){
   if (error){ say('av-msg','Could not record: '+error.message,false); return; }
   acctTab('adv');
 }
-async function acAdvApprove(id, reject){
-  let bank = null;
-  if (!reject){
+/* v104: an advance can be paid from a bank account OR in cash from the petty cash box */
+function acAdvPaySource(adv){
+  return new Promise(resolve => {
     const active = acBanks.filter(b=>b.is_active && !b.principal_id);
-    if (!active.length){ alert('Add a bank account first.'); return; }
-    bank = active.length===1 ? active[0].id : (function(){
-      const n = prompt('Pay advance from which bank?\n'+active.map((b,i)=>(i+1)+'. '+b.name).join('\n'), '1');
-      const idx = Number(n)-1; return active[idx]?active[idx].id:null; })();
-    if (!bank) return;
-  }
-  const { error } = await db.schema('acct').rpc('approve_advance', { p_adv: id, p_bank: bank, p_reject: reject, p_mode:'NEFT', p_ref:null });
+    const name = adv ? (adv.adv_no + ' · ' + (adv.staff_name||'') + ' · ₹ ' + inr(adv.amount)) : '';
+    apprModal('Approve & pay advance', `<p style="font-size:12.5px;margin:0 0 10px;"><b>${esc(name)}</b></p>
+      <label>Pay from *</label><select id="ap-src" onchange="$('ap-mode-row').style.display=this.value==='PETTY'?'none':''">
+        ${active.map(b=>`<option value="${b.id}">🏦 ${esc(b.name)}</option>`).join('')}
+        <option value="PETTY">💵 Petty cash box (cash in hand: <span id="ap-petty-bal">…</span>)</option></select>
+      <div id="ap-mode-row" class="row2c" style="margin-top:8px;"><div><label>Bank mode</label><select id="ap-mode"><option>NEFT</option><option>IMPS</option><option>RTGS</option><option>UPI</option><option>CHEQUE</option></select></div><div><label>Reference (UTR / cheque no.)</label><input type="text" id="ap-ref" placeholder="optional"></div></div>
+      <p id="ap-hint" style="font-size:11.5px;color:#777;margin:8px 0 0;">Bank: a FIN entry is posted in that bank's ledger. Petty cash: an OUT line is posted in the petty cash book (category "Staff advance") and the cash in hand reduces — nothing touches the bank.</p>
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center;"><button class="btn gold sm" id="ap-ok">Approve &amp; pay</button><button class="btn ghost sm" id="ap-cancel">Cancel</button><span id="ap-msg" style="font-size:12px;"></span></div>`);
+    const sel = $('ap-src');
+    // live cash-in-hand of the box, shown inside the option text
+    db.schema('acct').from('petty_cash').select('entry_kind, amount').eq('status','APPROVED').limit(20000).then(({ data }) => {
+      const bal = (data||[]).reduce((t,r)=>t+(r.entry_kind==='TOPUP'?1:-1)*Number(r.amount||0),0); window.__apPettyBal = bal;
+      const o = sel.querySelector('option[value="PETTY"]'); if (o) o.textContent = '💵 Petty cash box (cash in hand: ₹ ' + inr(bal) + ')';
+    }).catch(()=>{});
+    const done = v => { apprModalClose(); resolve(v); };
+    $('ap-cancel').onclick = () => done(null);
+    $('ap-ok').onclick = () => {
+      const v = sel.value;
+      if (v === 'PETTY'){
+        const bal = window.__apPettyBal; const amt = Number(adv?.amount||0);
+        if (bal != null && bal < amt && !confirm('Cash in hand in the petty cash box is ₹ ' + inr(bal) + ', less than this advance of ₹ ' + inr(amt) + '.\nThe box will show a shortfall until it is topped up. Pay from petty cash anyway?')) return;
+        return done({ via:'PETTY', bank:null, mode:'CASH', ref:null });
+      }
+      if (!v){ $('ap-msg').textContent = 'Choose where the money goes out from.'; $('ap-msg').style.color='#b3261e'; return; }
+      done({ via:'BANK', bank:v, mode:$('ap-mode').value, ref:$('ap-ref').value.trim()||null });
+    };
+  });
+}
+async function acAdvApprove(id, reject){
+  let src = null;
+  if (!reject){
+    const adv = (window.__acAdvs||[]).find(a=>a.id===id);
+    src = await acAdvPaySource(adv); if (!src) return;
+  } else if (!confirm('Reject this staff advance?')) return;
+  const { error } = await db.schema('acct').rpc('approve_advance', { p_adv: id, p_bank: src?src.bank:null, p_reject: reject, p_mode: src?src.mode:'NEFT', p_ref: src?src.ref:null, p_via: src?src.via:'BANK' });
   if (error){ alert('Could not update: '+error.message); return; }
   acctTab('adv');
 }
@@ -12553,16 +12585,12 @@ async function apprAct(kind, id, reject){
     if (!confirm(reject ? 'Reject this salary slip?' : 'Approve this salary slip?')) return;
     r = await db.schema('acct').rpc('approve_salary_slip', { p_slip: id, p_reject: reject });
   } else if (kind === 'adv'){
-    let bank = null;
+    let src = null;
     if (!reject){
-      const active = acBanks.filter(b=>b.is_active && !b.principal_id);
-      if (!active.length){ alert('Add a bank account first.'); return; }
-      bank = active.length===1 ? active[0].id : (function(){
-        const n = prompt('Pay advance from which bank?\n'+active.map((b,i)=>(i+1)+'. '+b.name).join('\n'), '1');
-        const idx = Number(n)-1; return active[idx]?active[idx].id:null; })();
-      if (!bank) return;
+      let adv = null; try { const { data } = await db.schema('acct').from('v_advances').select('*').eq('id', id).maybeSingle(); adv = data; } catch(e){}
+      src = await acAdvPaySource(adv); if (!src) return;
     } else if (!confirm('Reject this staff advance?')) return;
-    r = await db.schema('acct').rpc('approve_advance', { p_adv: id, p_bank: bank, p_reject: reject, p_mode:'NEFT', p_ref:null });
+    r = await db.schema('acct').rpc('approve_advance', { p_adv: id, p_bank: src?src.bank:null, p_reject: reject, p_mode: src?src.mode:'NEFT', p_ref: src?src.ref:null, p_via: src?src.via:'BANK' });
   } else if (kind === 'po'){
     if (!confirm(reject ? 'Reject this purchase order? It will be CANCELLED.' : 'Approve this purchase order? It becomes PLACED with the vendor.')) return;
     r = reject
@@ -12617,7 +12645,7 @@ async function apprView(kind, id){
   } else if (kind === 'petty'){
     const r = (D.pcs||[]).find(x=>x.id===id); if (!r) return;
     title = 'Petty cash ' + r.pc_no;
-    rows = [['No.', '<b>'+esc(r.pc_no)+'</b>'], ['Date', r.expense_date], ['Type', r.entry_kind==='TOPUP'?'Cash box top-up':'Cash expense'],
+    rows = [['No.', '<b>'+esc(r.pc_no)+'</b>'], ['Date', r.expense_date], ['Type', r.entry_kind==='TOPUP'?'Cash box top-up':(r.entry_kind==='ADVANCE'?'Staff advance paid in cash':'Cash expense')],
       ['Category', esc(r.category||'—')], ['Paid to', esc(r.paid_to||'—')], ['Details', esc(r.description||'—')],
       ['Amount', '<b>₹ '+inr(r.amount)+'</b><br><span style="font-size:11px;color:#777">'+esc(inrWords(r.amount))+'</span>'], ['Status', acLbl(r.status)]];
   } else if (kind === 'adv'){
