@@ -150,6 +150,7 @@
       <div class="stat"><b id="statCases">–</b><span>Cases sold this month</span></div>
       <div class="stat"><b id="statEarn">–</b><span>Incentive earned this month</span></div>
     </div>
+    <div class="shopbar" id="rateBar" style="margin-top:8px;"><label>Your incentive</label><div id="rateTxt" style="font-weight:700;font-size:15px;"></div><div class="muted" id="rateSub"></div></div>
     <div>
       <label>Stock at your counter — brand &amp; SKU wise</label>
       <div id="balList" style="display:flex;flex-direction:column;gap:10px;"></div>
@@ -296,6 +297,9 @@ async function openHome(){
   go('scr-home');
   $('shopLbl').textContent = me.shop_type==='RETAILER' ? '🏪 Your wine shop' : '🏬 Your distributor counter';
   $('shopName').textContent = me.shop_name || '—'; $('shopPlace').textContent = me.shop_place || '';
+  const rt = Number(me.rate_per_case||0);
+  $('rateTxt').textContent = rt > 0 ? ('₹ ' + inr(rt) + ' per case sold') : 'Not fixed yet';
+  $('rateSub').textContent = rt > 0 ? ('on every brand & SKU' + (me.rate_set_at ? ' · fixed by Aurum on ' + String(me.rate_set_at).slice(0,10) : '')) : 'Aurum will fix your ₹-per-case incentive; sales you record now earn ₹ 0 until then.';
   let S = {};
   try{ [S] = await Promise.all([ loadSummary(), loadStock() ]); }catch(e){ toast(e.message); }
   $('statCases').textContent = fmt(S.cases||0);
