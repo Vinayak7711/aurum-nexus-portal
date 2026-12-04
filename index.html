@@ -7565,6 +7565,16 @@ async function poDispatchSave(id){
 }
 const PO_COL = { PENDING_APPROVAL:'#b3261e', PLACED:'#b8860b', DISPATCHED:'#0b57d0', PARTIAL:'#b8860b', RECEIVED:'#1a7f37', CANCELLED:'#777' };
 const PO_LABEL = { PENDING_APPROVAL:'AWAITING APPROVAL' };
+/* v105: PO status follows ordered vs received automatically (DB triggers on receipts, lines and dispatches); this button re-runs it on every open order */
+async function poRecheckStatus(){
+  const m = $('po-recheck-msg'); if (m){ m.textContent = 'Checking…'; m.style.color = '#777'; }
+  const { data, error } = await db.schema('mfg').rpc('po_refresh_all');
+  if (error){ if (m){ m.textContent = error.message; m.style.color = '#b3261e'; } else alert(error.message); return; }
+  const ch = data || [];
+  if (!ch.length){ if (m){ m.textContent = 'All open orders are correctly marked.'; m.style.color = '#1a7f37'; } return; }
+  alert('Status corrected on ' + ch.length + ' order' + (ch.length===1?'':'s') + ':\n' + ch.map(x => '  • ' + x.order_no + ': ' + x.before + ' → ' + x.after).join('\n'));
+  purchaseTab('pos');
+}
 async function purchaseTab(t){
   for (const k of ['pos','new','req','grn','store','hist','rmcons']) $('pu-'+k).classList.toggle('on', k === t);
   if (t === 'new') { try { poHeadKeep(); } catch(e){} }   // the New PO form is about to be redrawn — remember what is filled in before it goes
@@ -7603,7 +7613,7 @@ async function purchaseTab(t){
         <option value="OFFICE" ${window.poCatFilter==='OFFICE'?'selected':''}>Office &amp; admin only</option>
         <option value="SERVICES" ${window.poCatFilter==='SERVICES'?'selected':''}>Services only</option>
         <option value="EXPENSE" ${window.poCatFilter==='EXPENSE'?'selected':''}>Expenses only</option>
-        <option value="OTHER" ${window.poCatFilter==='OTHER'?'selected':''}>Other only</option></select></div>
+        <option value="OTHER" ${window.poCatFilter==='OTHER'?'selected':''}>Other only</option></select>${(isDir()||canFinEdit())?` <button class="mini" style="margin-left:10px;" onclick="poRecheckStatus()" title="Re-read ordered vs received on every open order and close the ones fully received (v105 — statuses now also follow automatically)">↻ Re-check statuses</button> <span id="po-recheck-msg" style="font-size:12px;"></span>`:''}</div>
       <div class="table-scroll"><table><thead><tr><th>PO</th><th>Vendor</th><th>Date</th><th>Expected</th><th>Qty (ordered / dispatched / received)</th>${canPurView()?'<th class="amount">Value ₹ <span style="font-weight:normal;font-size:10px;color:#999">(incl. tax)</span></th>':''}<th>Status</th><th></th></tr></thead><tbody>
       ${posShown.map(p=>`<tr><td><b>${esc(p.po_no)}</b>${mmcBy[p.id]?' <span style="background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10.5px;font-weight:600;" title="Vendor bills & delivers directly to MMC — material belongs to Aurum">→ MMC</span>':''}<br>${poCatTag(p.id, catBy[p.id])}</td><td>${esc(p.vendor_name||'—')}${termsBy[p.id]?'<br><span style="font-size:11px;color:#7a6a4a;" title="Payment terms">💳 '+esc(termsBy[p.id].slice(0,70))+'</span>':''}</td><td>${p.order_date}</td><td>${p.expected_date||'—'}</td>` +
         `<td style="white-space:nowrap">${Number(p.ordered_qty)} / <span style="color:#0b57d0" title="Dispatched by vendor">${Number((incBy[p.id]||{}).dispatched_qty ?? (p.status==='PLACED'?0:p.ordered_qty))}</span> / ${Number(p.received_qty)}${Number((incBy[p.id]||{}).awaiting_dispatch_qty||0)>0 && p.status!=='PLACED' ? `<br><span style="font-size:11px;color:#b3261e">${Number(incBy[p.id].awaiting_dispatch_qty)} pending at vendor</span>` : ''}</td>` +
