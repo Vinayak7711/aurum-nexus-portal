@@ -13957,7 +13957,7 @@ async function schRenderMain(){
   const canEd = isDir() || canMktEdit();
   let html = '';
   if (canEd){
-    html += `<div class="card" style="max-width:720px;margin-bottom:14px;"><h3 style="font-size:15px;">Announce a new scheme</h3>
+    html += `<div class="card" id="sc-form" style="max-width:720px;margin-bottom:14px;"><h3 style="font-size:15px;" id="sc-form-title">Announce a new scheme</h3>
       <div style="margin-top:8px;"><label>Scheme name *</label><input type="text" id="sc-name" placeholder="e.g. Monsoon Push — Beer Shoppes" style="width:100%;"></div>
       <label style="margin-top:10px;">Brands in this scheme — tick one or several (their sales are COMBINED together for the slabs); tick none to cover ALL brands</label>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0;">${M.brands.filter(b=>b.is_active!==false).map(b=>`<label style="font-weight:normal;font-size:12.5px;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="sc-brand" value="${b.id}">${esc(b.name)}</label>`).join('')}</div>
@@ -13970,7 +13970,7 @@ async function schRenderMain(){
       <div class="row2c" style="margin-top:8px;"><input type="number" id="sc-slab-val" min="0" placeholder="Reimbursement value ₹ per retailer (e.g. 2000)"><button class="btn ghost sm" style="padding:11px;" onclick="schAddSlab()">➕ Add slab</button></div>
       <div id="sc-slab-list" style="margin-top:6px;"></div>
       <label>Notes (optional)</label><input type="text" id="sc-notes" placeholder="Any conditions">
-      <button class="btn gold" style="margin-top:10px;" onclick="schAnnounce()">📣 Announce scheme</button>
+      <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><button class="btn gold" id="sc-submit" onclick="schAnnounce()">📣 Announce scheme</button><button class="btn ghost sm" id="sc-cancel" style="display:none;" onclick="schEditCancel()">Cancel edit</button></div>
       <div id="sc-msg"></div></div>`;
   }
   html += '<div id="sc-report"></div>';
@@ -13988,11 +13988,28 @@ async function schRenderMain(){
         <td style="font-size:12px;">${s.date_from}<br>→ ${s.date_to}</td><td>${esc(bn)}</td>
         <td style="font-size:12px;">${esc(cats)}</td><td style="font-size:12px;">${esc(slabs)}</td>
         <td><span class="pill ${pill}">${state}</span></td>
-        <td style="white-space:nowrap;"><button class="mini" onclick="schReport('${s.id}')">📊 Performance</button> <button class="mini" onclick="window.__schAllOpen=false;schReimb('${s.id}')">💰 Reimbursement</button> ${canEd?`<button class="mini" onclick="schToggle('${s.id}','${s.status==='ACTIVE'?'CLOSED':'ACTIVE'}')">${s.status==='ACTIVE'?'Close':'Reopen'}</button> `:''}${dirDelBtn('sales','schemes', s.id, s.name, "schRefresh()")}</td></tr>`;
+        <td style="white-space:nowrap;"><button class="mini" onclick="schReport('${s.id}')">📊 Performance</button> <button class="mini" onclick="window.__schAllOpen=false;schReimb('${s.id}')">💰 Reimbursement</button> ${canEd?`<button class="mini" onclick="schEdit('${s.id}')" title="Change the name, brands, dates, categories, slabs or notes of this scheme">✏️ Edit</button> <button class="mini" onclick="schToggle('${s.id}','${s.status==='ACTIVE'?'CLOSED':'ACTIVE'}')">${s.status==='ACTIVE'?'Close':'Reopen'}</button> `:''}${dirDelBtn('sales','schemes', s.id, s.name, "schRefresh()")}</td></tr>`;
     }).join('') || '<tr><td colspan="8" style="color:#777">No schemes announced yet' + (canEd?' — announce the first one above.':'.') + '</td></tr>') + '</tbody></table></div>';
   B.innerHTML = html;
   schSlabs = []; schDrawSlabs();
+  if (window.__schEdit){ const id = window.__schEdit; window.__schEdit = null; schEdit(id); }
 }
+/* v106: edit an announced scheme in the same form — everything can change (name, brands, dates, categories, slabs, notes) */
+function schEdit(id){
+  const s = (window.__schemes||[]).find(x=>x.id===id); if (!s || !$('sc-form')) return;
+  window.__schEdit = id;
+  $('sc-form-title').textContent = 'Edit scheme ' + s.code + ' — ' + s.name;
+  $('sc-name').value = s.name || '';
+  document.querySelectorAll('.sc-brand').forEach(c => { c.checked = (s.brand_ids||[]).includes(c.value); });
+  $('sc-from').value = s.date_from || ''; $('sc-to').value = s.date_to || '';
+  document.querySelectorAll('.sc-cat').forEach(c => { c.checked = (s.categories||[]).includes(c.value); });
+  schSlabs = (s.slabs||[]).map(x => ({ min: Number(x.min), benefit: x.benefit, value: Number(x.value)||0 })); schDrawSlabs();
+  $('sc-notes').value = s.notes || '';
+  $('sc-submit').textContent = '💾 Save changes'; $('sc-cancel').style.display = '';
+  say('sc-msg', 'Editing ' + s.code + ' — change what you need and press Save. Performance and reimbursement figures follow the new dates, brands and slabs at once; reimbursements already recorded stay as they were.', true);
+  $('sc-form').scrollIntoView({ behavior:'smooth', block:'start' });
+}
+function schEditCancel(){ window.__schEdit = null; schRefresh(); }
 function schAddSlab(){
   const min = Number($('sc-slab-min').value), ben = $('sc-slab-ben').value.trim(), val = Number($('sc-slab-val').value)||0;
   if (!(min>0) || !ben){ say('sc-msg','Enter the minimum cases and the benefit for the slab.',false); return; }
@@ -14046,6 +14063,12 @@ async function schAnnounce(){
   if (!schSlabs.length){ say('sc-msg','Add at least one case slab.',false); return; }
   const cats = [...document.querySelectorAll('.sc-cat:checked')].map(c=>c.value);
   const brandIds = [...document.querySelectorAll('.sc-brand:checked')].map(c=>c.value);
+  if (window.__schEdit){
+    const id = window.__schEdit;
+    const { error: eU } = await db.schema('sales').from('schemes').update({ name, brand_ids: brandIds, date_from: from, date_to: to, categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null }).eq('id', id);
+    if (eU){ say('sc-msg','Could not save: '+eU.message,false); return; }
+    window.__schEdit = null; schRefresh(); return;
+  }
   const { data: code, error: e1 } = await db.schema('app').rpc('next_code', { p_series: 'SCH' });
   if (e1){ say('sc-msg', e1.message, false); return; }
   const { error } = await db.schema('sales').from('schemes').insert({
