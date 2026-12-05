@@ -15307,7 +15307,7 @@ function fvMonthDetail(uid){
   const byDay = {}; vs.forEach(v=>{ (byDay[v.visit_date] ??= []).push(v); });
   const days = Object.keys(byDay).sort();
   box.innerHTML = `<h4 class="sec" style="margin-top:16px;">${esc(sm.full_name)} — ${ptMonthName(R.month)}, day-wise (${vs.length} check-in${vs.length===1?'':'s'} on ${days.length} day${days.length===1?'':'s'})</h4>
-    ${(sm.top_outlets||[]).length?`<p style="font-size:12px;color:#555;margin:0 0 8px;">Most visited: ${sm.top_outlets.slice(0,5).map(o=>'<b>'+esc(o.outlet)+'</b> ×'+o.n).join(' · ')}</p>`:''}
+    ${(sm.top_outlets||[]).some(o=>Number(o.n)>1)?`<p style="font-size:12px;color:#555;margin:0 0 8px;">Most visited: ${sm.top_outlets.filter(o=>Number(o.n)>1).slice(0,5).map(o=>'<b>'+esc(o.outlet)+'</b> ×'+o.n).join(' · ')}</p>`:''}
     <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><thead><tr><th style="width:11%">Date</th><th style="width:7%">Time</th><th>Outlet</th><th style="width:14%">Place</th><th style="width:12%">Order</th><th>Notes</th><th style="width:9%">Proof</th></tr></thead><tbody>
     ${days.map(d=>{ const L=byDay[d]; return L.map((v,i)=>`<tr>${i===0?`<td rowspan="${L.length}" style="vertical-align:top;background:#faf6ea;"><b>${new Date(d+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short'})}</b><br><span style="font-size:10.5px;color:#777">${L.length} visit${L.length===1?'':'s'}</span></td>`:''}
       <td>${new Date(v.visited_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</td>
