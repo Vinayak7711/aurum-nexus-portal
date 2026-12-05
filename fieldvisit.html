@@ -45,6 +45,16 @@
   .hero .logo{font-size:44px;}
   .hero h2{margin:10px 0 4px;font-size:24px;color:var(--gold);}
   .hero p{margin:0;opacity:.85;font-size:14px;}
+  .seg{display:flex;gap:6px;margin-bottom:10px;}
+  .seg button{flex:1;padding:9px 6px;border:1px solid #d8dde6;background:#fff;border-radius:10px;font-size:12.5px;font-weight:600;color:#5a6472;cursor:pointer;}
+  .seg button.on{background:var(--brand);color:#fff;border-color:var(--brand);}
+  .cc-row{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid #eef1f5;font-size:14px;}
+  .cc-row:last-child{border-bottom:none;}
+  .cc-row span:first-child{color:var(--muted);font-size:12.5px;flex-shrink:0;}
+  .cc-row span:last-child{text-align:right;word-break:break-word;}
+  .cc-row a{color:#0b57d0;text-decoration:none;font-weight:600;}
+  .cc-acts{display:flex;gap:8px;margin-top:12px;}
+  .cc-acts a,.cc-acts button{flex:1;text-align:center;padding:11px 6px;border-radius:10px;font-size:13.5px;font-weight:600;text-decoration:none;border:1px solid #d8dde6;background:#fff;color:#1b2430;cursor:pointer;}
   .vendor{display:flex;align-items:center;gap:12px;padding:14px;background:var(--card);border-radius:var(--radius);box-shadow:0 1px 3px rgba(16,42,67,.07);cursor:pointer;}
   .vendor .avatar{width:44px;height:44px;border-radius:12px;background:#eee9d6;color:#8a6d1a;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:17px;flex-shrink:0;}
   .vendor .info{flex:1;min-width:0;}
@@ -119,6 +129,7 @@
     <div class="home-tiles">
       <div class="tile" onclick="openParties()"><div class="ic">🤳</div><b>New Visit</b><span>Selfie check-in</span></div>
       <div class="tile" onclick="openReport()"><div class="ic">📋</div><b>Today's Report</b><span>Submitted visits</span></div>
+      <div class="tile" onclick="openContacts()"><div class="ic">📒</div><b>My Contacts</b><span>Shops you added</span></div>
     </div>
     <button class="btn btn-ghost" onclick="logout()">Log out</button>
   </div>
@@ -231,6 +242,39 @@
   </div>
 </div>
 
+<!-- ============ CONTACT BOOK (v2) ============ -->
+<div class="screen" id="scr-contacts">
+  <header><button class="back" onclick="go('scr-home')">‹</button><h1>My Contacts</h1></header>
+  <div class="content">
+    <div class="seg"><button class="on" id="cbMine" onclick="cbMode('mine')">Shops I added</button><button id="cbAll" onclick="cbMode('all')">All shops</button><button id="cbDist" onclick="cbMode('dist')">My distributors</button></div>
+    <input type="text" id="cbSearch" placeholder="🔍  Search name / phone / area…" oninput="renderContacts(this.value)">
+    <div id="cbList" style="display:flex;flex-direction:column;gap:10px;"></div>
+    <div class="muted" style="text-align:center;" id="cbHint"></div>
+    <button class="btn btn-primary" onclick="openNewVendor('contacts')">＋ Add a new shop</button>
+  </div>
+</div>
+
+<!-- ============ CONTACT CARD ============ -->
+<div class="screen" id="scr-contact">
+  <header><button class="back" onclick="go('scr-contacts')">‹</button><h1 id="ccTitle">Contact</h1></header>
+  <div class="content">
+    <div class="card" id="ccCard"></div>
+    <div class="card" id="ccEdit" style="display:none;">
+      <label>Contact person</label><input type="text" id="ceContact">
+      <label>Phone</label><input type="tel" id="cePhone" inputmode="tel">
+      <label>WhatsApp (if different)</label><input type="tel" id="ceWa" inputmode="tel">
+      <label>Address</label><input type="text" id="ceAddress">
+      <label>Area / locality</label><input type="text" id="ceArea">
+      <label>District / city</label><input type="text" id="ceDistrict">
+      <div style="height:10px"></div>
+      <button class="btn btn-primary" id="ceSaveBtn" onclick="saveContact()">Save contact</button>
+      <div style="height:6px"></div>
+      <button class="btn btn-ghost" onclick="$('ccEdit').style.display='none'">Cancel</button>
+      <div class="msg" id="ceMsg"></div>
+    </div>
+  </div>
+</div>
+
 <!-- ============ REPORT ============ -->
 <div class="screen" id="scr-report">
   <header><button class="back" onclick="go('scr-home')">‹</button><h1>Today's Report</h1></header>
@@ -308,11 +352,11 @@ db.auth.onAuthStateChange((_ev, session) => { if (session && !me) boot(); });
 
 async function loadMasters(){
   const isDir = me.role === 'DIRECTOR';
-  let q = db.schema('sales').from('parties').select('id,name,code,city,owner_id').eq('is_active', true).order('name');
+  let q = db.schema('sales').from('parties').select('id,name,code,city,owner_id,contact_person,phone,whatsapp,address,license_no').eq('is_active', true).order('name');
   if (!isDir) q = q.eq('owner_id', me.id);
   const [p, s, r] = await Promise.all([ q,
     db.schema('sales').from('skus').select('id,sku_code').eq('is_active', true).order('sku_code'),
-    db.schema('sales').from('retailers').select('id,code,name,category,area,district,distributor_id').eq('status','ACTIVE').order('name') ]);
+    db.schema('sales').from('retailers').select('id,code,name,category,area,district,distributor_id,contact_person,phone,whatsapp,address,license_no,created_by,created_at').eq('status','ACTIVE').order('name') ]);
   parties = p.data || []; skus = s.data || []; retailers = r.data || [];
   // distributor names (for "supplied by …" on a shop order) — read-only, any active party
   try { const { data: dl } = await db.schema('sales').from('parties').select('id,name').eq('is_active', true); distNames = {}; (dl||[]).forEach(x=>distNames[x.id]=x.name); } catch(e){ distNames = {}; }
@@ -365,11 +409,13 @@ function renderRetailers(q){
 }
 
 /* ================= add a new vendor on the spot ================= */
-function openNewVendor(){
+let nvFrom = 'retailers';
+function openNewVendor(from){
+  nvFrom = from === 'contacts' ? 'contacts' : 'retailers';
   $('nvCat').innerHTML = RETAILER_CATS.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join('');
   ['nvName','nvContact','nvPhone','nvLicense','nvAddress','nvDistrict','nvArea'].forEach(id=>$(id).value='');
   // carry the search text over — it is usually the shop's name they just typed
-  $('nvName').value = $('retailSearch').value.trim();
+  $('nvName').value = (nvFrom === 'contacts' ? $('cbSearch').value : $('retailSearch').value).trim();
   say('nvMsg',''); go('scr-newvendor');
 }
 async function saveNewVendor(){
@@ -390,16 +436,98 @@ async function saveNewVendor(){
     if (error) throw new Error(error.message);
     // refresh the list so the new vendor is there next time too
     const { data:r } = await db.schema('sales').from('retailers')
-      .select('id,code,name,category,area,district').eq('status','ACTIVE').order('name');
+      .select('id,code,name,category,area,district,distributor_id,contact_person,phone,whatsapp,address,license_no,created_by,created_at').eq('status','ACTIVE').order('name');
     retailers = r || [];
     const rec = retailers.find(x=>x.id===rid) || { id:rid, name, code:'' };
     toast('🏪 Vendor saved to Nexus');
+    if (nvFrom === 'contacts'){ openContact(rec.id); return; }
     startVisit({ id:rec.id, name:rec.name, code:rec.code, kind:'retailer' });
   }catch(e){
     say('nvMsg', e.message, false);
   }finally{
     btn.disabled = false; btn.innerHTML = 'Save vendor &amp; start visit →';
   }
+}
+
+/* ================= contact book (v2): the shops he added, every shop, his distributors ================= */
+let cbModeNow = 'mine';
+function openContacts(){ cbModeNow = 'mine'; $('cbSearch').value=''; cbMode('mine'); go('scr-contacts'); }
+function cbMode(m){ cbModeNow = m; ['cbMine','cbAll','cbDist'].forEach(id=>$(id).classList.remove('on')); $(m==='mine'?'cbMine':m==='all'?'cbAll':'cbDist').classList.add('on'); renderContacts($('cbSearch').value); }
+const telOf = v => String(v||'').replace(/[^0-9+]/g,'');
+const waOf = v => { let d = String(v||'').replace(/[^0-9]/g,''); if (d.length===10) d = '91'+d; return d; };
+function renderContacts(q){
+  const list = $('cbList'); list.innerHTML = '';
+  const ql = (q||'').toLowerCase();
+  const hit = r => (r.name+' '+(r.contact_person||'')+' '+(r.phone||'')+' '+(r.whatsapp||'')+' '+(r.area||'')+' '+(r.district||'')+' '+(r.city||'')+' '+(r.code||'')).toLowerCase().includes(ql);
+  let rows;
+  if (cbModeNow === 'dist'){
+    rows = parties.filter(hit);
+    rows.forEach(p => {
+      const el = document.createElement('div'); el.className = 'vendor';
+      el.innerHTML = `<div class="avatar">🏬</div><div class="info"><b>${esc(p.name)}</b><span>${esc(p.code||'')}${p.city?' · '+esc(p.city):''}${p.phone?' · 📞 '+esc(p.phone):''}</span></div><span style="color:#b8c4d0;font-size:20px;">›</span>`;
+      el.onclick = () => openContact(p.id, 'party');
+      list.appendChild(el);
+    });
+    $('cbHint').textContent = rows.length ? `${rows.length} distributor${rows.length===1?'':'s'} assigned to you` : 'No distributors assigned to you yet.';
+    return;
+  }
+  rows = retailers.filter(r => (cbModeNow === 'all' || r.created_by === me.id) && hit(r));
+  if (cbModeNow === 'mine') rows = rows.slice().sort((a,b)=>String(b.created_at||'').localeCompare(String(a.created_at||'')));
+  rows.forEach(r => {
+    const el = document.createElement('div'); el.className = 'vendor';
+    el.innerHTML = `<div class="avatar">🏪</div>
+      <div class="info"><b>${esc(r.name)}</b><span>${r.contact_person?'👤 '+esc(r.contact_person)+' · ':''}${r.phone?'📞 '+esc(r.phone):'<i>no phone</i>'}${r.area||r.district?' · '+esc([r.area,r.district].filter(Boolean).join(', ')):''}</span></div>
+      <span style="color:#b8c4d0;font-size:20px;">›</span>`;
+    el.onclick = () => openContact(r.id);
+    list.appendChild(el);
+  });
+  $('cbHint').textContent = rows.length
+    ? `${rows.length} shop${rows.length===1?'':'s'}${cbModeNow==='mine'?' added by you':' on the company list'}`
+    : (cbModeNow==='mine' ? 'You have not added any shop yet — shops you add during visits appear here with their phone and address.' : 'No shop matches.');
+}
+let ccCur = null;
+function openContact(id, kind){
+  const isParty = kind === 'party';
+  const r = isParty ? parties.find(x=>x.id===id) : retailers.find(x=>x.id===id); if (!r) return;
+  ccCur = { id, kind: isParty ? 'party' : 'retailer' };
+  $('ccTitle').textContent = (isParty ? '🏬 ' : '🏪 ') + r.name;
+  const mine = !isParty && r.created_by === me.id;
+  const row = (k, v) => v ? `<div class="cc-row"><span>${k}</span><span>${v}</span></div>` : '';
+  const tel = r.phone ? `<a href="tel:${telOf(r.phone)}">${esc(r.phone)}</a>` : '';
+  const wa = (r.whatsapp || r.phone) ? `<a href="https://wa.me/${waOf(r.whatsapp||r.phone)}" target="_blank" rel="noopener">${esc(r.whatsapp||r.phone)}</a>` : '';
+  $('ccCard').innerHTML =
+    row('Code', esc(r.code||'')) + row('Type', esc(isParty ? 'Distributor' : (r.category||''))) + row('Contact person', esc(r.contact_person||'')) +
+    row('Phone', tel) + row('WhatsApp', wa) + row('Address', esc(r.address||'')) +
+    row(isParty ? 'City' : 'Area / district', esc(isParty ? (r.city||'') : [r.area, r.district].filter(Boolean).join(', '))) +
+    row('Licence no.', esc(r.license_no||'')) +
+    (!isParty && r.distributor_id ? row('Supplied by', esc(distNames[r.distributor_id]||'')) : '') +
+    (!isParty && r.created_at ? row(mine ? 'Added by you on' : 'On the list since', esc(String(r.created_at).slice(0,10))) : '') +
+    `<div class="cc-acts">
+      ${r.phone ? `<a href="tel:${telOf(r.phone)}">📞 Call</a>` : ''}
+      ${(r.whatsapp||r.phone) ? `<a href="https://wa.me/${waOf(r.whatsapp||r.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
+      <button onclick="startVisit(${isParty ? `{...parties.find(x=>x.id==='${id}'), kind:'party'}` : `{ id:'${id}', name:${JSON.stringify(r.name)}, code:${JSON.stringify(r.code||'')}, kind:'retailer' }`})">🤳 Visit now</button>
+    </div>` +
+    (mine ? `<div style="height:8px"></div><button class="btn btn-ghost" onclick="editContact()">✏️ Edit contact details</button>` : (!isParty ? `<p class="muted" style="margin:10px 0 0;text-align:center;">Added by another user — ask the office to change its details.</p>` : ''));
+  $('ccEdit').style.display = 'none'; say('ceMsg','');
+  go('scr-contact');
+}
+function editContact(){
+  const r = retailers.find(x=>x.id===ccCur.id); if (!r) return;
+  $('ceContact').value = r.contact_person||''; $('cePhone').value = r.phone||''; $('ceWa').value = r.whatsapp||'';
+  $('ceAddress').value = r.address||''; $('ceArea').value = r.area||''; $('ceDistrict').value = r.district||'';
+  $('ccEdit').style.display = 'block'; $('ccEdit').scrollIntoView({ behavior:'smooth' });
+}
+async function saveContact(){
+  const btn = $('ceSaveBtn'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Saving…';
+  try{
+    const args = { p_id: ccCur.id, p_contact_person: $('ceContact').value, p_phone: $('cePhone').value, p_whatsapp: $('ceWa').value, p_address: $('ceAddress').value, p_district: $('ceDistrict').value, p_area: $('ceArea').value };
+    const { error } = await db.schema('sales').rpc('field_update_retailer', args);
+    if (error) throw new Error(error.message);
+    const r = retailers.find(x=>x.id===ccCur.id);
+    Object.assign(r, { contact_person: args.p_contact_person.trim()||null, phone: args.p_phone.trim()||null, whatsapp: args.p_whatsapp.trim()||null, address: args.p_address.trim()||null, district: args.p_district.trim()||null, area: args.p_area.trim()||null });
+    toast('📒 Contact updated in Nexus'); openContact(ccCur.id);
+  }catch(e){ say('ceMsg', e.message, false); }
+  finally{ btn.disabled = false; btn.textContent = 'Save contact'; }
 }
 
 /* ================= camera & gps ================= */
