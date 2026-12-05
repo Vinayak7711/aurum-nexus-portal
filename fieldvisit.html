@@ -199,7 +199,8 @@
     <button class="btn btn-ghost" id="retakeBtn" style="display:none" onclick="retake()">↺ Retake selfie</button>
 
     <div class="card" id="orderCard">
-      <label>Order from party <span class="muted">(optional — creates a draft SO in Nexus)</span></label>
+      <label id="orderLabel">Order from party <span class="muted">(optional — creates a draft SO in Nexus)</span></label>
+      <div class="muted" id="orderHint" style="font-size:12px;margin:-2px 0 8px;display:none;"></div>
       <div id="orderLines"></div>
       <button class="add-line" onclick="addOrderLine()">＋ Add order item</button>
     </div>
@@ -311,8 +312,10 @@ async function loadMasters(){
   if (!isDir) q = q.eq('owner_id', me.id);
   const [p, s, r] = await Promise.all([ q,
     db.schema('sales').from('skus').select('id,sku_code').eq('is_active', true).order('sku_code'),
-    db.schema('sales').from('retailers').select('id,code,name,category,area,district').eq('status','ACTIVE').order('name') ]);
+    db.schema('sales').from('retailers').select('id,code,name,category,area,district,distributor_id').eq('status','ACTIVE').order('name') ]);
   parties = p.data || []; skus = s.data || []; retailers = r.data || [];
+  // distributor names (for "supplied by …" on a shop order) — read-only, any active party
+  try { const { data: dl } = await db.schema('sales').from('parties').select('id,name').eq('is_active', true); distNames = {}; (dl||[]).forEach(x=>distNames[x.id]=x.name); } catch(e){ distNames = {}; }
   $('partyHint').textContent = parties.length
     ? `${parties.length} part${parties.length===1?'y':'ies'} assigned to you`
     : 'No parties assigned to you yet — ask the Director to set you as owner in Nexus.';
@@ -320,9 +323,9 @@ async function loadMasters(){
 
 async function refreshStats(){
   const { data } = await db.schema('sales').from('v_field_visits')
-    .select('id, order_id').eq('user_id', me.id).eq('visit_date', todayISO());
+    .select('id, order_id, retail_order_id').eq('user_id', me.id).eq('visit_date', todayISO());
   $('statVisits').textContent = (data||[]).length;
-  $('statOrders').textContent = (data||[]).filter(v=>v.order_id).length;
+  $('statOrders').textContent = (data||[]).filter(v=>v.order_id || v.retail_order_id).length;
 }
 
 /* ================= parties (compact dropdown, not a long list) ================= */
@@ -400,17 +403,27 @@ async function saveNewVendor(){
 }
 
 /* ================= camera & gps ================= */
-let stampTimer = null;
+let stampTimer = null; let distNames = {};
 async function startVisit(p){
   cur.party = p; cur.blob = null;
   $('visitPartyName').textContent = (p.kind==='retailer' ? '🏪 ' : '') + p.name;
   $('shot').style.display='none'; $('cam').style.display='block';
   $('shutterBtn').style.display='block'; $('retakeBtn').style.display='none';
   $('notes').value=''; $('orderLines').innerHTML='';
-  // Orders are placed on distributors; a retail-outlet visit records the
-  // check-in and notes, so the order card steps aside.
-  if (p.kind==='retailer'){ $('orderCard').style.display='none'; }
-  else { $('orderCard').style.display='block'; addOrderLine(); }
+  // Distributor visit → order becomes a draft SO on the distributor.
+  // Retail-outlet visit → a Retail Order (RO) for the shop, to be supplied by its distributor (v2).
+  $('orderCard').style.display='block';
+  if (p.kind==='retailer'){
+    const rec = retailers.find(x=>x.id===p.id) || {};
+    const dn = rec.distributor_id ? distNames[rec.distributor_id] : null;
+    $('orderLabel').innerHTML = '🛒 Order for this shop <span class="muted">(optional)</span>';
+    $('orderHint').style.display = 'block';
+    $('orderHint').textContent = dn ? ('Goes to its distributor ' + dn + ' for supply — Aurum tracks it till delivered.') : 'Aurum will route it to the shop\'s distributor for supply.';
+  } else {
+    $('orderLabel').innerHTML = 'Order from party <span class="muted">(optional — creates a draft SO in Nexus)</span>';
+    $('orderHint').style.display = 'none';
+  }
+  addOrderLine();
   say('visitMsg',''); updateSubmit(); go('scr-visit');
   startGeo(); startLiveStamp();
   try{
@@ -501,7 +514,7 @@ async function submitVisit(){
     // 2. visit → security-definer RPC (Module 11): one for distributor visits
     //    (can carry an order) and one for retail-outlet visits from the vendor list.
     btn.innerHTML = '<span class="spin"></span>Recording visit…';
-    const lines = cur.party.kind==='retailer' ? [] : collectLines();
+    const lines = collectLines();
     const common = {
       p_selfie_path: path,
       p_lat: cur.geo.ok ? cur.geo.lat : null,
@@ -510,7 +523,7 @@ async function submitVisit(){
       p_notes: $('notes').value.trim() || null,
     };
     const { data:visitId, error } = cur.party.kind==='retailer'
-      ? await db.schema('sales').rpc('submit_retail_visit', { p_retailer: cur.party.id, ...common })
+      ? await db.schema('sales').rpc('submit_retail_visit', { p_retailer: cur.party.id, ...common, p_lines: lines })
       : await db.schema('sales').rpc('submit_field_visit', { p_party: cur.party.id, ...common, p_lines: lines });
     if (error){
       await db.storage.from(BUCKET).remove([path]).catch(()=>{});
@@ -518,7 +531,7 @@ async function submitVisit(){
     }
     const n = fmtNow();
     $('doneSummary').textContent = `${cur.party.name} · ${n.time}` +
-      (lines.length ? ` · ${lines.length} order line(s) → draft SO created` : '') +
+      (lines.length ? (cur.party.kind==='retailer' ? ` · order of ${lines.reduce((a,l)=>a+l.cases,0)} case(s) sent to Aurum for supply` : ` · ${lines.length} order line(s) → draft SO created`) : '') +
       ($('notes').value.trim() ? ' · note saved' : '');
     await refreshStats();
     go('scr-done');
@@ -545,7 +558,7 @@ async function openReport(){
     el.innerHTML = `<img alt="selfie" data-path="${esc(v.selfie_path)}">
       <div class="vi"><b>${v.visit_kind==='RETAILER'?'🏪 ':''}${esc(v.party)}</b><br>
       🕒 ${t} &nbsp; ${v.lat!=null?('📍 '+Number(v.lat).toFixed(4)+', '+Number(v.lon).toFixed(4)):'📍 —'}<br>
-      ${v.so_no?('🛒 Order '+esc(v.so_no)+'<br>'):''}
+      ${v.so_no?('🛒 Order '+esc(v.so_no)+'<br>'):''}${v.ro_no?('🛒 Shop order '+esc(v.ro_no)+' · '+Number(v.ro_cases||0)+' cases · '+esc((v.ro_status||'').toLowerCase())+'<br>'):''}
       ${v.notes?('📝 '+esc(v.notes)):'<span class="muted">No notes</span>'}<br>
       <span class="badge">In Nexus ✓</span></div>`;
     list.appendChild(el);

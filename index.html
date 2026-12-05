@@ -15247,6 +15247,7 @@ async function fieldLoadVisits(){
         <span style="color:#555">👤 ${esc(v.salesman)} &nbsp;·&nbsp; 🕒 ${t}</span><br>
         ${gps}<br>
         ${v.so_no?`🛒 <b>Order ${esc(v.so_no)}</b><br>`:''}
+        ${v.ro_no?fvRoLine(v):''}
         ${v.notes?`📝 ${esc(v.notes)}`:'<span style="color:#aaa">No notes</span>'}
       </div>
       ${isDir()?`<button class="mini" style="align-self:flex-start;color:#c0392b;border-color:#c0392b;flex-shrink:0;" onclick="fvDelete('${v.id}','${esc(v.party).replace(/'/g,'')}','${esc(v.salesman).replace(/'/g,'')}')">🗑 Delete</button>`:''}
@@ -15331,7 +15332,7 @@ function fvMonthDetail(uid){
       <td>${new Date(v.visited_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</td>
       <td><b>${esc(v.outlet||'—')}</b> <span style="font-size:10.5px;color:#999">${esc(v.code||'')}</span>${v.is_new?' <span style="background:#1a7f37;color:#fff;border-radius:4px;padding:0 5px;font-size:9.5px;font-weight:700;">NEW</span>':''}${v.kind==='DISTRIBUTOR'?' <span style="font-size:10px;color:#777">(distributor)</span>':''}</td>
       <td style="font-size:11.5px;color:#555">${esc(v.place||'')}</td>
-      <td>${v.so_no?'🛒 <b>'+esc(v.so_no)+'</b>'+(v.cases!=null?'<br><span style="font-size:10.5px;color:#777">'+inr(v.cases)+' cases</span>':''):'<span style="color:#bbb">—</span>'}</td>
+      <td>${v.so_no?'🛒 <b>'+esc(v.so_no)+'</b>'+(v.cases!=null?'<br><span style="font-size:10.5px;color:#777">'+inr(v.cases)+' cases'+(v.ro_status?' · '+(v.ro_status==='PLACED'?'to be supplied':v.ro_status.toLowerCase()):'')+'</span>':''):'<span style="color:#bbb">—</span>'}</td>
       <td style="font-size:11.5px;">${v.notes?esc(v.notes):'<span style="color:#bbb">—</span>'}</td>
       <td style="font-size:11px;white-space:nowrap;">${v.lat!=null?`<a href="https://maps.google.com/?q=${v.lat},${v.lon}" target="_blank" rel="noopener">📍 map</a>`:(v.has_gps?'📍 <span style="color:#999" title="GPS cleared after 45 days">had GPS</span>':'<span style="color:#bbb">no GPS</span>')}${v.selfie?` <a href="#" onclick="fvOpenSelfie('${esc(v.selfie)}');return false;">🤳 selfie</a>`:''}</td></tr>`).join(''); }).join('') || '<tr><td colspan="7" style="color:#777">No check-ins this month.</td></tr>'}
     </tbody></table></div>`;
@@ -15362,6 +15363,43 @@ function fvMonthPrint(){
     <h1>AURUM SPIRITS INDIA LIMITED — Field visits, salesman-wise</h1><h2>${esc(ptMonthName(R.month))} · ${window.__fvMonthUser?'one salesman':'all field salesmen'} · printed ${new Date().toLocaleString('en-IN')}</h2>
     ${t?t.outerHTML:''}<h3 style="font-size:12px;">Day-wise grid</h3>${g?g.outerHTML:''}${d&&d.innerHTML?d.innerHTML:''}</body></html>`);
   w.document.close(); setTimeout(()=>w.print(), 400);
+}
+
+/* ===== Retail orders taken at a shop in the FieldVisit app (v109): supplied by the shop's distributor → booked as a secondary sale ===== */
+function fvRoLine(v){
+  const can = isDir() || !!(me?.permissions_json?.sales && (me.permissions_json.sales.admin || me.permissions_json.sales.edit));
+  const st = v.ro_status || 'PLACED';
+  const pill = st==='SUPPLIED' ? '<span class="pill DELIVERED">SUPPLIED</span>' : (st==='CANCELLED' ? '<span class="pill CANCELLED">CANCELLED</span>' : '<span class="pill RECEIVED">TO BE SUPPLIED</span>');
+  const acts = !can ? '' : (st==='PLACED'
+    ? ` <button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="fvRoSupply('${v.retail_order_id}')">✔ Mark supplied</button> <button class="mini" style="color:#c0392b" onclick="fvRoDecide('${v.retail_order_id}','CANCELLED')">Cancel order</button>`
+    : (st==='SUPPLIED' && isDir() ? ` <button class="mini" onclick="fvRoDecide('${v.retail_order_id}','PLACED')" title="Undo: removes the secondary sale booked for it">↩ Reopen</button>` : ''));
+  return `<div style="background:#fbf7ec;border-radius:8px;padding:6px 10px;margin:4px 0;font-size:13px;">🛒 <b>Shop order ${esc(v.ro_no)}</b> · ${inr(v.ro_cases||0)} cases ${pill}${acts}<br><span style="font-size:12px;color:#555">${esc(v.ro_lines||'')}</span>${v.ro_distributor?`<br><span style="font-size:11.5px;color:#777">supplied by ${esc(v.ro_distributor)}</span>`:'<br><span style="font-size:11.5px;color:#b3261e">shop has no linked distributor — choose one when marking supplied</span>'}</div>`;
+}
+async function fvRoSupply(roId){
+  await loadMasters();
+  const { data: ro } = await db.schema('sales').from('v_retail_orders').select('*').eq('id', roId).maybeSingle(); if (!ro) return;
+  const dists = (M.parties||[]).filter(p=>(p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && p.is_active!==false);
+  const sel = ro.party_id || ro.linked_distributor_id || '';
+  apprModal('Mark supplied — ' + ro.ro_no, `<p style="font-size:12.5px;margin:0 0 8px;"><b>${esc(ro.retailer)}</b> ${esc(ro.retailer_code||'')} · taken by ${esc(ro.salesman)} on ${ro.order_date}</p>
+    <table class="mkt-fit" style="font-size:12.5px;margin-bottom:10px;"><thead><tr><th>SKU</th><th class="amount">Cases</th></tr></thead><tbody>${(ro.lines||[]).map(l=>`<tr><td>${esc((l.brand?l.brand+' · ':'')+l.sku_code)}</td><td class="amount">${inr(l.cases)}</td></tr>`).join('')}<tr style="font-weight:700;background:#faf6ea"><td>Total</td><td class="amount">${inr(ro.total_cases)}</td></tr></tbody></table>
+    <label>Supplied by (distributor) *</label><select id="ro-party"><option value="">— choose —</option>${dists.map(p=>`<option value="${p.id}" ${p.id===sel?'selected':''}>${esc(p.name)} (${esc(p.code||'')})</option>`).join('')}</select>
+    <div class="row2c" style="margin-top:8px;"><div><label>Supplied on</label><input type="date" id="ro-date" value="${calFmt(new Date())}"></div><div><label>Note</label><input type="text" id="ro-note" placeholder="optional"></div></div>
+    <p style="font-size:11.5px;color:#777;margin:8px 0 0;">This books the secondary sale (distributor → shop) line by line, so schemes, counter stock and the retailer-wise report all follow. ${ro.linked_distributor_id?'':'The shop will also be linked to this distributor.'}</p>
+    <div style="margin-top:12px;display:flex;gap:8px;align-items:center;"><button class="btn gold sm" onclick="fvRoDecide('${roId}','SUPPLIED')">Mark supplied</button><span id="ro-msg" style="font-size:12px;"></span></div>`);
+}
+async function fvRoDecide(roId, status){
+  let args = { p_ro: roId, p_status: status, p_party: null, p_date: null, p_note: null };
+  if (status === 'SUPPLIED'){
+    const p = $('ro-party').value; if (!p){ $('ro-msg').textContent = 'Choose the distributor.'; $('ro-msg').style.color='#b3261e'; return; }
+    args = { p_ro: roId, p_status: status, p_party: p, p_date: $('ro-date').value || null, p_note: $('ro-note').value.trim() || null };
+  } else if (status === 'CANCELLED'){
+    const n = prompt('Cancel this shop order?\nReason (optional):', ''); if (n === null) return; args.p_note = n || null;
+  } else if (status === 'PLACED'){
+    if (!confirm('Reopen this shop order? The secondary sale booked for it is removed and it goes back to "to be supplied".')) return;
+  }
+  const { error } = await db.schema('sales').rpc('retail_order_decide', args);
+  if (error){ if ($('ro-msg')){ $('ro-msg').textContent = error.message; $('ro-msg').style.color='#b3261e'; } else alert(error.message); return; }
+  apprModalClose(); if (window.__fvView === 'month') fvMonthReport(); else fieldLoadVisits();
 }
 
 // Director removes one check-in: the record goes, the day's activity count steps
