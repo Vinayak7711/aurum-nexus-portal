@@ -15227,7 +15227,7 @@ async function fieldLoadVisits(){
   const smOpts=Object.entries(smMap).sort((a,b)=>String(a[1]).localeCompare(String(b[1])))
      .map(([id,name])=>`<option value="${id}" ${window.__fldUser===id?'selected':''}>${esc(name)}</option>`).join('');
   const shown=window.__fldUser?rows.filter(r=>r.user_id===window.__fldUser):rows;
-  const withOrders=shown.filter(r=>r.order_id).length;
+  const withOrders=shown.filter(r=>r.order_id||r.retail_order_id).length;
   let html=`<div class="card" style="margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
      <div><label>Date</label><input type="date" id="fld-date" value="${day}" onchange="window.__fldDate=this.value||''; fieldLoadVisits();"></div>
      <div><label>Salesman</label><select id="fld-user" onchange="window.__fldUser=this.value||''; fieldLoadVisits();"><option value="">All salesmen</option>${smOpts}</select></div>
