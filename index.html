@@ -15106,6 +15106,7 @@ async function fieldLoadSalesmen(){
       <button class="mini" onclick="salesmanPass('${s.id}')">Set password</button>
       ${s.is_active?`<button class="mini" style="color:#c0392b;" onclick="salesmanToggle('${s.id}',false)">Disable</button>`:`<button class="mini" onclick="salesmanToggle('${s.id}',true)">Enable</button>`}
       <button class="mini" onclick="smParties('${s.id}','${esc(s.full_name).replace(/'/g,'')}')">Assigned parties</button>
+      <button class="mini" style="color:#c0392b;border-color:#c0392b;" title="Remove this salesman: his app login is deleted for good; his past visits, reports and orders stay in the books" onclick="salesmanDelete('${s.id}','${esc(s.full_name).replace(/'/g,'')}','${(s.app_login_id||'').replace(/'/g,'')}')">🗑 Delete</button>
     </td></tr>`).join('')||'<tr><td colspan="5" style="color:#777">No salesmen yet.</td></tr>';
   h+='</tbody></table></div><div id="sm-party-panel"></div>';
   B.innerHTML=h;
@@ -15188,6 +15189,23 @@ async function salesmanPass(id){
   if(p.length<6){ alert('Too short.'); return; }
   try{ await salesmanApi({action:'setpass', id, password:p}); alert('Password updated.'); }
   catch(e){ alert(e.message); }
+}
+/* v108: Director removes a salesman. The login credential is deleted for good (the Login ID becomes free to reuse).
+   If he has history in the books (visits, daily reports, orders) his record is archived so that history keeps his name; otherwise it is removed entirely. */
+async function salesmanDelete(id, name, login){
+  if (!isDir()){ alert('Only a Director can delete a salesman.'); return; }
+  if (!confirm('Delete salesman ' + name + ' (login ' + login + ')?\n\n• His field-app login is deleted immediately and cannot be recovered.\n• His past field visits, daily activity reports and orders stay in the books under his name.\n• The Login ID "' + login + '" becomes free for a new salesman.\n\nPrefer Disable if you only want to stop him for now.')) return;
+  const typed = prompt('Type DELETE to confirm removing ' + name + ':', ''); if (typed !== 'DELETE') return;
+  try {
+    const r = await salesmanApi({ action:'user_delete', id });
+    if (r && r.mode === 'archived'){
+      // he has history → the record stays (archived, login tombstoned); free the Login ID and drop him from the salesmen list
+      const { error } = await db.schema('adm').from('users').update({ app_login_id: null, is_active: false }).eq('id', id);
+      if (error) alert('Login removed, but the record could not be cleaned: ' + error.message);
+    }
+    alert(name + ' has been deleted' + (r && r.mode === 'archived' ? ' — his past visits and reports are kept under his name.' : '.'));
+    fieldLoadSalesmen();
+  } catch(e){ alert('Could not delete: ' + e.message); }
 }
 async function salesmanToggle(id, on){
   if(!confirm(on?'Enable this salesman?':'Disable this salesman? Their field-app login stops working immediately, but their visit history is kept.')) return;
