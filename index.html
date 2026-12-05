@@ -15196,6 +15196,7 @@ async function salesmanToggle(id, on){
 }
 
 async function fieldLoadVisits(){
+  if (window.__fvView === 'month') return fvMonthReport();
   const B=$('field-body'); B.innerHTML='<p style="color:#777">Loading…</p>';
   const S=db.schema('sales');
   const day=window.__fldDate||'';
@@ -15212,6 +15213,7 @@ async function fieldLoadVisits(){
   let html=`<div class="card" style="margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
      <div><label>Date</label><input type="date" id="fld-date" value="${day}" onchange="window.__fldDate=this.value||''; fieldLoadVisits();"></div>
      <div><label>Salesman</label><select id="fld-user" onchange="window.__fldUser=this.value||''; fieldLoadVisits();"><option value="">All salesmen</option>${smOpts}</select></div>
+     <div><button class="btn ghost sm" onclick="window.__fvView='month';fieldLoadVisits()" title="Salesman-wise, month-wise visit report (kept permanently, even after selfies are cleared)">📅 Monthly report — salesman-wise</button></div>
      <div style="flex:1"></div>
      <div style="text-align:right;font-size:13px;color:#555;line-height:1.5;">Showing <b>${shown.length}</b> visit(s)<br><b>${withOrders}</b> with an order${day?'':' · latest 500'}</div>
   </div>`;
@@ -15238,6 +15240,110 @@ async function fieldLoadVisits(){
     try{ const {data:s}=await db.storage.from(FBUCKET).createSignedUrl(img.dataset.path,3600);
       if(s&&s.signedUrl){ img.src=s.signedUrl; img.onclick=()=>window.open(s.signedUrl,'_blank','noopener'); } }catch(e){}
   }
+}
+
+/* ===== Field visits — monthly report, salesman-wise   v107 =====
+   Reads sales.field_month_report(): the permanent visit history (survives the 45-day selfie purge) + the salesman's own daily activity reports. */
+async function fvMonthReport(){
+  const B=$('field-body'); B.innerHTML='<p style="color:#777">Building the report…</p>';
+  const m = window.__fvMonth || monthLabelJS(); window.__fvMonth = m;
+  const u = window.__fvMonthUser || '';
+  const { data: R, error } = await db.schema('sales').rpc('field_month_report', { p_month: m, p_user: u || null });
+  if (error){ B.innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
+  window.__fvR = R;
+  const all = (R.salesmen||[]);
+  const smOpts = all.map(x=>`<option value="${x.id}" ${u===x.id?'selected':''}>${esc(x.full_name)}</option>`).join('');
+  // the full salesman list for the dropdown even when one is selected
+  if (u && !window.__fvSmAll){ try { const { data } = await db.schema('sales').rpc('field_month_report', { p_month: m, p_user: null }); window.__fvSmAll = (data?.salesmen||[]).map(x=>({ id:x.id, full_name:x.full_name })); } catch(e){} }
+  const smList = window.__fvSmAll || all.map(x=>({ id:x.id, full_name:x.full_name }));
+  const smOptsAll = smList.map(x=>`<option value="${x.id}" ${u===x.id?'selected':''}>${esc(x.full_name)}</option>`).join('');
+  const dFrom = new Date(R.date_from + 'T00:00:00'), nDays = new Date(dFrom.getFullYear(), dFrom.getMonth()+1, 0).getDate();
+  const today = todayISO(), inMonth = today.slice(0,7) === m;
+  const daysSoFar = inMonth ? Number(today.slice(8,10)) : nDays;
+  const dayKey = d => m + '-' + String(d).padStart(2,'0');
+  const isSun = d => new Date(dFrom.getFullYear(), dFrom.getMonth(), d).getDay() === 0;
+  const tot = k => all.reduce((a,x)=>a+Number(x[k]||0),0);
+  const rows = all.filter(x => !u || x.id === u);
+  const active = rows.filter(x => Number(x.visits) > 0).length, silent = rows.filter(x => Number(x.visits) === 0 && x.is_active).length;
+  const pct = (a,b) => b ? Math.round(100*a/b) + '%' : '—';
+  const html = `
+  <div class="card" style="margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
+    <div><button class="btn ghost sm" onclick="window.__fvView='';fieldLoadVisits()">‹ Back to visits</button></div>
+    <div><label>Month</label><input type="month" id="fvm-month" value="${m}" onchange="window.__fvMonth=this.value;window.__fvSmAll=null;fvMonthReport()"></div>
+    <div><label>Salesman</label><select id="fvm-user" onchange="window.__fvMonthUser=this.value||'';fvMonthReport()"><option value="">All salesmen</option>${smOptsAll}</select></div>
+    <div style="flex:1"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn ghost sm" onclick="fvMonthCsv()">⬇ Download (CSV / Excel)</button><button class="btn ghost sm" onclick="fvMonthPrint()">🖨 Print / save PDF</button></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+    ${[['Check-ins', tot('visits'), ptMonthName(m)], ['Outlets covered', rows.reduce((a,x)=>a+Number(x.outlets||0),0), 'distinct outlets'], ['New outlets', tot('new_outlets'), 'first-ever visit this month'],
+       ['With an order', tot('with_order'), (tot('order_cases')?inr(tot('order_cases'))+' cases booked':'cases booked: 0')], ['Salesmen active', active + (silent?' <span style="font-size:12px;color:#b3261e;font-weight:600">· '+silent+' silent</span>':''), 'of ' + rows.length + ' field logins']]
+      .map(t=>`<div class="card" style="flex:1;min-width:140px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">${t[0]}</div><div style="font-size:20px;font-weight:700;">${t[1]}</div><div style="font-size:10.5px;color:#999">${t[2]}</div></div>`).join('')}
+  </div>
+  <h4 class="sec">Salesman-wise — ${ptMonthName(m)}</h4>
+  <p style="font-size:11.5px;color:#777;margin:0 0 6px;">Check-ins = selfie + GPS visits from the Aurum FieldVisit app (kept permanently for this report; only the selfies clear after 45 days). Reported = what the salesman typed in his daily activity report. A gap between the two is worth a question.</p>
+  <div class="table-scroll"><table class="mkt-fit" id="fvm-table"><thead><tr><th>Salesman</th><th class="amount">Check-ins</th><th class="amount">Days active</th><th class="amount">Avg / day</th><th class="amount">Outlets</th><th class="amount">New outlets</th><th class="amount">Retail · Dist.</th><th class="amount">With order</th><th class="amount">Cases booked</th><th class="amount">Reported outlets</th><th class="amount">Productive calls</th><th class="amount">Report days</th><th></th></tr></thead><tbody>
+    ${rows.map(x=>{ const v=Number(x.visits), d=Number(x.days_active); return `<tr${x.is_active?'':' style="opacity:.55"'}${v===0?' class="fvm-silent"':''}><td><b>${esc(x.full_name)}</b>${x.is_active?'':' <span style="font-size:10px;color:#999">(disabled)</span>'}${x.lead_name?'<br><span style="font-size:10.5px;color:#777">reports to '+esc(x.lead_name)+'</span>':''}</td>
+      <td class="amount" style="font-weight:700;${v===0?'color:#b3261e':''}">${v}</td><td class="amount">${d}<span style="font-size:10px;color:#999"> / ${daysSoFar}</span></td><td class="amount">${d?(v/d).toFixed(1):'—'}</td>
+      <td class="amount">${x.outlets}</td><td class="amount" style="color:#1a7f37">${Number(x.new_outlets)||'—'}</td><td class="amount">${x.retail_visits} · ${x.dist_visits}</td>
+      <td class="amount">${x.with_order}${v?' <span style="font-size:10px;color:#999">('+pct(Number(x.with_order),v)+')</span>':''}</td><td class="amount">${Number(x.order_cases)?inr(x.order_cases):'—'}</td>
+      <td class="amount" style="${Number(x.reported_outlets)>v?'color:#b3261e;font-weight:600':''}" title="Outlets visited as typed in the daily activity report">${x.reported_outlets}</td><td class="amount">${x.productive_calls}</td><td class="amount">${x.report_days}</td>
+      <td style="white-space:nowrap">${v?`<button class="mini" onclick="fvMonthDetail('${x.id}')">Day-wise</button>`:''}</td></tr>`; }).join('') || '<tr><td colspan="13" style="color:#777">No field salesmen found.</td></tr>'}
+    ${rows.length>1?`<tr style="font-weight:700;background:#faf6ea"><td>Total</td><td class="amount">${tot('visits')}</td><td class="amount">—</td><td class="amount">—</td><td class="amount">${rows.reduce((a,x)=>a+Number(x.outlets||0),0)}</td><td class="amount">${tot('new_outlets')}</td><td class="amount">${tot('retail_visits')} · ${tot('dist_visits')}</td><td class="amount">${tot('with_order')}</td><td class="amount">${inr(tot('order_cases'))}</td><td class="amount">${tot('reported_outlets')}</td><td class="amount">${tot('productive_calls')}</td><td class="amount">${tot('report_days')}</td><td></td></tr>`:''}
+  </tbody></table></div>
+  <h4 class="sec" style="margin-top:16px;">Day-wise grid — check-ins per day</h4>
+  <div class="table-scroll"><table style="font-size:11.5px;" id="fvm-grid"><thead><tr><th style="min-width:140px;">Salesman</th>${Array.from({length:nDays},(_,i)=>i+1).map(d=>`<th class="amount" style="padding:4px 3px;${isSun(d)?'background:#f3e9e9;':''}${dayKey(d)===today?'outline:2px solid #c9a227;':''}" title="${dayKey(d)}${isSun(d)?' · Sunday':''}">${d}</th>`).join('')}<th class="amount">Total</th></tr></thead><tbody>
+    ${rows.filter(x=>Number(x.visits)>0 || x.is_active).map(x=>`<tr><td><b>${esc(x.full_name)}</b></td>${Array.from({length:nDays},(_,i)=>i+1).map(d=>{ const n=(x.by_day||{})[dayKey(d)]||0; const future = dayKey(d) > today; return `<td class="amount" style="padding:4px 3px;${isSun(d)?'background:#f3e9e9;':''}${n?'background:#e3f3e8;font-weight:700;color:#1a7f37;':(future?'color:#ddd;':'color:#bbb;')}" title="${dayKey(d)} · ${n} check-in${n===1?'':'s'}">${n||(future?'':'·')}</td>`; }).join('')}<td class="amount" style="font-weight:700">${x.visits}</td></tr>`).join('')}
+  </tbody></table></div>
+  <p style="font-size:11px;color:#999;margin-top:4px;">Pink = Sunday · green = days with check-ins · "·" = a working day with no check-in.</p>
+  <div id="fvm-detail"></div>`;
+  B.innerHTML = html;
+  if (u) fvMonthDetail(u);
+}
+function fvMonthDetail(uid){
+  const R = window.__fvR; if (!R) return;
+  const box = $('fvm-detail'); if (!box) return;
+  const sm = (R.salesmen||[]).find(x=>x.id===uid); if (!sm) return;
+  const vs = (R.visits||[]).filter(v=>v.user_id===uid);
+  const byDay = {}; vs.forEach(v=>{ (byDay[v.visit_date] ??= []).push(v); });
+  const days = Object.keys(byDay).sort();
+  box.innerHTML = `<h4 class="sec" style="margin-top:16px;">${esc(sm.full_name)} — ${ptMonthName(R.month)}, day-wise (${vs.length} check-in${vs.length===1?'':'s'} on ${days.length} day${days.length===1?'':'s'})</h4>
+    ${(sm.top_outlets||[]).length?`<p style="font-size:12px;color:#555;margin:0 0 8px;">Most visited: ${sm.top_outlets.slice(0,5).map(o=>'<b>'+esc(o.outlet)+'</b> ×'+o.n).join(' · ')}</p>`:''}
+    <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><thead><tr><th style="width:11%">Date</th><th style="width:7%">Time</th><th>Outlet</th><th style="width:14%">Place</th><th style="width:12%">Order</th><th>Notes</th><th style="width:9%">Proof</th></tr></thead><tbody>
+    ${days.map(d=>{ const L=byDay[d]; return L.map((v,i)=>`<tr>${i===0?`<td rowspan="${L.length}" style="vertical-align:top;background:#faf6ea;"><b>${new Date(d+'T00:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'2-digit',month:'short'})}</b><br><span style="font-size:10.5px;color:#777">${L.length} visit${L.length===1?'':'s'}</span></td>`:''}
+      <td>${new Date(v.visited_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</td>
+      <td><b>${esc(v.outlet||'—')}</b> <span style="font-size:10.5px;color:#999">${esc(v.code||'')}</span>${v.is_new?' <span style="background:#1a7f37;color:#fff;border-radius:4px;padding:0 5px;font-size:9.5px;font-weight:700;">NEW</span>':''}${v.kind==='DISTRIBUTOR'?' <span style="font-size:10px;color:#777">(distributor)</span>':''}</td>
+      <td style="font-size:11.5px;color:#555">${esc(v.place||'')}</td>
+      <td>${v.so_no?'🛒 <b>'+esc(v.so_no)+'</b>'+(v.cases!=null?'<br><span style="font-size:10.5px;color:#777">'+inr(v.cases)+' cases</span>':''):'<span style="color:#bbb">—</span>'}</td>
+      <td style="font-size:11.5px;">${v.notes?esc(v.notes):'<span style="color:#bbb">—</span>'}</td>
+      <td style="font-size:11px;white-space:nowrap;">${v.lat!=null?`<a href="https://maps.google.com/?q=${v.lat},${v.lon}" target="_blank" rel="noopener">📍 map</a>`:(v.has_gps?'📍 <span style="color:#999" title="GPS cleared after 45 days">had GPS</span>':'<span style="color:#bbb">no GPS</span>')}${v.selfie?` <a href="#" onclick="fvOpenSelfie('${esc(v.selfie)}');return false;">🤳 selfie</a>`:''}</td></tr>`).join(''); }).join('') || '<tr><td colspan="7" style="color:#777">No check-ins this month.</td></tr>'}
+    </tbody></table></div>`;
+  box.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+async function fvOpenSelfie(path){
+  try { const { data: s } = await db.storage.from(FBUCKET).createSignedUrl(path, 3600); if (s && s.signedUrl) window.open(s.signedUrl, '_blank', 'noopener'); else alert('The selfie is no longer available (cleared after 45 days).'); }
+  catch(e){ alert('The selfie is no longer available (cleared after 45 days).'); }
+}
+function fvMonthCsv(){
+  const R = window.__fvR; if (!R) return;
+  const u = window.__fvMonthUser || '';
+  const esc1 = v => '"' + String(v==null?'':v).replace(/"/g,'""') + '"';
+  const L = [];
+  L.push(['Field visits - salesman-wise - ' + ptMonthName(R.month)].join(','));
+  L.push(['Salesman','Check-ins','Days active','Outlets','New outlets','Retail visits','Distributor visits','With order','Cases booked','Reported outlets','Productive calls','New leads','Payment follow-ups','Report days','Reports to','Status'].join(','));
+  (R.salesmen||[]).filter(x=>!u||x.id===u).forEach(x=>L.push([x.full_name,x.visits,x.days_active,x.outlets,x.new_outlets,x.retail_visits,x.dist_visits,x.with_order,x.order_cases,x.reported_outlets,x.productive_calls,x.new_leads,x.payment_followups,x.report_days,x.lead_name||'',x.is_active?'Active':'Disabled'].map(esc1).join(',')));
+  L.push(''); L.push('VISIT LINES'); L.push(['Date','Time','Salesman','Outlet','Code','Place','Type','New outlet','Order','Cases','GPS','Notes'].join(','));
+  (R.visits||[]).filter(v=>!u||v.user_id===u).forEach(v=>L.push([v.visit_date,new Date(v.visited_at).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),v.salesman,v.outlet,v.code,v.place,v.kind,v.is_new?'Yes':'',v.so_no||'',v.cases||'',v.has_gps?'Yes':'No',v.notes||''].map(esc1).join(',')));
+  const blob = new Blob(['\ufeff' + L.join('\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'field-visits-' + R.month + (u?'-salesman':'') + '.csv'; a.click();
+}
+function fvMonthPrint(){
+  const R = window.__fvR; if (!R) return;
+  const t = $('fvm-table'), g = $('fvm-grid'), d = $('fvm-detail');
+  const w = window.open('', '_blank');
+  w.document.write(`<html><head><title>Field visits — ${esc(ptMonthName(R.month))}</title><style>body{font-family:Arial,sans-serif;font-size:11px;margin:18px;color:#111}h1{font-size:16px;margin:0}h2{font-size:12px;color:#555;margin:2px 0 12px;font-weight:normal}table{border-collapse:collapse;width:100%;margin-bottom:14px}th,td{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top}th{background:#eee}td.amount,th.amount{text-align:right}button,a[href^="#"]{display:none}@page{size:landscape;margin:12mm}</style></head><body>
+    <h1>AURUM SPIRITS INDIA LIMITED — Field visits, salesman-wise</h1><h2>${esc(ptMonthName(R.month))} · ${window.__fvMonthUser?'one salesman':'all field salesmen'} · printed ${new Date().toLocaleString('en-IN')}</h2>
+    ${t?t.outerHTML:''}<h3 style="font-size:12px;">Day-wise grid</h3>${g?g.outerHTML:''}${d&&d.innerHTML?d.innerHTML:''}</body></html>`);
+  w.document.close(); setTimeout(()=>w.print(), 400);
 }
 
 // Director removes one check-in: the record goes, the day's activity count steps
