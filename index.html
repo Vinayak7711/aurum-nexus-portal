@@ -13982,6 +13982,7 @@ async function schRenderMain(){
         <div><label>To date *</label><input type="date" id="sc-to"></div></div>
       <div class="row2c" style="margin-top:8px;"><div><label>Order of application * <span style="font-weight:normal;font-size:11px;color:#777">(1 = applied first)</span></label><input type="number" id="sc-prio" min="1" step="1" value="${((window.__schemes||[]).length?Math.max(0,...(window.__schemes||[]).map(x=>Number(x.priority)||0)):0)+1}"></div>
         <div><label>Reimbursement value is</label><select id="sc-basis" onchange="$('sc-slab-val').placeholder=this.value==='PER_CASE'?'₹ per case (e.g. 350)':'₹ per retailer, fixed (e.g. 2000)'"><option value="PER_RETAILER">Fixed ₹ per retailer (e.g. a free case)</option><option value="PER_CASE">₹ per case, on every counted case</option></select></div></div>
+      <label style="font-weight:normal;font-size:12.5px;display:flex;gap:6px;align-items:center;margin-top:8px;"><input type="checkbox" id="sc-once"> <span><b>One time per outlet</b> — once a retailer's claim under this scheme is approved, he gets nothing more under it; all his later lifting counts for the next scheme (e.g. a launching 3+1)</span></label>
       <p style="font-size:11.5px;color:#777;margin:4px 0 0;">When two schemes run together, the one with the lower number takes its cases first (a fixed-benefit scheme takes its slab minimum plus the free cases it gives — e.g. 3+1 uses 4 cases of the outlet's lifting — once per outlet; a per-case scheme takes all the cases it pays on) — only the <b>balance</b> counts for the next scheme. Within a scheme the highest slab reached applies, never two slabs together.</p>
       <label style="margin-top:10px;">Retailer categories covered — tick none to cover ALL categories</label>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0;">${RETAILER_CATS.map(c=>`<label style="font-weight:normal;font-size:12.5px;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="sc-cat" value="${c}">${c}</label>`).join('')}</div>
@@ -14005,7 +14006,7 @@ async function schRenderMain(){
         ? s.brand_ids.map(bid=>((M.brands.find(b=>b.id===bid))||{}).name||'?').join(', ')
         : 'All brands';
       const slabs = (s.slabs||[]).map(x=>x.min+'+ → '+x.benefit+(Number(x.value)?' (₹'+inr(x.value)+((s.value_basis||'PER_RETAILER')==='PER_CASE'?'/case':'')+')':'')+(Number(x.free_cases)?' · uses '+(Number(x.min)+Number(x.free_cases))+' cases':'')).join(' · ')||'—';
-      return `<tr><td><b>${esc(s.code)}</b><br><span style="font-size:10.5px;color:#555;background:#f1ead3;border-radius:4px;padding:1px 6px;" title="Order of application when schemes overlap">applied #${Number(s.priority)||'—'}</span><br><span style="font-size:10.5px;color:#777">${(s.value_basis||'PER_RETAILER')==='PER_CASE'?'₹ per case':'fixed ₹ / retailer'}</span></td><td>${esc(s.name)}${s.notes?'<br><span style="font-size:11px;color:#777">'+esc(s.notes)+'</span>':''}</td>
+      return `<tr><td><b>${esc(s.code)}</b><br><span style="font-size:10.5px;color:#555;background:#f1ead3;border-radius:4px;padding:1px 6px;" title="Order of application when schemes overlap">applied #${Number(s.priority)||'—'}</span><br><span style="font-size:10.5px;color:#777">${(s.value_basis||'PER_RETAILER')==='PER_CASE'?'₹ per case':'fixed ₹ / retailer'}${s.one_time?'<br>one time per outlet':''}</span></td><td>${esc(s.name)}${s.notes?'<br><span style="font-size:11px;color:#777">'+esc(s.notes)+'</span>':''}</td>
         <td style="font-size:11.5px;white-space:nowrap;">${schDMY(s.date_from)}<br>→ ${schDMY(s.date_to)}</td><td style="font-size:12px;">${esc(bn)}</td>
         <td style="font-size:12px;">${esc(cats)}</td><td style="font-size:11.5px;">${esc(slabs)}</td>
         <td><span class="pill ${pill}">${state}</span></td>
@@ -14038,7 +14039,7 @@ function schEdit(id){
   $('sc-name').value = s.name || '';
   document.querySelectorAll('.sc-brand').forEach(c => { c.checked = (s.brand_ids||[]).includes(c.value); });
   $('sc-from').value = s.date_from || ''; $('sc-to').value = s.date_to || '';
-  $('sc-prio').value = Number(s.priority) || 100; $('sc-basis').value = s.value_basis || 'PER_RETAILER'; $('sc-basis').dispatchEvent(new Event('change'));
+  $('sc-prio').value = Number(s.priority) || 100; $('sc-basis').value = s.value_basis || 'PER_RETAILER'; $('sc-basis').dispatchEvent(new Event('change')); if ($('sc-once')) $('sc-once').checked = !!s.one_time;
   document.querySelectorAll('.sc-cat').forEach(c => { c.checked = (s.categories||[]).includes(c.value); });
   schSlabs = (s.slabs||[]).map(x => Object.assign({ min: Number(x.min), benefit: x.benefit, value: Number(x.value)||0 }, Number(x.free_cases)>0 ? { free_cases: Number(x.free_cases) } : {})); schDrawSlabs();
   $('sc-notes').value = s.notes || '';
@@ -14070,7 +14071,7 @@ async function schCompute(s){
   if (error) throw error;
   const retBy = {}; (rets||[]).forEach(r=>retBy[r.id]=r);
   const all = (ent||[]).map(e => ({ rid: e.retailer_id, ret: retBy[e.retailer_id], lifted: Number(e.cases_lifted)||0, prior: Number(e.cases_prior)||0, cases: Number(e.cases_counted)||0,
-    slab: e.slab_min != null ? { min: Number(e.slab_min), benefit: e.benefit, value: Number(e.slab_value)||0 } : null, mainDist: e.party_id || 'none', value: Number(e.entitlement)||0, basis: e.value_basis, consumed: Number(e.cases_consumed)||0 }));
+    slab: e.slab_min != null ? { min: Number(e.slab_min), benefit: e.benefit, value: Number(e.slab_value)||0 } : null, mainDist: e.party_id || 'none', value: Number(e.entitlement)||0, basis: e.value_basis, consumed: Number(e.cases_consumed)||0, settled: Number(e.cases_settled)||0, done: !!e.done_once }));
   const eligible = all.filter(x => x.slab);
   const freeOf = sl => Number(((s.slabs||[]).find(x=>Number(x.min)===Number(sl.min))||{}).free_cases)||0;
   eligible.forEach(v => { v.freeDue = freeOf(v.slab); });
@@ -14092,10 +14093,10 @@ async function schAnnounce(){
   if (!schSlabs.length){ say('sc-msg','Add at least one case slab.',false); return; }
   const cats = [...document.querySelectorAll('.sc-cat:checked')].map(c=>c.value);
   const brandIds = [...document.querySelectorAll('.sc-brand:checked')].map(c=>c.value);
-  const prio = Number($('sc-prio').value) || 100, basis = $('sc-basis').value || 'PER_RETAILER';
+  const prio = Number($('sc-prio').value) || 100, basis = $('sc-basis').value || 'PER_RETAILER', once = !!($('sc-once')&&$('sc-once').checked);
   if (window.__schEdit){
     const id = window.__schEdit;
-    const { error: eU } = await db.schema('sales').from('schemes').update({ name, brand_ids: brandIds, date_from: from, date_to: to, categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null, priority: prio, value_basis: basis }).eq('id', id);
+    const { error: eU } = await db.schema('sales').from('schemes').update({ name, brand_ids: brandIds, date_from: from, date_to: to, categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null, priority: prio, value_basis: basis, one_time: once }).eq('id', id);
     if (eU){ say('sc-msg','Could not save: '+eU.message,false); return; }
     window.__schEdit = null; schRefresh(); return;
   }
@@ -14103,7 +14104,7 @@ async function schAnnounce(){
   if (e1){ say('sc-msg', e1.message, false); return; }
   const { error } = await db.schema('sales').from('schemes').insert({
     code, name, brand_ids: brandIds, date_from: from, date_to: to,
-    categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null, status: 'ACTIVE', created_by: me.id, priority: prio, value_basis: basis });
+    categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null, status: 'ACTIVE', created_by: me.id, priority: prio, value_basis: basis, one_time: once });
   if (error){ say('sc-msg','Could not announce: '+error.message,false); return; }
   schRefresh();
 }
@@ -14162,14 +14163,14 @@ async function schReport(id, mode){
     <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;">${schRepMode==='ret'?'<colgroup><col style="width:18%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:19%"><col style="width:9%"><col style="width:17%"><col style="width:16%"></colgroup>':'<colgroup><col style="width:30%"><col style="width:12%"><col style="width:29%"><col style="width:29%"></colgroup>'}<thead><tr>
       <th>${schRepMode==='ret'?'Retailer':(schRepMode==='district'?'District':'Distributor')}</th>
       <th class="amount">Cases lifted</th>
-      ${schRepMode==='ret'?'<th class="amount">Earlier scheme</th><th class="amount">Counted</th><th>Slab achieved</th><th class="amount">Due ₹</th>':''}
+      ${schRepMode==='ret'?'<th class="amount">Earlier scheme / settled</th><th class="amount">Counted (new)</th><th>Slab achieved</th><th class="amount">Due ₹</th>':''}
       <th>Brand-wise</th>
       <th>${schRepMode==='dist'?'Retailers served':'Lifted from'}</th></tr></thead><tbody>` +
     (list.map(v=>{
       const en = schRepMode==='ret' ? entBy[v.key] : null;
       const sl = en ? en.slab : slabFor(v.tot);
       return `<tr><td>${schRepMode==='ret'?v.name:'<b>'+esc(v.name)+'</b>'}</td><td class="amount"><b>${v.tot}</b></td>` +
-        (schRepMode==='ret'?`<td class="amount" style="color:#999">${en&&en.prior?en.prior:'—'}</td><td class="amount"><b>${en?inr(schCountedInfo(s,en).n):v.tot}</b>${en&&schCountedInfo(s,en).note?'<br><span style="font-size:10px;color:#999;font-weight:400">'+schCountedInfo(s,en).note+'</span>':''}</td><td>${sl?('✅ <b>'+sl.min+'+</b> → '+esc(sl.benefit)):'<span style="color:#999">not reached</span>'}</td><td class="amount">${en&&en.value?inr(en.value):(en&&en.slab&&Number((((s.slabs||[]).find(x=>Number(x.min)===Number(en.slab.min)))||{}).free_cases)?'<span style="font-size:11px;white-space:nowrap">'+((s.slabs||[]).find(x=>Number(x.min)===Number(en.slab.min))).free_cases+' free case</span>':'—')}</td>`:'') +
+        (schRepMode==='ret'?`<td class="amount" style="color:#999">${en&&en.prior?en.prior:'—'}${en&&en.settled?'<br><span style="font-size:10px;white-space:normal">'+inr(en.settled)+' settled</span>':''}</td><td class="amount"><b>${en?inr(schCountedInfo(s,en).n):v.tot}</b></td><td>${en&&en.done?'<span style="color:#1a7f37">✔ settled — one-time scheme done</span>':(sl?('✅ <b>'+sl.min+'+</b> → '+esc(sl.benefit)):'<span style="color:#999">not reached</span>')}</td><td class="amount">${en&&en.value?inr(en.value):(en&&en.slab&&Number((((s.slabs||[]).find(x=>Number(x.min)===Number(en.slab.min)))||{}).free_cases)?'<span style="font-size:11px;white-space:nowrap">'+((s.slabs||[]).find(x=>Number(x.min)===Number(en.slab.min))).free_cases+' free case</span>':'—')}</td>`:'') +
         `<td style="font-size:11.5px;color:#555;">${fmtMap(v.brands)}</td>
          <td style="font-size:11.5px;color:#555;">${schRepMode==='dist'?fmtMap(v.rets):fmtMap(v.dists)}</td></tr>`;
     }).join('') || `<tr><td colspan="8" style="color:#777">No lifting recorded in this scheme's period yet — the report fills up as secondary sales (distributor → retailer) are recorded in Sales Reports &amp; Schemes → 🏪 Retailer-wise (secondary sale).</td></tr>`) +
@@ -14197,7 +14198,7 @@ async function schClaimsLoad(schemeId){
     (schemeId ? db.schema('sales').from('scheme_reimbursements').select('*').eq('scheme_id', schemeId) : db.schema('sales').from('scheme_reimbursements').select('*')),
     (schemeId ? db.schema('sales').from('v_scheme_claim_decisions').select('*').eq('scheme_id', schemeId) : db.schema('sales').from('v_scheme_claim_decisions').select('*')) ]);
   if (error) throw error;
-  const decBy = {}; ((decR && decR.data) || []).forEach(d=>{ decBy[schDecKey(d.scheme_id, d.party_id, d.retailer_id)] = d; });
+  const decBy = {}, decided = new Set(); ((decR && decR.data) || []).forEach(d=>{ const k = schDecKey(d.scheme_id, d.party_id, d.retailer_id); (decBy[k] = decBy[k] || []).push(d); (d.claim_sale_ids||[]).forEach(id=>decided.add(id)); });
   const retBy = {}; (rets||[]).forEach(r=>retBy[r.id]=r);
   const skuBy = {}; M.skus.forEach(k=>skuBy[k.id]=k);
   const claims = (rows||[]).map(x=>{
@@ -14215,19 +14216,20 @@ async function schClaimsLoad(schemeId){
     return { x, ret: retBy[x.retailer_id], sku: k, cash, freeVal, noPrice, total: cash + freeVal, landedCase: lpc, landedBtl: upc ? lpc / upc : 0,
              freeTxt: x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' of '+(k.sku_code||'?') : '' };
   });
-  return { claims, paid: paid || [], retBy, decBy };
+  return { claims, paid: paid || [], retBy, decBy, decided };
 }
 function schDistName(pid){ const p = M.parties.find(x=>x.id===pid); return p ? (p.code+' — '+p.name) : '(distributor not recorded)'; }
-function schGroupByDist(claims, paid, decBy){
-  decBy = decBy || (window.__schRC && window.__schRC.decBy) || {};
+function schGroupByDist(claims, paid, D){
+  D = D || window.__schRC || {}; const decBy = D.decBy || {}, decided = D.decided || new Set();
   const by = {}, perRet = {};
   claims.forEach(c=>{ const k = c.x.party_id || 'none'; (by[k] = by[k] || { pid:k, cash:0, freeVal:0, total:0, n:0, free:[], rets:{}, noPrice:false, paid:0, pays:[], approved:0, awaiting:0, rejected:0 });
     const g = by[k]; g.cash += c.cash; g.freeVal += c.freeVal; g.total += c.total; g.n++; if (c.freeTxt) g.free.push(c.freeTxt); if (c.noPrice) g.noPrice = true;
     const rn = c.ret ? c.ret.name : '?'; g.rets[rn] = (g.rets[rn]||0) + c.total;
-    const rk = schDecKey(c.x.scheme_id, k, c.x.retailer_id); perRet[rk] = (perRet[rk]||0) + c.total; });
-  // the decision is per retailer: approved ₹ counts, rejected ₹ drops out, undecided waits
-  Object.entries(perRet).forEach(([rk, tot])=>{ const k = rk.split('|')[1], d = decBy[rk]; const g = by[k]; tot = Math.round(tot*100)/100;
-    if (d){ const a = Math.round(Number(d.approved_amount||0)*100)/100; g.approved += a; g.rejected += Math.max(0, tot - a); } else g.awaiting += tot; });
+    const rk = schDecKey(c.x.scheme_id, k, c.x.retailer_id); (perRet[rk] ??= { open:0, seen:false }); if (!decided.has(c.x.id)) perRet[rk].open += c.total; });
+  // per retailer: bills not yet decided wait; every decision so far adds its approved ₹ (the rest of what it covered was rejected)
+  Object.entries(perRet).forEach(([rk, v])=>{ const k = rk.split('|')[1], g = by[k];
+    g.awaiting += Math.round(v.open*100)/100;
+    (decBy[rk]||[]).forEach(d=>{ const a = Math.round(Number(d.approved_amount||0)*100)/100, c = Math.round(Number(d.claimed_amount||0)*100)/100; g.approved += a; g.rejected += Math.max(0, c - a); }); });
   paid.forEach(p=>{ const k = p.party_id || 'none'; (by[k] = by[k] || { pid:k, cash:0, freeVal:0, total:0, n:0, free:[], rets:{}, noPrice:false, paid:0, pays:[], approved:0, awaiting:0, rejected:0 });
     by[k].paid += Number(p.amount)||0; by[k].pays.push(p); });
   Object.values(by).forEach(g=>{ g.approved = Math.round(g.approved*100)/100; g.awaiting = Math.round(g.awaiting*100)/100; g.rejected = Math.round(g.rejected*100)/100; g.pending = Math.max(0, Math.round((g.approved - g.paid)*100)/100); });
@@ -14248,7 +14250,7 @@ async function schReimb(id){
   let C; try { C = await schClaimsLoad(s.id); } catch(e){ box.innerHTML = `<div class="msg err">${esc(e.message||String(e))}</div>`; return; }
   const ESC = await schCompute(s); const eligible = ESC.eligible, entS = schEntMap(ESC);
   window.__schRC = C; window.__schAllOpen = false;
-  const by = schGroupByDist(C.claims, C.paid, C.decBy);
+  const by = schGroupByDist(C.claims, C.paid, C);
   const today = todayISO(), ended = s.date_to < today || s.status !== 'ACTIVE';
   const canEd = await canMarkReimb();   // only the Directors or Pradeep
   window.__schCanEd = canEd;
@@ -14263,7 +14265,7 @@ async function schReimb(id){
       <div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">₹ deducted on bills</div><div style="font-size:15px;font-weight:700;">₹ ${inr(T.cash)}</div></div>
       <div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">Free issue given</div><div style="font-size:15px;font-weight:700;">${schFreeCases(C.claims)?inr(schFreeCases(C.claims))+' cs':'—'}<br><span style="font-size:10.5px;color:#777;font-weight:400">worth ₹ ${inr(T.freeVal)}</span></div></div>
       <div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">Claimed on bills</div><div style="font-size:15px;font-weight:700;">₹ ${inr(T.total)}</div></div>
-      <div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">Due as per slabs</div>${(()=>{ const due=eligible.reduce((t,e)=>t+e.value,0), fd=eligible.reduce((t,e)=>t+(e.freeDue||0),0), fg=schFreeCases(C.claims); return fd>0&&due<=0 ? `<div style="font-size:15px;font-weight:700;${fg>fd+0.001?'color:#b3261e':''}">${inr(fd)} free cs</div><div style="font-size:10.5px;color:#777">${inr(fg)} given</div>` : `<div style="font-size:15px;font-weight:700;${T.total>due+0.5?'color:#b3261e':''}">₹ ${inr(due)}</div>`; })()}</div>
+      <div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">Due as per slabs</div>${(()=>{ const due=eligible.reduce((t,e)=>t+e.value,0), fd=eligible.reduce((t,e)=>t+(e.freeDue||0),0), fg=schFreeCases(C.claims.filter(c=>!(C.decided||new Set()).has(c.x.id))); return fd>0&&due<=0 ? `<div style="font-size:15px;font-weight:700;${fg>fd+0.001?'color:#b3261e':''}">${inr(fd)} free cs</div><div style="font-size:10.5px;color:#777">${inr(fg)} given on open claims</div>` : `<div style="font-size:15px;font-weight:700;${T.awaiting>due+0.5?'color:#b3261e':''}">₹ ${inr(due)}</div><div style="font-size:10.5px;color:#777">on new cases</div>`; })()}</div>
       <div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">Approved</div><div style="font-size:15px;font-weight:700;color:#1a7f37">₹ ${inr(T.approved)}</div><div style="font-size:10.5px;color:#777">${T.awaiting>0.5?'⏳ ₹ '+inr(T.awaiting)+' awaiting review':''}${T.awaiting>0.5&&T.rejected>0.5?'<br>':''}${T.rejected>0.5?'<span style="color:#b3261e">✖ ₹ '+inr(T.rejected)+' rejected</span>':''}</div></div>
       <div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">Reimbursed</div><div style="font-size:15px;font-weight:700;color:#1a7f37">₹ ${inr(T.paid)}</div></div>
       <div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">Pending</div><div style="font-size:15px;font-weight:700;color:${T.pending>0.005?'#b3261e':'#1a7f37'}">₹ ${inr(T.pending)}</div><div style="font-size:10.5px;color:#777">approved − reimbursed</div></div>
@@ -14422,8 +14424,10 @@ function schCountedInfo(s, e){
 }
 function schDueInfo(s, e, r){
   // what the scheme rules entitle this retailer to, against what the distributor actually gave (r.total = ₹ deducted + free issue at landed cost)
-  if (!e) return { txt:'<span style="color:#b3261e">no lifting in the scheme period</span>', plain:'no lifting in the scheme period', value:0, excess: Math.round(r.total*100)/100 };
-  if (!e.slab) return { txt:'<span style="color:#b3261e">slab not reached — nothing due</span>', plain:'slab not reached — nothing due', value:0, excess: Math.round(r.total*100)/100 };
+  const open = Math.round((r.openTotal!=null?r.openTotal:r.total)*100)/100;
+  if (!e) return { txt:'<span style="color:#b3261e">no lifting in the scheme period</span>', plain:'no lifting in the scheme period', value:0, excess: open };
+  if (e.done) return { txt:'<span style="color:#1a7f37">✔ settled earlier — one-time scheme, nothing more due</span>', plain:'settled earlier — one-time scheme, nothing more due', value:0, excess: open };
+  if (!e.slab) return { txt:'<span style="color:#b3261e">slab not reached on the new cases — nothing due</span>', plain:'slab not reached on the new cases — nothing due', value:0, excess: open };
   const perCase = (s.value_basis||'PER_RETAILER')==='PER_CASE';
   let txt, plain, value;
   if (perCase){ value = e.value; plain = inr(e.cases)+' cs × ₹ '+inr(e.slab.value)+' = ₹ '+inr(value); txt = inr(e.cases)+' cs × ₹ '+inr(e.slab.value)+' = <b>₹ '+inr(value)+'</b>'; }
@@ -14432,81 +14436,91 @@ function schDueInfo(s, e, r){
     plain = inr(e.freeDue)+' case'+(e.freeDue===1?'':'s')+' free' + (value?' (₹ '+inr(value)+')':'');
     txt = '<b>'+inr(e.freeDue)+' case'+(e.freeDue===1?'':'s')+' free</b>' + (value?' (₹ '+inr(value)+')':'') + (given>e.freeDue+0.001 ? '<br><span style="color:#b3261e">given '+inr(given)+' cs — '+inr(given-e.freeDue)+' extra</span>' : (given<=0&&r.cash>0?'<br><span style="color:#b3261e">given as ₹ deduction — check</span>':''));
   } else { value = e.value; plain = '₹ '+inr(value)+' fixed'; txt = '<b>₹ '+inr(value)+'</b> fixed'; }
-  return { txt, plain, value, excess: Math.max(0, Math.round((r.total - value)*100)/100) };
+  return { txt, plain, value, excess: Math.max(0, Math.round((open - value)*100)/100) };
 }
 // Decision on a retailer's claim (Directors / Pradeep): approved, rejected or partly approved — keyed scheme | distributor | retailer
 function schDecKey(sid, pid, rid){ return sid + '|' + pid + '|' + rid; }
-function schDecOf(decBy, sid, pid, rid){ return (decBy||{})[schDecKey(sid, pid, rid)] || null; }
-function schRetailerRows(claims, ent, s, decBy){
-  ent = ent || {}; s = s || {}; decBy = decBy || (window.__schRC && window.__schRC.decBy) || {};
+function schDecsOf(D, sid, pid, rid){ const a = ((D||{}).decBy||{})[schDecKey(sid, pid, rid)] || []; return a.slice().sort((x,y)=>String(x.decided_at).localeCompare(String(y.decided_at))); }
+function schRetailerRows(claims, ent, s, D){
+  ent = ent || {}; s = s || {}; D = D || window.__schRC || {}; const decided = D.decided || new Set();
   const by = {};
-  claims.forEach(c=>{ const k = c.x.retailer_id||'?'; (by[k] = by[k] || { rid:k, pid:(c.x.party_id||'none'), sid:(c.x.scheme_id||s.id), name:(c.ret||{}).name||'?', code:(c.ret||{}).code||'', cat:(c.ret||{}).category||'', bills:0, cases:0, cash:0, freeVal:0, free:[], total:0, dates:[] });
-    const r = by[k]; r.bills++; r.cases += Number(c.x.cases)||0; r.cash += c.cash; r.freeVal += c.freeVal; r.total += c.total; r.dates.push(c.x.sale_date); r.free.push(c); });
+  claims.forEach(c=>{ const k = c.x.retailer_id||'?'; (by[k] = by[k] || { rid:k, pid:(c.x.party_id||'none'), sid:(c.x.scheme_id||s.id), name:(c.ret||{}).name||'?', code:(c.ret||{}).code||'', cat:(c.ret||{}).category||'', bills:0, cases:0, cash:0, freeVal:0, free:[], total:0, dates:[], openIds:[], openTotal:0, openFree:[], openCash:0, openFreeVal:0 });
+    const r = by[k]; r.bills++; r.cases += Number(c.x.cases)||0; r.cash += c.cash; r.freeVal += c.freeVal; r.total += c.total; r.dates.push(c.x.sale_date); r.free.push(c);
+    if (!decided.has(c.x.id)){ r.openIds.push(c.x.id); r.openTotal += c.total; r.openFree.push(c); r.openCash += c.cash; r.openFreeVal += c.freeVal; } });
   const rows = Object.values(by);
   window.__schRowReg = window.__schRowReg || {};
-  rows.forEach(r=>{ const e = ent[r.rid]; r.e = e; r.freeCases = schFreeCases(r.free); r.lifted = e ? e.lifted : null; r.total = Math.round(r.total*100)/100;
+  rows.forEach(r=>{ const e = ent[r.rid]; r.e = e; r.freeCases = schFreeCases(r.openFree); r.lifted = e ? e.lifted : null; r.settled = e ? (e.settled||0) : 0; r.done = !!(e && e.done); r.total = Math.round(r.total*100)/100; r.openTotal = Math.round(r.openTotal*100)/100;
     const ci = schCountedInfo(s, e); r.counted = ci.n; r.countNote = '';
-    const d = schDueInfo(s, e, r); r.dueTxt = d.txt; r.duePlain = d.plain; r.dueVal = d.value; r.excess = d.excess;
-    r.slabTxt = e && e.slab ? (e.slab.min+'+ → '+e.slab.benefit) : 'not reached';
-    const fs = schFreeSummary(r.free);
-    r.givenTxt = [r.cash?'₹ '+inr(r.cash)+' deducted':'', fs ? fs+(r.freeVal?' <span style="color:#777">(₹ '+inr(r.freeVal)+')</span>':'') : ''].filter(Boolean).join('<br>') || '—';
-    r.givenPlain = [r.cash?'₹ '+inr(r.cash)+' deducted':'', fs ? fs.replace(/<[^>]+>/g,'')+(r.freeVal?' (₹ '+inr(r.freeVal)+')':'') : ''].filter(Boolean).join('; ') || '—';
-    // the decision
-    r.dec = schDecOf(decBy, r.sid, r.pid, r.rid);
-    r.approved = r.dec ? Math.round(Number(r.dec.approved_amount||0)*100)/100 : 0;
-    r.rejected = r.dec ? Math.max(0, Math.round((r.total - r.approved)*100)/100) : 0;
-    r.awaiting = r.dec ? 0 : r.total;
-    r.decChanged = !!(r.dec && Math.abs(Number(r.dec.claimed_amount||0) - r.total) > 0.5);
-    window.__schRowReg[schDecKey(r.sid, r.pid, r.rid)] = { sid:r.sid, pid:r.pid, rid:r.rid, name:r.name, code:r.code, total:r.total, dueVal:r.dueVal, duePlain:r.duePlain, excess:r.excess, givenPlain:r.givenPlain, slabReached: !!(e&&e.slab), noLift: !e, dec:r.dec, schemeCode:(s.code||'') }; });
+    const d = schDueInfo(s, e, r); r.dueTxt = d.txt; r.duePlain = d.plain; r.dueVal = d.value; r.excess = r.openTotal>0.5 ? d.excess : 0;
+    r.slabTxt = r.done ? 'settled ✔' : (e && e.slab ? (e.slab.min+'+ → '+e.slab.benefit) : 'not reached');
+    // what is on the bills still to be decided (the open claim); earlier, decided claims are listed under the decision
+    const fs = schFreeSummary(r.openFree);
+    r.givenTxt = [r.openCash?'₹ '+inr(r.openCash)+' deducted':'', fs ? fs+(r.openFreeVal?' <span style="color:#777">(₹ '+inr(r.openFreeVal)+')</span>':'') : ''].filter(Boolean).join('<br>') || (r.total>0.5?'<span style="color:#777">— all decided</span>':'—');
+    r.givenPlain = [r.openCash?'₹ '+inr(r.openCash)+' deducted':'', fs ? fs.replace(/<[^>]+>/g,'')+(r.openFreeVal?' (₹ '+inr(r.openFreeVal)+')':'') : ''].filter(Boolean).join('; ') || (r.total>0.5?'all decided':'—');
+    // the decisions so far (one per claim cycle) and what is still waiting
+    r.decs = schDecsOf(D, r.sid, r.pid, r.rid); r.dec = r.decs.length ? r.decs[r.decs.length-1] : null;
+    r.approved = Math.round(r.decs.reduce((t,d)=>t+(Number(d.approved_amount)||0),0)*100)/100;
+    r.rejected = Math.round(r.decs.reduce((t,d)=>t+Math.max(0,(Number(d.claimed_amount)||0)-(Number(d.approved_amount)||0)),0)*100)/100;
+    r.awaiting = r.openTotal;
+    window.__schRowReg[schDecKey(r.sid, r.pid, r.rid)] = { sid:r.sid, pid:r.pid, rid:r.rid, name:r.name, code:r.code, total:r.total, openTotal:r.openTotal, openIds:r.openIds, dueVal:r.dueVal, duePlain:r.duePlain, excess:r.excess, givenPlain:r.givenPlain, slabReached: !!(e&&e.slab&&!r.done), noLift: !e, done:r.done, dec:r.dec, decs:r.decs, schemeCode:(s.code||'') }; });
   return rows;
 }
 function schRowsTotals(rows){
-  return rows.reduce((t,r)=>({ lifted:t.lifted+(r.lifted||0), counted:t.counted+(r.counted||0), due:t.due+(r.dueVal||0), cash:t.cash+r.cash, freeVal:t.freeVal+r.freeVal, total:t.total+r.total, excess:t.excess+(r.excess||0), approved:t.approved+(r.approved||0), rejected:t.rejected+(r.rejected||0), awaiting:t.awaiting+(r.awaiting||0), undecided:t.undecided+(r.dec?0:1) }), { lifted:0, counted:0, due:0, cash:0, freeVal:0, total:0, excess:0, approved:0, rejected:0, awaiting:0, undecided:0 });
+  return rows.reduce((t,r)=>({ lifted:t.lifted+(r.lifted||0), counted:t.counted+(r.counted||0), due:t.due+(r.dueVal||0), cash:t.cash+r.cash, freeVal:t.freeVal+r.freeVal, total:t.total+r.total, excess:t.excess+(r.excess||0), approved:t.approved+(r.approved||0), rejected:t.rejected+(r.rejected||0), awaiting:t.awaiting+(r.awaiting||0), undecided:t.undecided+((r.openTotal||0)>0.5?1:0), settled:t.settled+(r.settled||0) }), { lifted:0, counted:0, due:0, cash:0, freeVal:0, total:0, excess:0, approved:0, rejected:0, awaiting:0, undecided:0, settled:0 });
+}
+function schDecLine(d, forPrint){
+  // one decision as it reads — on screen, on the printed report and on the distributor's statement
+  const a = Number(d.approved_amount)||0, c = Number(d.claimed_amount)||0, rej = Math.max(0, Math.round((c-a)*100)/100);
+  const when = d.decided_at ? schDMY(String(d.decided_at).slice(0,10)) : '', who = d.decided_by_name ? ' · ' + esc(d.decided_by_name) : '';
+  const meta = `<span style="font-size:10.5px;color:#999"> ${when}${forPrint?'':who}${Number(d.settled_cases)>0?' · '+inr(d.settled_cases)+' cs settled':''}</span>`;
+  if (d.status === 'APPROVED') return `<div><span style="color:#1a7f37;font-weight:700">✔ Approved ₹ ${inr(a)}</span>${meta}${d.note?'<br><span style="font-size:11px;color:#555">'+esc(d.note)+'</span>':''}</div>`;
+  if (d.status === 'REJECTED') return `<div><span style="color:#b3261e;font-weight:700">✖ Rejected ₹ ${inr(c)}</span>${meta}${d.note?'<br><span style="font-size:11px;color:#b3261e">'+esc(d.note)+'</span>':''}</div>`;
+  return `<div><span style="color:#1a7f37;font-weight:700">◐ Approved ₹ ${inr(a)}</span>${meta}<br><span style="color:#b3261e;font-size:11.5px;">✖ ₹ ${inr(rej)} rejected${d.note?' — '+esc(d.note):''}</span></div>`;
 }
 function schDecBadge(r, forPrint){
-  // how a decision reads — on screen, on the printed report and on the distributor's statement
-  const d = r.dec; if (!d) return forPrint ? '<span style="color:#7a5c10">⏳ Under review</span>' : '<span style="color:#7a5c10;font-size:11.5px;">⏳ awaiting review</span>';
-  const who = d.decided_by_name ? ' · ' + esc(d.decided_by_name) : '', when = d.decided_at ? schDMY(String(d.decided_at).slice(0,10)) : '';
-  const meta = forPrint ? '' : `<br><span style="font-size:10.5px;color:#999">${when}${who}</span>` + (r.decChanged ? `<br><span style="font-size:10.5px;color:#b3261e">⚠ claim was ₹ ${inr(d.claimed_amount)} when decided — now ₹ ${inr(r.total)}; review again</span>` : '');
-  if (d.status === 'APPROVED') return `<span style="color:#1a7f37;font-weight:700">✔ Approved ₹ ${inr(r.approved)}</span>${d.note?'<br><span style="font-size:11px;color:#555">'+esc(d.note)+'</span>':''}${meta}`;
-  if (d.status === 'REJECTED') return `<span style="color:#b3261e;font-weight:700">✖ Rejected</span>${d.note?'<br><span style="font-size:11px;color:#b3261e">'+esc(d.note)+'</span>':''}${meta}`;
-  return `<span style="color:#1a7f37;font-weight:700">◐ Approved ₹ ${inr(r.approved)}</span><br><span style="color:#b3261e;font-size:11.5px;">✖ ₹ ${inr(r.rejected)} rejected${d.note?' — '+esc(d.note):''}</span>${meta}`;
+  const hist = (r.decs||[]).slice().reverse().map(d=>schDecLine(d, forPrint)).join('');
+  const open = (r.openTotal||0) > 0.5 ? (forPrint ? `<div style="color:#7a5c10">⏳ ₹ ${inr(r.openTotal)} under review</div>` : `<div style="color:#7a5c10;font-size:11.5px;">⏳ ₹ ${inr(r.openTotal)} awaiting review</div>`) : '';
+  return (open + hist) || '—';
 }
 function schDecPlain(r){
-  const d = r.dec; if (!d) return 'Under review';
-  if (d.status === 'APPROVED') return 'Approved ₹ ' + inr(r.approved) + (d.note?' — '+d.note:'');
-  if (d.status === 'REJECTED') return 'Rejected' + (d.note?' — '+d.note:'');
-  return 'Partly approved ₹ ' + inr(r.approved) + '; ₹ ' + inr(r.rejected) + ' rejected' + (d.note?' — '+d.note:'');
+  const parts = (r.decs||[]).slice().reverse().map(d=>{ const a = Number(d.approved_amount)||0, c = Number(d.claimed_amount)||0;
+    if (d.status === 'APPROVED') return 'Approved ₹ ' + inr(a) + (d.note?' — '+d.note:'');
+    if (d.status === 'REJECTED') return 'Rejected ₹ ' + inr(c) + (d.note?' — '+d.note:'');
+    return 'Partly approved ₹ ' + inr(a) + '; ₹ ' + inr(Math.max(0,c-a)) + ' rejected' + (d.note?' — '+d.note:''); });
+  if ((r.openTotal||0) > 0.5) parts.unshift('₹ ' + inr(r.openTotal) + ' under review');
+  return parts.join(' | ') || '—';
 }
 function schDecButtons(r){
   const canEd = !!window.__schCanEd;
   if (!canEd) return schDecBadge(r);
   if (r.pid === 'none') return '<span style="font-size:11px;color:#b3261e">no distributor on the bill — edit the entry first</span>';
   const k = `'${r.sid}','${r.pid}','${r.rid}'`;
-  if (r.dec) return schDecBadge(r) + `<br><button class="mini" style="margin-top:3px;font-size:10.5px;padding:1px 6px;" onclick="schClaimChange(${k})">Change</button>`;
-  return `<div style="display:flex;flex-direction:column;gap:3px;align-items:stretch;min-width:118px;">
+  const hist = (r.decs||[]).slice().reverse().map(d=>schDecLine(d, false)).join('');
+  const undo = r.dec ? `<button class="mini" style="margin-top:3px;font-size:10.5px;padding:1px 6px;" onclick="schClaimChange(${k})" title="Undo the latest decision — its settled purchases become countable again">↶ Undo latest</button>` : '';
+  if ((r.openTotal||0) <= 0.5) return (hist || '—') + undo;
+  return `<div style="display:flex;flex-direction:column;gap:3px;align-items:stretch;min-width:118px;"><div style="color:#7a5c10;font-size:11.5px;">⏳ ₹ ${inr(r.openTotal)} awaiting review</div>
     <button class="mini" style="color:#1a7f37;border-color:#1a7f37;font-weight:600;" onclick="schClaimDecide(${k},'APPROVED')">✔ Claim approved</button>
     <button class="mini" style="color:#7a5c10;border-color:#b8860b;" onclick="schClaimDecide(${k},'PARTLY')">◐ Approved partly</button>
-    <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="schClaimDecide(${k},'REJECTED')">✖ Claim rejected</button></div>`;
+    <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="schClaimDecide(${k},'REJECTED')">✖ Claim rejected</button></div>${hist?'<div style="margin-top:4px;border-top:1px dashed #ddd;padding-top:3px;">'+hist+'</div>':''}${undo}`;
 }
-function schRetailerTable(claims, ent, s, decBy){
-  const rows = schRetailerRows(claims, ent, s, decBy).sort((a,b)=>b.total-a.total), T = schRowsTotals(rows);
-  return `<table class="mkt-fit sch-ret" style="font-size:12px;margin:6px 0 2px;"><colgroup><col style="width:14%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:10%"><col style="width:12%"><col style="width:13%"><col style="width:7%"><col style="width:7%"><col style="width:16%"></colgroup><thead><tr><th>Retailer</th><th>Bill dates (scheme claimed)</th><th class="amount">Cases lifted in period</th><th class="amount">Counted for this scheme</th><th>Slab achieved</th><th>Due under this scheme</th><th>Given by distributor on bills</th><th class="amount">Claimed ₹</th><th class="amount">Over the scheme ₹</th><th>Claim decision</th></tr></thead><tbody>
-    ${rows.map(r=>`<tr><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:11px;color:#555">${esc([...new Set(r.dates)].sort().map(schDMY).join(', '))}</td><td class="amount">${r.lifted!=null?inr(r.lifted):'—'}</td><td class="amount"><b>${r.counted!=null?inr(r.counted):'—'}</b></td><td style="font-size:11.5px;">${r.e&&r.e.slab?'✅ '+esc(r.slabTxt):'<span style="color:#b3261e">not reached</span>'}</td><td style="font-size:11.5px;">${r.dueTxt}</td><td style="font-size:11.5px;">${r.givenTxt}</td><td class="amount"><b>${inr(r.total)}</b></td><td class="amount" style="color:${r.excess>0.5?'#b3261e':'#1a7f37'}">${r.excess>0.5?inr(r.excess):'—'}</td><td style="font-size:12px;">${schDecButtons(r)}</td></tr>`).join('')}
-    <tr style="font-weight:700;background:#faf6ea"><td>Total · ${rows.length} retailer${rows.length===1?'':'s'}</td><td></td><td class="amount">${inr(T.lifted)}</td><td class="amount">${inr(T.counted)}</td><td></td><td>₹ ${inr(T.due)} due</td><td style="font-weight:400;font-size:11px;">${T.cash?'₹ '+inr(T.cash)+' deducted':''}${T.cash&&T.freeVal?' + ':''}${T.freeVal?'free issue ₹ '+inr(T.freeVal):''}</td><td class="amount">${inr(T.total)}</td><td class="amount" style="color:${T.excess>0.5?'#b3261e':'#1a7f37'}">${T.excess>0.5?inr(T.excess):'—'}</td><td style="font-size:11.5px;font-weight:400;"><span style="color:#1a7f37">✔ ₹ ${inr(T.approved)} approved</span>${T.rejected>0.5?`<br><span style="color:#b3261e">✖ ₹ ${inr(T.rejected)} rejected</span>`:''}${T.awaiting>0.5?`<br><span style="color:#7a5c10">⏳ ₹ ${inr(T.awaiting)} awaiting review (${T.undecided})</span>`:''}</td></tr>
+function schRetailerTable(claims, ent, s, D){
+  const rows = schRetailerRows(claims, ent, s, D).sort((a,b)=>(b.openTotal-a.openTotal)||(b.total-a.total)), T = schRowsTotals(rows);
+  return `<table class="mkt-fit sch-ret" style="font-size:12px;margin:6px 0 2px;"><colgroup><col style="width:14%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:10%"><col style="width:12%"><col style="width:13%"><col style="width:7%"><col style="width:7%"><col style="width:16%"></colgroup><thead><tr><th>Retailer</th><th>Bill dates (scheme claimed)</th><th class="amount">Cases lifted in period</th><th class="amount">Counted for this scheme</th><th>Slab achieved</th><th>Due under this scheme</th><th>Given by distributor on bills (open claim)</th><th class="amount">Claimed ₹</th><th class="amount">Over the scheme ₹</th><th>Claim decision</th></tr></thead><tbody>
+    ${rows.map(r=>`<tr><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:11px;color:#555">${esc([...new Set(r.dates)].sort().map(schDMY).join(', '))}</td><td class="amount">${r.lifted!=null?inr(r.lifted):'—'}${r.settled>0?'<br><span style="font-size:10px;color:#999;white-space:normal">'+inr(r.settled)+' settled earlier</span>':''}</td><td class="amount"><b>${r.counted!=null?inr(r.counted):'—'}</b></td><td style="font-size:11.5px;">${r.done?'<span style="color:#1a7f37">✔ settled — done</span>':(r.e&&r.e.slab?'✅ '+esc(r.slabTxt):'<span style="color:#b3261e">not reached</span>')}</td><td style="font-size:11.5px;">${r.dueTxt}</td><td style="font-size:11.5px;">${r.givenTxt}</td><td class="amount"><b>${inr(r.total)}</b>${r.openTotal>0.5&&r.openTotal<r.total-0.5?'<br><span style="font-size:10px;color:#7a5c10;white-space:normal">₹ '+inr(r.openTotal)+' open</span>':''}</td><td class="amount" style="color:${r.excess>0.5?'#b3261e':'#1a7f37'}">${r.excess>0.5?inr(r.excess):'—'}</td><td style="font-size:12px;">${schDecButtons(r)}</td></tr>`).join('')}
+    <tr style="font-weight:700;background:#faf6ea"><td>Total · ${rows.length} retailer${rows.length===1?'':'s'}</td><td></td><td class="amount">${inr(T.lifted)}${T.settled>0?'<br><span style="font-size:10px;color:#999;font-weight:400;white-space:normal">'+inr(T.settled)+' settled</span>':''}</td><td class="amount">${inr(T.counted)}</td><td></td><td>₹ ${inr(T.due)} due</td><td style="font-weight:400;font-size:11px;">${T.cash?'₹ '+inr(T.cash)+' deducted':''}${T.cash&&T.freeVal?' + ':''}${T.freeVal?'free issue ₹ '+inr(T.freeVal):''}</td><td class="amount">${inr(T.total)}</td><td class="amount" style="color:${T.excess>0.5?'#b3261e':'#1a7f37'}">${T.excess>0.5?inr(T.excess):'—'}</td><td style="font-size:11.5px;font-weight:400;"><span style="color:#1a7f37">✔ ₹ ${inr(T.approved)} approved</span>${T.rejected>0.5?`<br><span style="color:#b3261e">✖ ₹ ${inr(T.rejected)} rejected</span>`:''}${T.awaiting>0.5?`<br><span style="color:#7a5c10">⏳ ₹ ${inr(T.awaiting)} awaiting review (${T.undecided})</span>`:''}</td></tr>
   </tbody></table>`;
 }
 function schDueLine(claims, ent, s){
   // under the distributor's "Claimed": what the scheme rules say is due, and anything claimed over it
   const T = schRowsTotals(schRetailerRows(claims, ent, s));
-  return `<span class="sub-l" style="color:#777">due as per scheme<br>₹ ${inr(T.due)}</span>${T.excess>0.5?`<span class="sub-l" style="color:#b3261e">₹ ${inr(T.excess)}<br>over the scheme</span>`:''}`;
+  return `<br><span style="font-size:10.5px;color:#777;font-weight:400">due as per scheme ₹ ${inr(T.due)}</span>${T.excess>0.5?`<br><span style="font-size:10.5px;color:#b3261e;font-weight:400">₹ ${inr(T.excess)} over the scheme</span>`:''}`;
 }
 function schApprovedCell(g){
-  return `<b style="color:#1a7f37">${inr(g.approved||0)}</b>${(g.awaiting||0)>0.5?`<span class="sub-l" style="color:#7a5c10">⏳ ₹ ${inr(g.awaiting)}<br>awaiting review</span>`:''}${(g.rejected||0)>0.5?`<span class="sub-l" style="color:#b3261e">✖ ₹ ${inr(g.rejected)} rejected</span>`:''}`;
+  return `<b style="color:#1a7f37">${inr(g.approved||0)}</b>${(g.awaiting||0)>0.5?`<br><span style="font-size:10.5px;color:#7a5c10;font-weight:400">⏳ ₹ ${inr(g.awaiting)} awaiting review</span>`:''}${(g.rejected||0)>0.5?`<br><span style="font-size:10.5px;color:#b3261e;font-weight:400">✖ ₹ ${inr(g.rejected)} rejected</span>`:''}`;
 }
 /* ---- The distributor table shared by the single-scheme and the all-schemes reimbursement reports (v119: claimed · approved · reimbursed · pending) ---- */
 function schDistTableHead(){
-  return `<colgroup><col style="width:16%"><col style="width:6%"><col style="width:8%"><col style="width:13%"><col style="width:8%"><col style="width:10%"><col style="width:10%"><col style="width:8%"><col style="width:8%"><col style="width:13%"></colgroup><thead><tr><th>Distributor</th><th class="amount">Retailers</th><th class="amount">₹ deducted on bills</th><th>Free issue given</th><th class="amount">Free value ₹</th><th class="amount">Claimed ₹</th><th class="amount">Approved ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th><th>Status</th></tr></thead>`;
+  return `<colgroup><col style="width:17%"><col style="width:6%"><col style="width:8%"><col style="width:15%"><col style="width:8%"><col style="width:9%"><col style="width:10%"><col style="width:8%"><col style="width:8%"><col style="width:11%"></colgroup><thead><tr><th>Distributor</th><th class="amount">Retailers</th><th class="amount">₹ deducted on bills</th><th>Free issue given</th><th class="amount">Free value ₹</th><th class="amount">Claimed ₹</th><th class="amount">Approved ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th><th>Status</th></tr></thead>`;
 }
 function schDistRow(s, g, gc, ent, canEd, rowId){
   const nr = new Set(gc.map(c=>c.x.retailer_id)).size;
@@ -14518,7 +14532,7 @@ function schDistRow(s, g, gc, ent, canEd, rowId){
       <td class="amount">${schApprovedCell(g)}</td>
       <td class="amount" style="color:#1a7f37">${inr(g.paid)}</td>
       <td class="amount" style="font-weight:700;color:${pending>0.005?'#b3261e':'#1a7f37'}">${inr(pending)}</td>
-      <td style="white-space:normal;"><div style="margin-bottom:2px;">${schStatusPill(g)}</div>${(g.pays||[]).map(p=>schPayLine(p, canEd, s.id)).join('')}<div class="acts" style="margin-top:4px;">${(canEd && (g.awaiting||0)>0.5 && g.pid!=='none')?`<button class="mini" style="color:#1c2455;border-color:#1c2455" title="Decide all as per the scheme rules: approve every claim that is within the scheme; approve the due amount and reject the excess where a claim is over it" onclick="schClaimAllAsPerScheme('${s.id}','${g.pid}')">⚡ Decide all</button>`:''}${(canEd && pending>0.005)?`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="schSettle('${s.id}','${g.pid}',${pending})">✔ Mark reimbursed</button>`:''}<button class="mini" onclick="schDistStatement('${g.pid}','${s.id}')" title="Statement for this distributor under this scheme — retailer-wise with your decisions, ready to print or send">📄 Statement</button></div></td></tr>
+      <td>${schStatusPill(g)}${(g.pays||[]).map(p=>schPayLine(p, canEd, s.id)).join('')}<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${(canEd && (g.awaiting||0)>0.5 && g.pid!=='none')?`<button class="mini" style="color:#1c2455;border-color:#1c2455" title="Approve every claim that is within the scheme; approve the due amount and reject the excess where a claim is over the scheme" onclick="schClaimAllAsPerScheme('${s.id}','${g.pid}')">⚡ Decide all as per scheme</button>`:''}${(canEd && pending>0.005)?`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="schSettle('${s.id}','${g.pid}',${pending})">✔ Mark reimbursed</button>`:''}<button class="mini" onclick="schDistStatement('${g.pid}','${s.id}')" title="Statement for this distributor under this scheme — retailer-wise with your decisions, ready to print or send">📄 Statement</button></div></td></tr>
       <tr id="${rowId}" style="display:none;background:#fcfbf7;"><td colspan="10" style="padding:4px 10px 8px;">${schRetailerTable(gc, ent, s)}</td></tr>`;
 }
 function schDistTotalRow(T, retailers){
@@ -14541,23 +14555,25 @@ async function schClaimDecide(sid, pid, rid, status){
   window.__schDecSid = sid;
   const title = status==='APPROVED' ? '✔ Claim approved' : (status==='PARTLY' ? '◐ Claim approved partly' : '✖ Claim rejected');
   const col = status==='APPROVED' ? '#1a7f37' : (status==='PARTLY' ? '#7a5c10' : '#b3261e');
-  const suggestAmt = (R.dueVal > 0 && R.dueVal < R.total) ? R.dueVal : '';
-  const suggestNote = status==='APPROVED' ? '' : (!R.slabReached ? (R.noLift ? 'No lifting of the scheme brands in the scheme period — nothing is due under ' + R.schemeCode + '.' : 'Slab not reached — nothing is due under ' + R.schemeCode + '.')
-    : (R.excess > 0.5 ? 'Scheme ' + R.schemeCode + ' entitles ' + R.duePlain + '; the balance ₹ ' + inr(R.excess) + ' given on the bill is not due under the scheme.' : ''));
+  if (!(R.openTotal > 0.5)){ alert('Nothing is waiting for a decision for this retailer.'); return; }
+  const suggestAmt = (R.dueVal > 0 && R.dueVal < R.openTotal) ? R.dueVal : '';
+  const suggestNote = status==='APPROVED' ? '' : (R.done ? R.schemeCode + ' is a one-time scheme and this outlet was already settled under it — nothing more is due.' : (!R.slabReached ? (R.noLift ? 'No lifting of the scheme brands in the scheme period — nothing is due under ' + R.schemeCode + '.' : 'Slab not reached on the new (unsettled) cases — nothing is due under ' + R.schemeCode + '.')
+    : (R.excess > 0.5 ? 'Scheme ' + R.schemeCode + ' entitles ' + R.duePlain + '; the balance ₹ ' + inr(R.excess) + ' given on the bill is not due under the scheme.' : '')));
   const html = `
     <p style="font-size:12.5px;margin:0 0 8px;"><b>${esc(R.name)}</b>${R.code?' <span style="color:#777">'+esc(R.code)+'</span>':''} · ${esc(R.schemeCode)}<br><span style="color:#555">Distributor: ${esc(schDistName(pid))}</span></p>
     <table class="mkt-fit" style="font-size:12.5px;margin-bottom:8px;"><tbody>
       <tr><td>Given by the distributor on bills</td><td>${esc(R.givenPlain)}</td></tr>
-      <tr><td>Claimed</td><td class="amount"><b>₹ ${inr(R.total)}</b></td></tr>
+      <tr><td>Claimed (this claim)</td><td class="amount"><b>₹ ${inr(R.openTotal)}</b>${R.decs&&R.decs.length?'<br><span style="font-size:11px;color:#777">'+R.decs.length+' earlier decision'+(R.decs.length===1?'':'s')+' on this outlet</span>':''}</td></tr>
       <tr><td>Due as per the scheme</td><td class="amount">${esc(R.duePlain)}</td></tr>
       ${R.excess>0.5?`<tr><td style="color:#b3261e">Over the scheme</td><td class="amount" style="color:#b3261e">₹ ${inr(R.excess)}</td></tr>`:''}
     </tbody></table>
-    ${status==='PARTLY' ? `<div class="row2c"><div><label>Amount approved ₹ *</label><input type="number" id="cd-amt" min="0" step="any" value="${suggestAmt}" oninput="schClaimCalc(${R.total})" placeholder="less than ₹ ${inr(R.total)}"></div><div><label>Rejected (balance)</label><div id="cd-bal" style="padding:8px 0;font-weight:700;color:#b3261e;"></div></div></div>` : ''}
+    ${status==='PARTLY' ? `<div class="row2c"><div><label>Amount approved ₹ *</label><input type="number" id="cd-amt" min="0" step="any" value="${suggestAmt}" oninput="schClaimCalc(${R.openTotal})" placeholder="less than ₹ ${inr(R.openTotal)}"></div><div><label>Rejected (balance)</label><div id="cd-bal" style="padding:8px 0;font-weight:700;color:#b3261e;"></div></div></div>` : ''}
+    ${status!=='REJECTED' ? `<p style="font-size:11.5px;color:#555;margin:6px 0 0;">On approval the purchases this scheme uses for ${esc(R.name)} are <b>settled</b> — they are never counted again; only new lifting counts for the next claim${R.schemeCode?' under '+esc(R.schemeCode):''}.</p>` : ''}
     <label style="margin-top:6px;">${status==='APPROVED' ? 'Note (optional)' : 'Reason for rejecting * <span style="font-weight:400;color:#777">— the distributor sees this on the statement</span>'}</label>
     <textarea id="cd-note" rows="2" style="width:100%;font-size:12.5px;">${esc(suggestNote)}</textarea>
-    <div style="display:flex;gap:8px;margin-top:10px;align-items:center;"><button class="btn gold sm" id="cd-save" style="background:${col};border-color:${col};" onclick="schClaimSave('${sid}','${pid}','${rid}','${status}',${R.total})">${title}</button><span id="cd-msg" style="font-size:12px;"></span></div>`;
+    <div style="display:flex;gap:8px;margin-top:10px;align-items:center;"><button class="btn gold sm" id="cd-save" style="background:${col};border-color:${col};" onclick="schClaimSave('${sid}','${pid}','${rid}','${status}',${R.openTotal})">${title}</button><span id="cd-msg" style="font-size:12px;"></span></div>`;
   apprModal(title, html);
-  if (status==='PARTLY') schClaimCalc(R.total);
+  if (status==='PARTLY') schClaimCalc(R.openTotal);
 }
 function schClaimCalc(total){ const a = Number(($('cd-amt')||{}).value)||0; const b = $('cd-bal'); if (b) b.textContent = (a>0 && a<total) ? '₹ ' + inr(Math.round((total-a)*100)/100) : (a>=total ? 'use ✔ Claim approved for the full amount' : '—'); }
 async function schClaimSave(sid, pid, rid, status, total){
@@ -14565,23 +14581,22 @@ async function schClaimSave(sid, pid, rid, status, total){
   if (status!=='APPROVED' && !note){ say('cd-msg','Write the reason for rejecting.',false); return; }
   if (status==='PARTLY' && !(amt>0 && amt<total)){ say('cd-msg','Enter an amount above zero and below the claimed ₹ '+inr(total)+'.',false); return; }
   $('cd-save').disabled = true;
-  const { error } = await db.schema('sales').rpc('scheme_claim_decide', { p_scheme: sid, p_party: pid, p_retailer: rid, p_status: status, p_amount: amt, p_note: note||null, p_claimed: total });
+  const R = (window.__schRowReg||{})[schDecKey(sid, pid, rid)] || {};
+  const { data, error } = await db.schema('sales').rpc('scheme_claim_decide', { p_scheme: sid, p_party: pid, p_retailer: rid, p_status: status, p_amount: amt, p_note: note||null, p_claimed: total, p_claim_ids: R.openIds || [] });
   if (error){ $('cd-save').disabled = false; say('cd-msg', error.message, false); return; }
+  if (data && Number(data.settled_cases) > 0) setTimeout(()=>alert(`${R.name||'Retailer'} — ₹ ${inr(data.approved)} approved. ${inr(data.settled_cases)} case(s) settled under ${R.schemeCode||'the scheme'}; they will not be counted again.`), 300);
   apprModalClose(); window.__schRC = null;
   await schDecRefresh();
 }
 async function schClaimChange(sid, pid, rid){
   const R = (window.__schRowReg||{})[schDecKey(sid, pid, rid)]; if (!R || !R.dec) return;
   window.__schDecSid = sid;
-  apprModal('Change decision — ' + R.name, `<p style="font-size:12.5px;margin:0 0 8px;">Now: ${schDecBadge({ dec:R.dec, approved:Number(R.dec.approved_amount)||0, rejected:Math.max(0,R.total-(Number(R.dec.approved_amount)||0)), total:R.total, decChanged:false }, true)}</p>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;">
-      <button class="mini" style="color:#1a7f37;border-color:#1a7f37;font-weight:600;" onclick="apprModalClose();schClaimDecide('${sid}','${pid}','${rid}','APPROVED')">✔ Claim approved</button>
-      <button class="mini" style="color:#7a5c10;border-color:#b8860b;" onclick="apprModalClose();schClaimDecide('${sid}','${pid}','${rid}','PARTLY')">◐ Approved partly</button>
-      <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="apprModalClose();schClaimDecide('${sid}','${pid}','${rid}','REJECTED')">✖ Claim rejected</button>
-      <button class="mini" onclick="schClaimUndo('${R.dec.id}')">↶ Back to awaiting review</button></div>`);
+  apprModal('Undo latest decision — ' + R.name, `<p style="font-size:12.5px;margin:0 0 8px;">Latest decision:</p>${schDecLine(R.dec, true)}
+    <p style="font-size:12px;color:#555;margin:8px 0;">Undoing puts those bills back to <b>awaiting review</b>${Number(R.dec.settled_cases)>0?' and makes the <b>'+inr(R.dec.settled_cases)+' settled case(s)</b> countable again':''}. You can then decide the claim afresh.</p>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="schClaimUndo('${R.dec.id}')">↶ Undo this decision</button><button class="mini" onclick="apprModalClose()">Keep it</button></div>`);
 }
 async function schClaimUndo(id){
-  if (!confirm('Remove this decision? The claim goes back to awaiting review.')) return;
+  if (!confirm('Undo this decision? Its bills go back to awaiting review and its settled purchases become countable again.')) return;
   const { error } = await db.schema('sales').rpc('scheme_claim_undo', { p_id: id });
   if (error){ alert('Could not undo: ' + error.message); return; }
   apprModalClose(); window.__schRC = null;
@@ -14590,21 +14605,22 @@ async function schClaimUndo(id){
 async function schClaimAllAsPerScheme(sid, pid){
   if (!(await canMarkReimb())){ alert('Only the Directors or Pradeep can approve or reject scheme claims.'); return; }
   const reg = window.__schRowReg || {};
-  const rows = Object.values(reg).filter(R=>R.sid===sid && R.pid===pid && !R.dec);
+  const rows = Object.values(reg).filter(R=>R.sid===sid && R.pid===pid && R.openTotal > 0.5);
   if (!rows.length){ alert('Every claim of this distributor under this scheme has already been decided.'); return; }
   const plan = rows.map(R=>{
-    if (!R.slabReached) return { R, status:'REJECTED', amt:null, note: (R.noLift ? 'No lifting of the scheme brands in the scheme period — nothing is due under ' : 'Slab not reached — nothing is due under ') + R.schemeCode + '.' };
+    if (R.done) return { R, status:'REJECTED', amt:null, note: R.schemeCode + ' is a one-time scheme and this outlet was already settled under it — nothing more is due.' };
+    if (!R.slabReached) return { R, status:'REJECTED', amt:null, note: (R.noLift ? 'No lifting of the scheme brands in the scheme period — nothing is due under ' : 'Slab not reached on the new (unsettled) cases — nothing is due under ') + R.schemeCode + '.' };
     if (R.excess <= 0.5) return { R, status:'APPROVED', amt:null, note:null };
-    if (R.dueVal > 0 && R.dueVal < R.total) return { R, status:'PARTLY', amt: R.dueVal, note: 'Scheme ' + R.schemeCode + ' entitles ' + R.duePlain + '; the balance ₹ ' + inr(R.excess) + ' given on the bill is not due under the scheme.' };
+    if (R.dueVal > 0 && R.dueVal < R.openTotal) return { R, status:'PARTLY', amt: R.dueVal, note: 'Scheme ' + R.schemeCode + ' entitles ' + R.duePlain + '; the balance ₹ ' + inr(R.excess) + ' given on the bill is not due under the scheme.' };
     return { R, status:'REJECTED', amt:null, note: 'Nothing is due under ' + R.schemeCode + ' for what was given on the bill (' + R.givenPlain + ').' };
   });
   const nA = plan.filter(p=>p.status==='APPROVED').length, nP = plan.filter(p=>p.status==='PARTLY').length, nR = plan.filter(p=>p.status==='REJECTED').length;
-  const appr = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.total:(p.status==='PARTLY'?p.amt:0)),0), rej = plan.reduce((t,p)=>t+p.R.total,0)-appr;
-  if (!confirm(`Decide ${plan.length} claim(s) of ${schDistName(pid)} as per the scheme rules?\n\n✔ ${nA} approved in full\n◐ ${nP} approved partly (the due amount)\n✖ ${nR} rejected\n\nApproved ₹ ${inr(appr)} · rejected ₹ ${inr(rej)}\n\nYou can change any single decision afterwards.`)) return;
+  const appr = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0)),0), rej = plan.reduce((t,p)=>t+p.R.openTotal,0)-appr;
+  if (!confirm(`Decide ${plan.length} claim(s) of ${schDistName(pid)} as per the scheme rules?\n\n✔ ${nA} approved in full\n◐ ${nP} approved partly (the due amount)\n✖ ${nR} rejected\n\nApproved ₹ ${inr(appr)} · rejected ₹ ${inr(rej)}\n\nApproved claims settle the purchases they cover — those cases are never counted again. You can undo any single decision afterwards.`)) return;
   window.__schDecSid = sid;
   let bad = 0;
   for (const p of plan){
-    const { error } = await db.schema('sales').rpc('scheme_claim_decide', { p_scheme: sid, p_party: pid, p_retailer: p.R.rid, p_status: p.status, p_amount: p.amt, p_note: p.note, p_claimed: p.R.total });
+    const { error } = await db.schema('sales').rpc('scheme_claim_decide', { p_scheme: sid, p_party: pid, p_retailer: p.R.rid, p_status: p.status, p_amount: p.amt, p_note: p.note, p_claimed: p.R.openTotal, p_claim_ids: p.R.openIds || [] });
     if (error){ bad++; console.warn('decide failed', p.R.name, error.message); }
   }
   window.__schRC = null;
@@ -14623,7 +14639,7 @@ async function schAllReimb(){
   if (F.sid && !allSchemes.some(s=>s.id===F.sid)) F.sid = '';
   if (F.pid && !distIds.includes(F.pid)) F.pid = '';
   const schemes = allSchemes.filter(s=>!F.sid || s.id===F.sid);
-  if (F.pid){ C = { claims: C.claims.filter(c=>(c.x.party_id||'none')===F.pid), paid: C.paid.filter(p=>(p.party_id||'none')===F.pid), retBy: C.retBy, decBy: C.decBy }; }
+  if (F.pid){ C = { claims: C.claims.filter(c=>(c.x.party_id||'none')===F.pid), paid: C.paid.filter(p=>(p.party_id||'none')===F.pid), retBy: C.retBy, decBy: C.decBy, decided: C.decided }; }
   const canEd = await canMarkReimb();   // only the Directors or Pradeep
   // what the slabs say each scheme owes (the engine) — to compare with what distributors actually claimed
   const dueBy = {}, entBy = {}; for (const s of schemes){ try { const E = await schCompute(s); dueBy[s.id] = { due: E.totSpend, freeDue: E.totFreeDue, achieved: E.eligible.length }; entBy[s.id] = schEntMap(E); } catch(e){ dueBy[s.id] = null; entBy[s.id] = {}; } }
@@ -14631,10 +14647,10 @@ async function schAllReimb(){
   window.__schCanEd = canEd;
   const sections = schemes.map(s=>{
     const claims = C.claims.filter(c=>c.x.scheme_id===s.id), paid = C.paid.filter(p=>p.scheme_id===s.id);
-    const by = schGroupByDist(claims, paid, C.decBy);
+    const by = schGroupByDist(claims, paid, C);
     const T = schSumBy(by);
     G.total += T.total; G.paid += T.paid; G.pending += T.pending; G.approved += T.approved; G.awaiting += T.awaiting; G.rejected += T.rejected;
-    const retailers = new Set(claims.map(c=>c.x.retailer_id)).size, dists = Object.keys(by).length, freeCases = schFreeCases(claims);
+    const retailers = new Set(claims.map(c=>c.x.retailer_id)).size, dists = Object.keys(by).length, freeCases = schFreeCases(claims), freeOpen = schFreeCases(claims.filter(c=>!(C.decided||new Set()).has(c.x.id)));
     const d = dueBy[s.id];
     const today = todayISO(), state = s.status!=='ACTIVE' ? 'CLOSED' : (s.date_from>today ? 'UPCOMING' : (s.date_to<today ? 'ENDED' : 'LIVE'));
     const DT = schRowsTotals(schRetailerRows(claims, entBy[s.id], s));
@@ -14646,15 +14662,15 @@ async function schAllReimb(){
         ${tile('₹ deducted on bills', '₹ ' + inr(T.cash))}
         ${tile('Free issue given', (freeCases?inr(freeCases)+' cs':'—') + '<br><span style="font-size:10.5px;color:#777;font-weight:400">worth ₹ ' + inr(T.freeVal) + '</span>')}
         ${tile('Claimed on bills', '₹ ' + inr(T.total))}
-        ${d ? (d.freeDue > 0 && d.due <= 0 ? tile('Due as per scheme', inr(d.freeDue) + ' free cs<br><span style="font-size:10.5px;color:#777;font-weight:400">₹ ' + inr(DT.due) + ' at landed cost</span>', (freeCases > d.freeDue + 0.001 ? '#b3261e' : '')) : tile('Due as per scheme', '₹ ' + inr(d.due), (T.total > d.due + 0.5 ? '#b3261e' : ''))) : ''}
+        ${d ? (d.freeDue > 0 && d.due <= 0 ? tile('Due as per scheme', inr(d.freeDue) + ' free cs<br><span style="font-size:10.5px;color:#777;font-weight:400">₹ ' + inr(DT.due) + ' at landed cost · on new cases</span>', (freeOpen > d.freeDue + 0.001 ? '#b3261e' : '')) : tile('Due as per scheme', '₹ ' + inr(d.due) + '<br><span style="font-size:10.5px;color:#777;font-weight:400">on new (unsettled) cases</span>', (T.awaiting > d.due + 0.5 ? '#b3261e' : ''))) : ''}
         ${DT.excess > 0.5 ? tile('Over the scheme', '₹ ' + inr(DT.excess), '#b3261e') : ''}
         ${tile('Approved', '₹ ' + inr(T.approved) + '<br><span style="font-size:10.5px;color:#777;font-weight:400">' + (T.awaiting>0.5?'⏳ ₹ '+inr(T.awaiting)+' awaiting review':'') + (T.awaiting>0.5&&T.rejected>0.5?'<br>':'') + (T.rejected>0.5?'<span style="color:#b3261e">✖ ₹ '+inr(T.rejected)+' rejected</span>':'') + '</span>', '#1a7f37')}
         ${tile('Reimbursed', '₹ ' + inr(T.paid), '#1a7f37')}
         ${tile('Pending', '₹ ' + inr(T.pending) + '<br><span style="font-size:10.5px;color:#777;font-weight:400">approved − reimbursed</span>', T.pending>0.005?'#b3261e':'#1a7f37')}
       </div>
       ${d ? (d.freeDue > 0 && d.due <= 0
-          ? (freeCases > d.freeDue + 0.001 ? `<p style="font-size:11.5px;color:#b3261e;margin:0 0 8px;">⚠ Distributors have given ${inr(freeCases - d.freeDue)} free case(s) more than the scheme entitles (${inr(freeCases)} given, ${inr(d.freeDue)} due for ${d.achieved} retailer(s)) — ₹ ${inr(DT.excess)} claimed over the scheme. See "Over the scheme" in the retailer-wise detail below.</p>` : '')
-          : (T.total > d.due + 0.5 ? `<p style="font-size:11.5px;color:#b3261e;margin:0 0 8px;">⚠ Distributors have claimed ₹ ${inr(T.total - d.due)} more than the slabs entitle — check the bills in the retailer-wise detail below.</p>` : '')) : ''}
+          ? (freeOpen > d.freeDue + 0.001 ? `<p style="font-size:11.5px;color:#b3261e;margin:0 0 8px;">⚠ Distributors have given ${inr(freeOpen - d.freeDue)} free case(s) more than the scheme entitles on the open claims (${inr(freeOpen)} given, ${inr(d.freeDue)} due for ${d.achieved} retailer(s)) — ₹ ${inr(DT.excess)} claimed over the scheme. See "Over the scheme" in the retailer-wise detail below.</p>` : '')
+          : (T.awaiting > d.due + 0.5 ? `<p style="font-size:11.5px;color:#b3261e;margin:0 0 8px;">⚠ Distributors have claimed ₹ ${inr(T.awaiting - d.due)} more than the slabs entitle on the open claims — check the bills in the retailer-wise detail below.</p>` : '')) : ''}
       ${Object.keys(by).length ? `<div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;">${schDistTableHead()}<tbody>
         ${Object.values(by).sort((a,b)=>b.total-a.total).map(g=>{ const gc = claims.filter(c=>(c.x.party_id||'none')===g.pid); return schDistRow(s, g, gc, entBy[s.id], canEd, 'schr-' + s.id.slice(0,8) + '-' + String(g.pid).slice(0,8)); }).join('')}
         ${schDistTotalRow(T, retailers)}
@@ -14696,16 +14712,16 @@ async function schDistStatement(pid, sid){
   for (const s of schemes){
     const sc = claims.filter(c=>c.x.scheme_id===s.id); if (!sc.length) continue;
     let ent = {}; try { ent = schEntMap(await schCompute(s)); } catch(e){}
-    const rows = schRetailerRows(sc, ent, s, C.decBy).sort((a,b)=>a.name.localeCompare(b.name)), T = schRowsTotals(rows);
+    const rows = schRetailerRows(sc, ent, s, C).sort((a,b)=>a.name.localeCompare(b.name)), T = schRowsTotals(rows);
     gTotal += T.total; gCash += T.cash; gFree += T.freeVal; gDue += T.due; gExcess += T.excess; gAppr += T.approved; gRej += T.rejected; gWait += T.awaiting; rows.forEach(r=>gRet.add(r.name));
     const basis = (s.value_basis||'PER_RETAILER')==='PER_CASE' ? '₹ per case' : 'fixed benefit per retailer';
     sections.push(`<h3>${esc(s.code)} — ${esc(s.name)} <span class="muted">(${schDMY(s.date_from)} → ${schDMY(s.date_to)} · ${basis} · ${(s.slabs||[]).map(x=>x.min+'+ → '+esc(x.benefit)).join(' · ')})</span></h3>
-      <table><colgroup><col style="width:3%"><col style="width:15%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:6%"><col style="width:6%"><col style="width:15%"></colgroup><thead><tr><th>#</th><th>Retailer</th><th>Bill dates (scheme claimed)</th><th class="amount">Cases lifted in period</th><th class="amount">Counted for this scheme</th><th>Slab achieved</th><th>Due under this scheme</th><th>Given by you on bills</th><th class="amount">Claimed ₹</th><th class="amount">Over the scheme ₹</th><th>Aurum's decision</th></tr></thead><tbody>
-      ${rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.code?' <span class="muted">'+esc(r.code)+'</span>':''}${r.cat?'<br><span class="muted">'+esc(r.cat)+'</span>':''}</td><td>${esc([...new Set(r.dates)].sort().map(schDMY).join(', '))}</td><td class="amount">${r.lifted!=null?inr(r.lifted):'—'}</td><td class="amount"><b>${r.counted!=null?inr(r.counted):'—'}</b></td><td>${esc(r.slabTxt)}</td><td>${r.dueTxt}</td><td>${r.givenTxt}</td><td class="amount"><b>${inr(r.total)}</b></td><td class="amount"${r.excess>0.5?' style="color:#b3261e"':''}>${r.excess>0.5?inr(r.excess):'—'}</td><td>${schDecBadge(r, true)}</td></tr>`).join('')}
+      <table><colgroup><col style="width:3%"><col style="width:15%"><col style="width:8%"><col style="width:6%"><col style="width:7%"><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:6%"><col style="width:6%"><col style="width:15%"></colgroup><thead><tr><th>#</th><th>Retailer</th><th>Bill dates (scheme claimed)</th><th class="amount">Cases lifted in period</th><th class="amount">Counted for this scheme</th><th>Slab achieved</th><th>Due under this scheme</th><th>Given by you on bills (open claim)</th><th class="amount">Claimed ₹</th><th class="amount">Over the scheme ₹</th><th>Aurum's decision</th></tr></thead><tbody>
+      ${rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.code?' <span class="muted">'+esc(r.code)+'</span>':''}${r.cat?'<br><span class="muted">'+esc(r.cat)+'</span>':''}</td><td>${esc([...new Set(r.dates)].sort().map(schDMY).join(', '))}</td><td class="amount">${r.lifted!=null?inr(r.lifted):'—'}${r.settled>0?'<br><span class="muted">'+inr(r.settled)+' settled earlier</span>':''}</td><td class="amount"><b>${r.counted!=null?inr(r.counted):'—'}</b></td><td>${esc(r.slabTxt)}</td><td>${r.dueTxt}</td><td>${r.givenTxt}</td><td class="amount"><b>${inr(r.total)}</b></td><td class="amount"${r.excess>0.5?' style="color:#b3261e"':''}>${r.excess>0.5?inr(r.excess):'—'}</td><td>${schDecBadge(r, true)}</td></tr>`).join('')}
       <tr class="tot"><td></td><td>Total under ${esc(s.code)} — ${rows.length} retailer${rows.length===1?'':'s'}</td><td></td><td class="amount">${inr(T.lifted)}</td><td class="amount">${inr(T.counted)}</td><td></td><td>₹ ${inr(T.due)} due</td><td style="font-weight:400">${T.cash?'₹ '+inr(T.cash)+' deducted':''}${T.cash&&T.freeVal?' + ':''}${T.freeVal?'free issue ₹ '+inr(T.freeVal):''}</td><td class="amount">${inr(T.total)}</td><td class="amount"${T.excess>0.5?' style="color:#b3261e"':''}>${T.excess>0.5?inr(T.excess):'—'}</td><td style="font-weight:400"><span style="color:#1a7f37;font-weight:700">✔ ₹ ${inr(T.approved)} approved</span>${T.rejected>0.5?'<br><span style="color:#b3261e">✖ ₹ '+inr(T.rejected)+' rejected</span>':''}${T.awaiting>0.5?'<br><span style="color:#7a5c10">⏳ ₹ '+inr(T.awaiting)+' under review</span>':''}</td></tr></tbody></table>`);
     csv.push(esc1(s.code + ' — ' + s.name + ' (' + schDMY(s.date_from) + ' to ' + schDMY(s.date_to) + ')'));
     csv.push(['Retailer','Code','Category','Bill dates (scheme claimed)','Cases lifted in period','Counted for this scheme','Slab achieved','Due under this scheme','Due ₹','Given by distributor on bills','Claimed ₹','Over the scheme ₹','Decision','Approved ₹','Rejected ₹','Reason'].map(esc1).join(','));
-    rows.forEach(r=>csv.push([r.name, r.code, r.cat, [...new Set(r.dates)].sort().map(schDMY).join(' '), r.lifted!=null?r.lifted:'', r.counted!=null?r.counted:'', r.slabTxt, r.dueTxt.replace(/<br>/g,'; ').replace(/<[^>]+>/g,''), Math.round(r.dueVal*100)/100, r.givenPlain, Math.round(r.total*100)/100, r.excess>0.5?Math.round(r.excess*100)/100:'', r.dec?(r.dec.status==='PARTLY'?'Approved partly':(r.dec.status==='APPROVED'?'Approved':'Rejected')):'Under review', r.dec?Math.round(r.approved*100)/100:'', r.dec?Math.round(r.rejected*100)/100:'', r.dec&&r.dec.note?r.dec.note:''].map(esc1).join(',')));
+    rows.forEach(r=>csv.push([r.name, r.code, r.cat, [...new Set(r.dates)].sort().map(schDMY).join(' '), r.lifted!=null?r.lifted+(r.settled>0?' ('+r.settled+' settled earlier)':''):'', r.counted!=null?r.counted:'', r.slabTxt, r.dueTxt.replace(/<br>/g,'; ').replace(/<[^>]+>/g,''), Math.round(r.dueVal*100)/100, r.givenPlain, Math.round(r.total*100)/100, r.excess>0.5?Math.round(r.excess*100)/100:'', schDecPlain(r), r.decs.length?Math.round(r.approved*100)/100:'', r.decs.length?Math.round(r.rejected*100)/100:'', r.decs.map(d=>d.note||'').filter(Boolean).join(' | ')].map(esc1).join(',')));
     csv.push(['Total under ' + s.code, '', '', '', T.lifted, T.counted, '', '', Math.round(T.due*100)/100, '', Math.round(T.total*100)/100, T.excess>0.5?Math.round(T.excess*100)/100:'', '', Math.round(T.approved*100)/100, Math.round(T.rejected*100)/100, T.awaiting>0.5?'₹ '+inr(T.awaiting)+' under review':''].map(esc1).join(',')); csv.push('');
   }
   const paidAmt = paid.reduce((t,p)=>t+(Number(p.amount)||0),0), pending = Math.max(0, Math.round((gAppr - paidAmt)*100)/100);
@@ -14725,7 +14741,7 @@ async function schDistStatement(pid, sid){
       <div>Retailers<b>${gRet.size}</b></div>
       <div>Claimed<b>₹ ${inr(gTotal)}</b></div>
       <div>Approved<b style="color:#1a7f37">₹ ${inr(gAppr)}</b></div>${gWait>0.5?`<div>Under review<b style="color:#7a5c10">₹ ${inr(gWait)}</b></div>`:''}</div>
-    <p class="muted" style="margin:0 0 6px;">Benefits you gave retailers under Aurum schemes, as recorded on your secondary-sale bills: ₹ deducted on the bill, and free issue valued at landed cost (basic + excise + vend fees + VAT). "Cases lifted in period" is everything the retailer lifted from you in the scheme period. "Counted for this scheme" is only what this scheme uses — a fixed scheme such as 3+1 uses its slab cases plus the free case once per retailer, and the balance of the lifting is counted under the next scheme; a ₹-per-case scheme counts the cases left after the earlier scheme. "Due under this scheme" is what the scheme rules entitle the retailer to; anything given beyond it shows under "Over the scheme". "Aurum's decision" is per retailer: ✔ approved, ◐ approved partly (the approved ₹ and the rejected balance with the reason) or ✖ rejected with the reason; claims still under review are not yet payable.</p>
+    <p class="muted" style="margin:0 0 6px;">Benefits you gave retailers under Aurum schemes, as recorded on your secondary-sale bills: ₹ deducted on the bill, and free issue valued at landed cost (basic + excise + vend fees + VAT). "Cases lifted in period" is everything the retailer lifted from you in the scheme period. "Counted for this scheme" is only what this scheme uses — a fixed scheme such as 3+1 uses its slab cases plus the free case once per retailer, and the balance of the lifting is counted under the next scheme; a ₹-per-case scheme counts the cases left after the earlier scheme. "Due under this scheme" is what the scheme rules entitle the retailer to on the new, unsettled cases; anything given beyond it shows under "Over the scheme". "Aurum's decision" is per retailer: ✔ approved, ◐ approved partly (the approved ₹ and the rejected balance with the reason) or ✖ rejected with the reason; claims still under review are not yet payable. Once a claim is approved, the purchases it covers are settled and are never counted again — only fresh lifting counts for the next claim.</p>
     ${sections.join('')}
     <div class="sum"><table><tr><th>₹ deducted on bills</th><td class="amount">${inr(gCash)}</td></tr><tr><th>Free issue at landed cost</th><td class="amount">${inr(gFree)}</td></tr><tr><th>Total claimed on bills</th><td class="amount">₹ ${inr(gTotal)}</td></tr><tr><th>Due as per the scheme rules</th><td class="amount">₹ ${inr(gDue)}</td></tr>${gExcess>0.5?`<tr><th style="color:#b3261e">Given over the scheme (not due)</th><td class="amount" style="color:#b3261e">₹ ${inr(gExcess)}</td></tr>`:''}<tr class="tot"><th>Approved for reimbursement</th><td class="amount">₹ ${inr(gAppr)}</td></tr>${gRej>0.5?`<tr><th style="color:#b3261e">Rejected (reasons retailer-wise above)</th><td class="amount" style="color:#b3261e">₹ ${inr(gRej)}</td></tr>`:''}${gWait>0.5?`<tr><th style="color:#7a5c10">Still under review</th><td class="amount" style="color:#7a5c10">₹ ${inr(gWait)}</td></tr>`:''}<tr><th>Already reimbursed${paid.length?' ('+paid.map(p=>'₹ '+inr(p.amount)+' on '+(p.reimb_date||String(p.settled_at||'').slice(0,10))).join(', ')+')':''}</th><td class="amount">${inr(paidAmt)}</td></tr><tr class="tot"><th>Balance pending</th><td class="amount">₹ ${inr(pending)}</td></tr></table></div>
     <div class="foot">Statement generated from Aurum Nexus on ${esc(new Date().toLocaleString('en-IN'))}. Figures are as per the secondary-sale bills recorded in Aurum Nexus; please write back within 7 days if any bill or retailer is missing.<br>For Aurum Spirits India Limited</div></body></html>`;
