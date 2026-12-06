@@ -14357,9 +14357,16 @@ function schRetailerTable(claims){
 async function schAllReimb(){
   const box = $('sc-report'); if (!box) return;
   window.__schAllOpen = true;
+  const F = window.__schRF = window.__schRF || { sid:'', pid:'' };
   box.innerHTML = '<p style="color:#777">Collecting every scheme reimbursement…</p>';
   let C; try { C = await schClaimsLoad(null); } catch(e){ box.innerHTML = `<div class="msg err">${esc(e.message||String(e))}</div>`; return; }
-  const schemes = (window.__schemes || []).slice().sort((a,b)=>(Number(a.priority)||99)-(Number(b.priority)||99));
+  window.__schRC = C;
+  const allSchemes = (window.__schemes || []).slice().sort((a,b)=>(Number(a.priority)||99)-(Number(b.priority)||99));
+  const distIds = [...new Set(C.claims.map(c=>c.x.party_id||'none').concat(C.paid.map(p=>p.party_id||'none')))].sort((a,b)=>schDistName(a==='none'?null:a).localeCompare(schDistName(b==='none'?null:b)));
+  if (F.sid && !allSchemes.some(s=>s.id===F.sid)) F.sid = '';
+  if (F.pid && !distIds.includes(F.pid)) F.pid = '';
+  const schemes = allSchemes.filter(s=>!F.sid || s.id===F.sid);
+  if (F.pid){ C = { claims: C.claims.filter(c=>(c.x.party_id||'none')===F.pid), paid: C.paid.filter(p=>(p.party_id||'none')===F.pid), retBy: C.retBy }; }
   const canEd = await canMarkReimb();   // only the Directors or Pradeep
   // what the slabs say each scheme owes (the engine) — to compare with what distributors actually claimed
   const dueBy = {}; for (const s of schemes){ try { const E = await schCompute(s); dueBy[s.id] = { due: E.totSpend, freeDue: E.totFreeDue, achieved: E.eligible.length }; } catch(e){ dueBy[s.id] = null; } }
@@ -14396,22 +14403,93 @@ async function schAllReimb(){
             <td class="amount">${g.freeVal?inr(g.freeVal):'—'}${g.noPrice?'<br><span style="font-size:10.5px;color:#b3261e">some SKUs have no price set</span>':''}</td>
             <td class="amount"><b>${inr(g.total)}</b></td><td class="amount" style="color:#1a7f37">${inr(g.paid)}</td>
             <td class="amount" style="font-weight:700;color:${g.pending>0.005?'#b3261e':'#1a7f37'}">${inr(g.pending)}</td>
-            <td>${schStatusPill(g)}${(g.pays||[]).map(p=>schPayLine(p, canEd, s.id)).join('')}${(canEd && g.pending>0.005)?`<br><button class="mini" style="margin-top:4px;color:#1f7a4d;border-color:#1f7a4d" onclick="schSettle('${s.id}','${g.pid}',${g.pending})">✔ Mark reimbursed</button>`:''}</td></tr>
+            <td>${schStatusPill(g)}${(g.pays||[]).map(p=>schPayLine(p, canEd, s.id)).join('')}<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${(canEd && g.pending>0.005)?`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="schSettle('${s.id}','${g.pid}',${g.pending})">✔ Mark reimbursed</button>`:''}<button class="mini" onclick="schDistStatement('${g.pid}','${s.id}')" title="Statement for this distributor under this scheme — retailer-wise, ready to print or send">📄 Statement</button></div></td></tr>
             <tr id="${rid}" style="display:none;background:#fcfbf7;"><td colspan="9" style="padding:4px 10px 8px;">${schRetailerTable(gc)}</td></tr>`; }).join('')}
         <tr style="background:#faf6ea;font-weight:700;"><td>Scheme total</td><td class="amount">${retailers}</td><td class="amount">${inr(T.cash)}</td><td></td><td class="amount">${inr(T.freeVal)}</td><td class="amount">${inr(T.total)}</td><td class="amount">${inr(T.paid)}</td><td class="amount">${inr(T.pending)}</td><td></td></tr>
       </tbody></table></div>` : '<p style="font-size:12px;color:#777;margin:0;">No distributor has given a benefit under this scheme on any bill yet.</p>'}
     </div>`;
   });
-  box.innerHTML = `<div class="card" style="margin-bottom:14px;"><h3 style="font-size:15px;">💰 Distributor reimbursements — scheme-wise</h3>
-    <p style="font-size:12px;color:#555;margin:4px 0 8px;">For every scheme: which distributors gave the benefit to retailers on their bills (₹ deducted, or free cases valued at landed cost), how many retailers were covered, and what you owe each distributor. "Due as per slabs" is what the scheme rules entitle the retailers to — if distributors claimed more, it turns red. <b>✔ Mark reimbursed</b> (Directors or Pradeep only) deducts the amount from that distributor's basic payable to MMC. Open "retailer-wise" under a distributor to see every retailer and bill.</p>
+  const fSch = allSchemes.find(x=>x.id===F.sid), fDist = F.pid ? schDistName(F.pid==='none'?null:F.pid) : '';
+  box.innerHTML = `<div class="card" style="margin-bottom:14px;"><h3 style="font-size:15px;">💰 Distributor reimbursements${fSch?' — '+esc(fSch.code)+' · '+esc(fSch.name):' — all schemes'}${fDist?' — '+esc(fDist):''}</h3>
+    <p style="font-size:12px;color:#555;margin:4px 0 8px;">Which distributors gave the scheme benefit to retailers on their bills (₹ deducted, or free cases valued at landed cost), how many retailers were covered, and what you owe each distributor. "Due as per slabs" is what the scheme rules entitle the retailers to — if distributors claimed more, it turns red. <b>✔ Mark reimbursed</b> (Directors or Pradeep only) deducts the amount from that distributor's basic payable to MMC. <b>📄 Statement</b> makes a retailer-wise statement you can print or send to the distributor.</p>
+    <div class="card" style="padding:10px 12px;margin:0 0 10px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+      <div><label>Scheme</label><select id="srf-sid" onchange="window.__schRF.sid=this.value;schAllReimb()"><option value="">All schemes</option>${allSchemes.map(x=>`<option value="${x.id}" ${F.sid===x.id?'selected':''}>${esc(x.code)} — ${esc(x.name)}</option>`).join('')}</select></div>
+      <div><label>Distributor</label><select id="srf-pid" onchange="window.__schRF.pid=this.value;schAllReimb()"><option value="">All distributors</option>${distIds.map(d=>`<option value="${d}" ${F.pid===d?'selected':''}>${esc(schDistName(d==='none'?null:d))}</option>`).join('')}</select></div>
+      <div style="flex:1"></div>
+      ${F.pid?`<button class="btn gold sm" onclick="schDistStatement('${F.pid}','${F.sid}')">📄 Statement for ${esc(fDist)}${fSch?' · '+esc(fSch.code):' · all schemes'}</button>`:'<span style="font-size:11.5px;color:#777;">Pick a distributor to make a statement you can send him (or use 📄 Statement on any row).</span>'}
+    </div>
     <button class="mini" style="margin-bottom:8px;" onclick="window.__schAllOpen=false;$('sc-report').innerHTML=''">✕ Close report</button> <button class="mini" onclick="schExportCsv()" title="Every table of this report as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button> <button class="mini" onclick="schPrintReport()" title="Print or save as PDF">🖨 Print / save PDF</button>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px;">
-      <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">To reimburse — all schemes</div><div style="font-size:17px;font-weight:700;">₹ ${inr(G.total)}</div></div>
+      <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">To reimburse${fSch?'':' — all schemes'}${fDist?' — '+esc(fDist):''}</div><div style="font-size:17px;font-weight:700;">₹ ${inr(G.total)}</div></div>
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">Reimbursed</div><div style="font-size:17px;font-weight:700;color:#1a7f37">₹ ${inr(G.paid)}</div></div>
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">Pending</div><div style="font-size:17px;font-weight:700;color:${G.pending>0.005?'#b3261e':'#1a7f37'}">₹ ${inr(G.pending)}</div></div>
     </div>
     ${sections.join('') || '<p style="color:#777">No schemes yet.</p>'}</div>`;
   box.scrollIntoView({behavior:'smooth', block:'start'});
+}
+/* ---- Statement for one distributor (v115): scheme-wise, retailer-wise — what he gave on bills and what Aurum reimburses. Print / PDF, Excel, WhatsApp. ---- */
+async function schDistStatement(pid, sid){
+  let C = window.__schRC; if (!C){ try { C = await schClaimsLoad(null); window.__schRC = C; } catch(e){ alert(e.message||String(e)); return; } }
+  await loadMasters();
+  const party = M.parties.find(x=>x.id===pid) || null;
+  const dName = party ? party.name : '(distributor not recorded)';
+  const schemes = (window.__schemes||[]).filter(s=>!sid || s.id===sid).sort((a,b)=>(Number(a.priority)||99)-(Number(b.priority)||99));
+  const claims = C.claims.filter(c=>(c.x.party_id||'none')===pid && (!sid || c.x.scheme_id===sid));
+  const paid = C.paid.filter(p=>(p.party_id||'none')===pid && (!sid || p.scheme_id===sid));
+  if (!claims.length){ alert('No scheme benefit recorded on any bill of ' + dName + (sid?' under this scheme':'') + ' yet.'); return; }
+  const upTo = claims.reduce((m,c)=>c.x.sale_date>m?c.x.sale_date:m, ''), from = claims.reduce((m,c)=>!m||c.x.sale_date<m?c.x.sale_date:m, '');
+  const sections = []; let gTotal = 0, gCash = 0, gFree = 0, gRet = new Set(), csv = [];
+  const esc1 = v => '"' + String(v==null?'':v).replace(/\s+/g,' ').trim().replace(/"/g,'""') + '"';
+  for (const s of schemes){
+    const sc = claims.filter(c=>c.x.scheme_id===s.id); if (!sc.length) continue;
+    const by = {};
+    sc.forEach(c=>{ const k = c.x.retailer_id||'?'; (by[k] = by[k] || { name:(c.ret||{}).name||'?', code:(c.ret||{}).code||'', cat:(c.ret||{}).category||'', bills:[], cases:0, cash:0, freeVal:0, free:[], total:0 });
+      const r = by[k]; r.bills.push(c.x.sale_date); r.cases += Number(c.x.cases)||0; r.cash += c.cash; r.freeVal += c.freeVal; r.total += c.total; r.free.push(c); });
+    const rows = Object.values(by).sort((a,b)=>a.name.localeCompare(b.name));
+    const T = rows.reduce((t,r)=>({ cases:t.cases+r.cases, cash:t.cash+r.cash, freeVal:t.freeVal+r.freeVal, total:t.total+r.total }), { cases:0, cash:0, freeVal:0, total:0 });
+    gTotal += T.total; gCash += T.cash; gFree += T.freeVal; rows.forEach(r=>gRet.add(r.name));
+    const basis = (s.value_basis||'PER_RETAILER')==='PER_CASE' ? '₹ per case' : 'fixed benefit per retailer';
+    sections.push(`<h3>${esc(s.code)} — ${esc(s.name)} <span class="muted">(${s.date_from} → ${s.date_to} · ${basis} · ${(s.slabs||[]).map(x=>x.min+'+ → '+esc(x.benefit)).join(' · ')})</span></h3>
+      <table><thead><tr><th style="width:4%">#</th><th style="width:26%">Retailer</th><th style="width:14%">Bill dates</th><th class="amount" style="width:8%">Cases on bills</th><th class="amount" style="width:11%">₹ deducted on bill</th><th style="width:17%">Free issue given</th><th class="amount" style="width:10%">Free issue value ₹</th><th class="amount" style="width:10%">To reimburse ₹</th></tr></thead><tbody>
+      ${rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.code?' <span class="muted">'+esc(r.code)+'</span>':''}${r.cat?'<br><span class="muted">'+esc(r.cat)+'</span>':''}</td><td>${esc([...new Set(r.bills)].sort().map(d=>d.split('-').reverse().join('/')).join(', '))}</td><td class="amount">${inr(r.cases)}</td><td class="amount">${r.cash?inr(r.cash):'—'}</td><td>${schFreeSummary(r.free)||'—'}</td><td class="amount">${r.freeVal?inr(r.freeVal):'—'}</td><td class="amount"><b>${inr(r.total)}</b></td></tr>`).join('')}
+      <tr class="tot"><td></td><td>Total under ${esc(s.code)} — ${rows.length} retailer${rows.length===1?'':'s'}</td><td></td><td class="amount">${inr(T.cases)}</td><td class="amount">${inr(T.cash)}</td><td></td><td class="amount">${inr(T.freeVal)}</td><td class="amount">${inr(T.total)}</td></tr></tbody></table>`);
+    csv.push(esc1(s.code + ' — ' + s.name + ' (' + s.date_from + ' to ' + s.date_to + ')'));
+    csv.push(['Retailer','Code','Category','Bill dates','Cases on bills','₹ deducted on bill','Free issue given','Free issue value ₹','To reimburse ₹'].map(esc1).join(','));
+    rows.forEach(r=>csv.push([r.name, r.code, r.cat, [...new Set(r.bills)].sort().join(' '), r.cases, r.cash, schFreeSummary(r.free).replace(/<[^>]+>/g,''), Math.round(r.freeVal*100)/100, Math.round(r.total*100)/100].map(esc1).join(',')));
+    csv.push(['Total under ' + s.code, '', '', '', T.cases, T.cash, '', Math.round(T.freeVal*100)/100, Math.round(T.total*100)/100].map(esc1).join(',')); csv.push('');
+  }
+  const paidAmt = paid.reduce((t,p)=>t+(Number(p.amount)||0),0), pending = Math.max(0, Math.round((gTotal - paidAmt)*100)/100);
+  const title = 'Scheme reimbursement statement — ' + dName;
+  const today = new Date().toLocaleDateString('en-IN', { day:'2-digit', month:'short', year:'numeric' });
+  const html = `<html><head><title>${esc(title)}</title><style>
+    body{font-family:Arial,sans-serif;font-size:11.5px;color:#111;margin:18px} h1{font-size:17px;margin:0} h2{font-size:12.5px;margin:2px 0 0;font-weight:normal;color:#444} h3{font-size:12.5px;margin:16px 0 4px}
+    .muted{color:#666;font-weight:normal;font-size:10.5px} .box{border:1px solid #ccc;border-radius:6px;padding:8px 10px;margin:10px 0;display:flex;gap:18px;flex-wrap:wrap}
+    .box div b{display:block;font-size:14px} table{border-collapse:collapse;width:100%;margin:4px 0 6px} th,td{border:1px solid #bbb;padding:4px 6px;text-align:left;vertical-align:top} th{background:#efefef;font-size:10.5px} td.amount,th.amount{text-align:right}
+    tr.tot td{background:#f6f1df;font-weight:700} .sum{margin-top:14px;border-top:2px solid #333;padding-top:8px} .sum table{width:auto;min-width:360px;margin-left:auto} .foot{margin-top:22px;font-size:10.5px;color:#555}
+    .bar{margin:0 0 12px;display:flex;gap:6px} .bar button{padding:6px 10px;font-size:12px;cursor:pointer} @media print{.bar{display:none}} @page{size:landscape;margin:10mm}</style></head><body>
+    <div class="bar"><button onclick="window.print()">🖨 Print / save PDF</button><button onclick="window.close()">Close</button></div>
+    <h1>AURUM SPIRITS INDIA LIMITED</h1><h2>Scheme reimbursement statement · ${esc(today)}</h2>
+    <div class="box"><div>Distributor<b>${esc(dName)}${party&&party.code?' ('+esc(party.code)+')':''}</b>${party&&party.city?'<span class="muted">'+esc(party.city)+'</span>':''}</div>
+      <div>Bills from<b>${from.split('-').reverse().join('/')} to ${upTo.split('-').reverse().join('/')}</b></div>
+      <div>Schemes<b>${sid?esc(schemes[0]?.code||''):sections.length+' scheme'+(sections.length===1?'':'s')}</b></div>
+      <div>Retailers<b>${gRet.size}</b></div>
+      <div>To reimburse<b>₹ ${inr(gTotal)}</b></div></div>
+    <p class="muted" style="margin:0 0 6px;">Benefits you gave retailers under Aurum schemes, as recorded on your secondary-sale bills: ₹ deducted on the bill, and free issue valued at landed cost (basic + excise + vend fees + VAT). Aurum reimburses the total below against your outstanding with MMC.</p>
+    ${sections.join('')}
+    <div class="sum"><table><tr><th>₹ deducted on bills</th><td class="amount">${inr(gCash)}</td></tr><tr><th>Free issue at landed cost</th><td class="amount">${inr(gFree)}</td></tr><tr class="tot"><th>Total to reimburse</th><td class="amount">₹ ${inr(gTotal)}</td></tr><tr><th>Already reimbursed${paid.length?' ('+paid.map(p=>'₹ '+inr(p.amount)+' on '+(p.reimb_date||String(p.settled_at||'').slice(0,10))).join(', ')+')':''}</th><td class="amount">${inr(paidAmt)}</td></tr><tr class="tot"><th>Balance pending</th><td class="amount">₹ ${inr(pending)}</td></tr></table></div>
+    <div class="foot">Statement generated from Aurum Nexus on ${esc(new Date().toLocaleString('en-IN'))}. Figures are as per the secondary-sale bills recorded in Aurum Nexus; please write back within 7 days if any bill or retailer is missing.<br>For Aurum Spirits India Limited</div></body></html>`;
+  // in-app modal with the actions; the statement itself opens in its own window for print / PDF
+  const waNo = party ? String(party.whatsapp||party.phone||'').replace(/[^0-9]/g,'') : '';
+  const waText = `*Aurum Spirits — Scheme reimbursement statement*\n${dName}\n${today}\n\n` + sections.map((_,i)=>'').join('') +
+    schemes.filter(s=>claims.some(c=>c.x.scheme_id===s.id)).map(s=>{ const sc=claims.filter(c=>c.x.scheme_id===s.id); const n=new Set(sc.map(c=>c.x.retailer_id)).size; const t=sc.reduce((a,c)=>a+c.total,0); return `• ${s.code} ${s.name}: ${n} retailer${n===1?'':'s'} — ₹ ${inr(t)}`; }).join('\n') +
+    `\n\n*Total to reimburse: ₹ ${inr(gTotal)}*` + (paidAmt?`\nAlready reimbursed: ₹ ${inr(paidAmt)}\n*Balance: ₹ ${inr(pending)}*`:'') + `\n\nRetailer-wise statement (PDF) follows. Please confirm within 7 days.`;
+  window.__schStmt = { html, csv: ['\ufeff' + [esc1(title), esc1('Generated ' + new Date().toLocaleString('en-IN')), ''].concat(csv).concat(['', ['Total to reimburse', Math.round(gTotal*100)/100].map(esc1).join(','), ['Already reimbursed', Math.round(paidAmt*100)/100].map(esc1).join(','), ['Balance pending', pending].map(esc1).join(',')]).join('\n')].join(''), file: ('statement-' + dName + (sid?'-'+(schemes[0]?.code||''):'') + '-' + todayISO()).replace(/[^A-Za-z0-9_-]+/g,'-') };
+  apprModal('📄 Statement — ' + dName, `<p style="font-size:12.5px;margin:0 0 8px;">${sections.length} scheme${sections.length===1?'':'s'} · ${gRet.size} retailer${gRet.size===1?'':'s'} · bills ${from.split('-').reverse().join('/')} → ${upTo.split('-').reverse().join('/')}</p>
+    <table class="mkt-fit" style="font-size:12.5px;margin-bottom:10px;"><tbody><tr><td>₹ deducted on bills</td><td class="amount">${inr(gCash)}</td></tr><tr><td>Free issue at landed cost</td><td class="amount">${inr(gFree)}</td></tr><tr style="font-weight:700;background:#faf6ea"><td>Total to reimburse</td><td class="amount">₹ ${inr(gTotal)}</td></tr><tr><td>Already reimbursed</td><td class="amount">${inr(paidAmt)}</td></tr><tr style="font-weight:700"><td>Balance pending</td><td class="amount" style="color:${pending>0.005?'#b3261e':'#1a7f37'}">₹ ${inr(pending)}</td></tr></tbody></table>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn gold sm" onclick="(function(){ const w=window.open('','_blank'); w.document.write(window.__schStmt.html); w.document.close(); })()">🖨 Open statement — print / save PDF</button>
+      <button class="btn ghost sm" onclick="(function(){ const b=new Blob([window.__schStmt.csv],{type:'text/csv;charset=utf-8'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=window.__schStmt.file+'.csv'; a.click(); })()">⬇ Excel (CSV)</button>
+      ${waNo?`<a class="btn ghost sm" style="text-decoration:none;" target="_blank" rel="noopener" href="https://wa.me/${waNo.length===10?'91'+waNo:waNo}?text=${encodeURIComponent(waText)}">💬 WhatsApp summary to ${esc(dName)}</a>`:`<button class="btn ghost sm" onclick="navigator.clipboard.writeText(${JSON.stringify(waText).replace(/"/g,'&quot;')}).then(()=>alert('Summary copied — paste it in WhatsApp.'))">📋 Copy WhatsApp summary</button>`}</div>
+    <p style="font-size:11.5px;color:#777;margin:10px 0 0;">The PDF is saved from the statement window (Print → Save as PDF) and can be attached to WhatsApp or email. ${waNo?'The WhatsApp button opens a chat with the distributor\'s number on file with the scheme-wise totals pre-typed.':'No WhatsApp / phone number is saved for this distributor in Parties — the summary is copied for you to paste.'}</p>`);
 }
 /* ---- Summary report across ALL schemes: what each scheme cost vs what sales it brought. ---- */
 async function schSummary(){
