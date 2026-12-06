@@ -13952,12 +13952,13 @@ async function schRenderMain(){
         <div><label>To date *</label><input type="date" id="sc-to"></div></div>
       <div class="row2c" style="margin-top:8px;"><div><label>Order of application * <span style="font-weight:normal;font-size:11px;color:#777">(1 = applied first)</span></label><input type="number" id="sc-prio" min="1" step="1" value="${((window.__schemes||[]).length?Math.max(0,...(window.__schemes||[]).map(x=>Number(x.priority)||0)):0)+1}"></div>
         <div><label>Reimbursement value is</label><select id="sc-basis" onchange="$('sc-slab-val').placeholder=this.value==='PER_CASE'?'₹ per case (e.g. 350)':'₹ per retailer, fixed (e.g. 2000)'"><option value="PER_RETAILER">Fixed ₹ per retailer (e.g. a free case)</option><option value="PER_CASE">₹ per case, on every counted case</option></select></div></div>
-      <p style="font-size:11.5px;color:#777;margin:4px 0 0;">When two schemes run together, the one with the lower number takes its cases first (a fixed-value scheme takes only its slab minimum, once per outlet; a per-case scheme takes all the cases it pays on) — only the <b>balance</b> counts for the next scheme. Within a scheme the highest slab reached applies, never two slabs together.</p>
+      <p style="font-size:11.5px;color:#777;margin:4px 0 0;">When two schemes run together, the one with the lower number takes its cases first (a fixed-benefit scheme takes its slab minimum plus the free cases it gives — e.g. 3+1 uses 4 cases of the outlet's lifting — once per outlet; a per-case scheme takes all the cases it pays on) — only the <b>balance</b> counts for the next scheme. Within a scheme the highest slab reached applies, never two slabs together.</p>
       <label style="margin-top:10px;">Retailer categories covered — tick none to cover ALL categories</label>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0;">${RETAILER_CATS.map(c=>`<label style="font-weight:normal;font-size:12.5px;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="sc-cat" value="${c}">${c}</label>`).join('')}</div>
       <label style="margin-top:10px;">Case slabs — lift at least this many cases in the period → get the benefit. The ₹ value is what the retailer deducts from the distributor's bill and YOU then reimburse to the distributor.</label>
       <div class="row2c"><input type="number" id="sc-slab-min" min="1" placeholder="Minimum cases (e.g. 25)"><input type="text" id="sc-slab-ben" placeholder="Benefit (e.g. 1 case free / gift / credit note)"></div>
-      <div class="row2c" style="margin-top:8px;"><input type="number" id="sc-slab-val" min="0" placeholder="₹ per retailer, fixed (e.g. 2000)"><button class="btn ghost sm" style="padding:11px;" onclick="schAddSlab()">➕ Add slab</button></div>
+      <div class="row2c" style="margin-top:8px;"><input type="number" id="sc-slab-val" min="0" placeholder="₹ per retailer, fixed (e.g. 2000)"><input type="number" id="sc-slab-free" min="0" step="any" placeholder="Free cases given (e.g. 1 for 3+1)" title="Free cases the retailer gets at this slab. They are part of the quantity lifted, so a 3+1 scheme uses up 4 cases of the outlet's lifting before the next scheme counts the balance."></div>
+      <div style="margin-top:8px;"><button class="btn ghost sm" style="padding:11px;width:100%;" onclick="schAddSlab()">➕ Add slab</button></div>
       <div id="sc-slab-list" style="margin-top:6px;"></div>
       <label>Notes (optional)</label><input type="text" id="sc-notes" placeholder="Any conditions">
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><button class="btn gold" id="sc-submit" onclick="schAnnounce()">📣 Announce scheme</button><button class="btn ghost sm" id="sc-cancel" style="display:none;" onclick="schEditCancel()">Cancel edit</button></div>
@@ -13973,7 +13974,7 @@ async function schRenderMain(){
       const bn = (s.brand_ids&&s.brand_ids.length)
         ? s.brand_ids.map(bid=>((M.brands.find(b=>b.id===bid))||{}).name||'?').join(' + ')
         : 'All brands';
-      const slabs = (s.slabs||[]).map(x=>x.min+'+ → '+x.benefit+(Number(x.value)?' (₹'+inr(x.value)+((s.value_basis||'PER_RETAILER')==='PER_CASE'?'/case':'')+')':'')).join(' · ')||'—';
+      const slabs = (s.slabs||[]).map(x=>x.min+'+ → '+x.benefit+(Number(x.value)?' (₹'+inr(x.value)+((s.value_basis||'PER_RETAILER')==='PER_CASE'?'/case':'')+')':'')+(Number(x.free_cases)?' · uses '+(Number(x.min)+Number(x.free_cases))+' cases':'')).join(' · ')||'—';
       return `<tr><td><b>${esc(s.code)}</b><br><span style="font-size:10.5px;color:#555;background:#f1ead3;border-radius:4px;padding:1px 6px;" title="Order of application when schemes overlap">applied #${Number(s.priority)||'—'}</span><br><span style="font-size:10.5px;color:#777">${(s.value_basis||'PER_RETAILER')==='PER_CASE'?'₹ per case':'fixed ₹ / retailer'}</span></td><td>${esc(s.name)}${s.notes?'<br><span style="font-size:11px;color:#777">'+esc(s.notes)+'</span>':''}</td>
         <td style="font-size:12px;">${s.date_from}<br>→ ${s.date_to}</td><td>${esc(bn)}</td>
         <td style="font-size:12px;">${esc(cats)}</td><td style="font-size:12px;">${esc(slabs)}</td>
@@ -13994,7 +13995,7 @@ function schEdit(id){
   $('sc-from').value = s.date_from || ''; $('sc-to').value = s.date_to || '';
   $('sc-prio').value = Number(s.priority) || 100; $('sc-basis').value = s.value_basis || 'PER_RETAILER'; $('sc-basis').dispatchEvent(new Event('change'));
   document.querySelectorAll('.sc-cat').forEach(c => { c.checked = (s.categories||[]).includes(c.value); });
-  schSlabs = (s.slabs||[]).map(x => ({ min: Number(x.min), benefit: x.benefit, value: Number(x.value)||0 })); schDrawSlabs();
+  schSlabs = (s.slabs||[]).map(x => Object.assign({ min: Number(x.min), benefit: x.benefit, value: Number(x.value)||0 }, Number(x.free_cases)>0 ? { free_cases: Number(x.free_cases) } : {})); schDrawSlabs();
   $('sc-notes').value = s.notes || '';
   $('sc-submit').textContent = '💾 Save changes'; $('sc-cancel').style.display = '';
   say('sc-msg', 'Editing ' + s.code + ' — change what you need and press Save. Performance and reimbursement figures follow the new dates, brands and slabs at once; reimbursements already recorded stay as they were.', true);
@@ -14002,15 +14003,15 @@ function schEdit(id){
 }
 function schEditCancel(){ window.__schEdit = null; schRefresh(); }
 function schAddSlab(){
-  const min = Number($('sc-slab-min').value), ben = $('sc-slab-ben').value.trim(), val = Number($('sc-slab-val').value)||0;
+  const min = Number($('sc-slab-min').value), ben = $('sc-slab-ben').value.trim(), val = Number($('sc-slab-val').value)||0, fc = Number($('sc-slab-free').value)||0;
   if (!(min>0) || !ben){ say('sc-msg','Enter the minimum cases and the benefit for the slab.',false); return; }
-  schSlabs.push({ min, benefit: ben, value: val }); schSlabs.sort((a,b)=>a.min-b.min);
-  $('sc-slab-min').value=''; $('sc-slab-ben').value=''; $('sc-slab-val').value=''; say('sc-msg',''); schDrawSlabs();
+  schSlabs.push(Object.assign({ min, benefit: ben, value: val }, fc>0 ? { free_cases: fc } : {})); schSlabs.sort((a,b)=>a.min-b.min);
+  $('sc-slab-min').value=''; $('sc-slab-ben').value=''; $('sc-slab-val').value=''; $('sc-slab-free').value=''; say('sc-msg',''); schDrawSlabs();
 }
 function schDrawSlabs(){
   const el = $('sc-slab-list'); if (!el) return;
   el.innerHTML = schSlabs.length
-    ? schSlabs.map((s,i)=>`<span class="pill DELIVERED" style="margin:2px 6px 2px 0;display:inline-block;">${s.min}+ cases → ${esc(s.benefit)}${s.value?' (₹'+s.value+')':''} <a href="#" onclick="schSlabs.splice(${i},1);schDrawSlabs();return false;" style="color:#b3261e;text-decoration:none;">✕</a></span>`).join('')
+    ? schSlabs.map((s,i)=>`<span class="pill DELIVERED" style="margin:2px 6px 2px 0;display:inline-block;">${s.min}+ cases → ${esc(s.benefit)}${s.value?' (₹'+s.value+')':''}${Number(s.free_cases)?' · '+s.free_cases+' free case'+(Number(s.free_cases)===1?'':'s')+' (uses '+(Number(s.min)+Number(s.free_cases))+' of the lifting)':''} <a href="#" onclick="schSlabs.splice(${i},1);schDrawSlabs();return false;" style="color:#b3261e;text-decoration:none;">✕</a></span>`).join('')
     : '<span style="font-size:12px;color:#999;">No slabs yet — add at least one.</span>';
 }
 /* Shared computation: who achieved what in a scheme, the ₹ owed, and which distributor carries it. */
@@ -14024,7 +14025,7 @@ async function schCompute(s){
   if (error) throw error;
   const retBy = {}; (rets||[]).forEach(r=>retBy[r.id]=r);
   const all = (ent||[]).map(e => ({ rid: e.retailer_id, ret: retBy[e.retailer_id], lifted: Number(e.cases_lifted)||0, prior: Number(e.cases_prior)||0, cases: Number(e.cases_counted)||0,
-    slab: e.slab_min != null ? { min: Number(e.slab_min), benefit: e.benefit, value: Number(e.slab_value)||0 } : null, mainDist: e.party_id || 'none', value: Number(e.entitlement)||0, basis: e.value_basis }));
+    slab: e.slab_min != null ? { min: Number(e.slab_min), benefit: e.benefit, value: Number(e.slab_value)||0 } : null, mainDist: e.party_id || 'none', value: Number(e.entitlement)||0, basis: e.value_basis, consumed: Number(e.cases_consumed)||0 }));
   const eligible = all.filter(x => x.slab);
   const perDist = {}; let totCases = 0, totSpend = 0, totLifted = 0, totPrior = 0;
   for (const v of all){ totCases += v.cases; totLifted += v.lifted; totPrior += v.prior; }
@@ -14120,7 +14121,7 @@ async function schReport(id, mode){
       const en = schRepMode==='ret' ? entBy[v.key] : null;
       const sl = en ? en.slab : slabFor(v.tot);
       return `<tr><td>${schRepMode==='ret'?v.name:'<b>'+esc(v.name)+'</b>'}</td><td class="amount"><b>${v.tot}</b></td>` +
-        (schRepMode==='ret'?`<td class="amount" style="color:#999">${en&&en.prior?en.prior:'—'}</td><td class="amount"><b>${en?en.cases:v.tot}</b></td><td>${sl?('✅ <b>'+sl.min+'+</b> → '+esc(sl.benefit)):'<span style="color:#999">not reached</span>'}</td><td class="amount">${en&&en.value?inr(en.value):'—'}</td>`:'') +
+        (schRepMode==='ret'?`<td class="amount" style="color:#999">${en&&en.prior?en.prior:'—'}</td><td class="amount"><b>${en?en.cases:v.tot}</b></td><td>${sl?('✅ <b>'+sl.min+'+</b> → '+esc(sl.benefit)+(en&&en.consumed&&!perCase?'<br><span style="font-size:10.5px;color:#777">uses '+en.consumed+' of the lifting</span>':'')):'<span style="color:#999">not reached</span>'}</td><td class="amount">${en&&en.value?inr(en.value):(en&&en.slab&&Number((((s.slabs||[]).find(x=>Number(x.min)===Number(en.slab.min)))||{}).free_cases)?'<span style="font-size:11px;white-space:nowrap">'+((s.slabs||[]).find(x=>Number(x.min)===Number(en.slab.min))).free_cases+' free case</span>':'—')}</td>`:'') +
         `<td style="font-size:11.5px;color:#555;">${fmtMap(v.brands)}</td>
          <td style="font-size:11.5px;color:#555;">${schRepMode==='dist'?fmtMap(v.rets):fmtMap(v.dists)}</td></tr>`;
     }).join('') || `<tr><td colspan="8" style="color:#777">No lifting recorded in this scheme's period yet — the report fills up as secondary sales (distributor → retailer) are recorded in Sales Reports &amp; Schemes → 🏪 Retailer-wise (secondary sale).</td></tr>`) +
