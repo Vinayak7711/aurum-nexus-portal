@@ -14114,7 +14114,7 @@ async function schReport(id, mode){
       <button class="chip ${schRepMode==='dist'?'on':''}" onclick="schReport('${s.id}','dist')">Distributor-wise</button>
       <button class="mini" onclick="$('sc-report').innerHTML=''">✕ Close report</button>
     </div>
-    <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;">${schRepMode==='ret'?'<colgroup><col style="width:22%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:17%"><col style="width:9%"><col style="width:13%"><col style="width:14%"></colgroup>':'<colgroup><col style="width:30%"><col style="width:12%"><col style="width:29%"><col style="width:29%"></colgroup>'}<thead><tr>
+    <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;">${schRepMode==='ret'?'<colgroup><col style="width:18%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:19%"><col style="width:9%"><col style="width:17%"><col style="width:16%"></colgroup>':'<colgroup><col style="width:30%"><col style="width:12%"><col style="width:29%"><col style="width:29%"></colgroup>'}<thead><tr>
       <th>${schRepMode==='ret'?'Retailer':(schRepMode==='district'?'District':'Distributor')}</th>
       <th class="amount">Cases lifted</th>
       ${schRepMode==='ret'?'<th class="amount">Earlier scheme</th><th class="amount">Counted</th><th>Slab achieved</th><th class="amount">Due ₹</th>':''}
@@ -14128,6 +14128,16 @@ async function schReport(id, mode){
         `<td style="font-size:11.5px;color:#555;">${fmtMap(v.brands)}</td>
          <td style="font-size:11.5px;color:#555;">${schRepMode==='dist'?fmtMap(v.rets):fmtMap(v.dists)}</td></tr>`;
     }).join('') || `<tr><td colspan="8" style="color:#777">No lifting recorded in this scheme's period yet — the report fills up as secondary sales (distributor → retailer) are recorded in Sales Reports &amp; Schemes → 🏪 Retailer-wise (secondary sale).</td></tr>`) +
+    (list.length ? (()=>{
+      const tLift = list.reduce((t,v)=>t+v.tot,0);
+      const tBrands = {}; list.forEach(v=>Object.entries(v.brands).forEach(([k,c])=>{ tBrands[k]=(tBrands[k]||0)+c; }));
+      const tDists = {}; list.forEach(v=>Object.entries(schRepMode==='dist'?v.rets:v.dists).forEach(([k,c])=>{ tDists[k]=(tDists[k]||0)+c; }));
+      const fmtTot = m => Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,c])=>esc(k)+' ('+Math.round(c*100)/100+')').join(', ') || '—';
+      if (schRepMode!=='ret') return `<tr style="font-weight:700;background:#faf6ea;"><td>Total · ${list.length} ${schRepMode==='district'?'district':'distributor'}${list.length===1?'':'s'}</td><td class="amount">${Math.round(tLift*100)/100}</td><td style="font-size:11.5px;font-weight:400;">${fmtTot(tBrands)}</td><td style="font-size:11.5px;font-weight:400;">${fmtTot(tDists)}</td></tr>`;
+      const ens = list.map(v=>entBy[v.key]).filter(Boolean);
+      const tPrior = ens.reduce((t,e)=>t+(e.prior||0),0), tCount = ens.reduce((t,e)=>t+(e.cases||0),0), tDue = ens.reduce((t,e)=>t+(e.value||0),0), nHit = ens.filter(e=>e.slab).length, tFree = ens.reduce((t,e)=>t+(e.freeDue||0),0);
+      return `<tr style="font-weight:700;background:#faf6ea;"><td>Total · ${list.length} retailer${list.length===1?'':'s'}</td><td class="amount">${Math.round(tLift*100)/100}</td><td class="amount" style="color:#777">${tPrior?Math.round(tPrior*100)/100:'—'}</td><td class="amount">${Math.round(tCount*100)/100}</td><td>${nHit} reached a slab${list.length-nHit?' · '+(list.length-nHit)+' not reached':''}</td><td class="amount">${tDue?inr(tDue):(tFree?inr(tFree)+' free cs':'—')}</td><td style="font-size:11.5px;font-weight:400;">${fmtTot(tBrands)}</td><td style="font-size:11.5px;font-weight:400;">${fmtTot(tDists)}</td></tr>`;
+    })() : '') +
     '</tbody></table></div></div>';
   box.scrollIntoView({behavior:'smooth', block:'start'});
 }
