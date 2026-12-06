@@ -14027,15 +14027,18 @@ async function schCompute(s){
   const all = (ent||[]).map(e => ({ rid: e.retailer_id, ret: retBy[e.retailer_id], lifted: Number(e.cases_lifted)||0, prior: Number(e.cases_prior)||0, cases: Number(e.cases_counted)||0,
     slab: e.slab_min != null ? { min: Number(e.slab_min), benefit: e.benefit, value: Number(e.slab_value)||0 } : null, mainDist: e.party_id || 'none', value: Number(e.entitlement)||0, basis: e.value_basis, consumed: Number(e.cases_consumed)||0 }));
   const eligible = all.filter(x => x.slab);
-  const perDist = {}; let totCases = 0, totSpend = 0, totLifted = 0, totPrior = 0;
+  const freeOf = sl => Number(((s.slabs||[]).find(x=>Number(x.min)===Number(sl.min))||{}).free_cases)||0;
+  eligible.forEach(v => { v.freeDue = freeOf(v.slab); });
+  const perDist = {}; let totCases = 0, totSpend = 0, totLifted = 0, totPrior = 0, totFreeDue = 0;
   for (const v of all){ totCases += v.cases; totLifted += v.lifted; totPrior += v.prior; }
+  for (const v of eligible){ totFreeDue += v.freeDue; }
   for (const v of eligible){
     totSpend += v.value;
     (perDist[v.mainDist] ??= { amount: 0, retailers: [] });
     perDist[v.mainDist].amount += v.value;
     perDist[v.mainDist].retailers.push({ rid: v.rid, name: (v.ret||{}).name||'?', cases: v.cases, value: v.value, benefit: v.slab.benefit });
   }
-  return { eligible, all, perDist, totCases, totSpend, totLifted, totPrior, retBy };
+  return { eligible, all, perDist, totCases, totSpend, totLifted, totPrior, totFreeDue, retBy };
 }
 async function schAnnounce(){
   const name = $('sc-name').value.trim(), from = $('sc-from').value, to = $('sc-to').value;
@@ -14194,7 +14197,7 @@ async function schReimb(id){
       <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">₹ deducted on bills</div><div style="font-size:15px;font-weight:700;">₹ ${inr(T.cash)}</div></div>
       <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">Free issue given</div><div style="font-size:15px;font-weight:700;">${schFreeCases(C.claims)?inr(schFreeCases(C.claims))+' cs':'—'}<br><span style="font-size:10.5px;color:#777;font-weight:400">worth ₹ ${inr(T.freeVal)}</span></div></div>
       <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">To reimburse</div><div style="font-size:15px;font-weight:700;">₹ ${inr(T.total)}</div></div>
-      <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">Due as per slabs</div><div style="font-size:15px;font-weight:700;${T.total>eligible.reduce((t,e)=>t+e.value,0)+0.5?'color:#b3261e':''}">₹ ${inr(eligible.reduce((t,e)=>t+e.value,0))}</div></div>
+      <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">Due as per slabs</div>${(()=>{ const due=eligible.reduce((t,e)=>t+e.value,0), fd=eligible.reduce((t,e)=>t+(e.freeDue||0),0), fg=schFreeCases(C.claims); return fd>0&&due<=0 ? `<div style="font-size:15px;font-weight:700;${fg>fd+0.001?'color:#b3261e':''}">${inr(fd)} free cs</div><div style="font-size:10.5px;color:#777">${inr(fg)} given</div>` : `<div style="font-size:15px;font-weight:700;${T.total>due+0.5?'color:#b3261e':''}">₹ ${inr(due)}</div>`; })()}</div>
       <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">Reimbursed</div><div style="font-size:15px;font-weight:700;color:#1a7f37">₹ ${inr(T.paid)}</div></div>
       <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">Pending</div><div style="font-size:15px;font-weight:700;color:${T.pending>0.005?'#b3261e':'#1a7f37'}">₹ ${inr(T.pending)}</div></div>
     </div>
@@ -14218,7 +14221,7 @@ async function schReimb(id){
   html += `<h4 class="sec" style="margin-top:16px;">Retailers who have reached a slab (${eligible.length}) — due as per slabs: <b>₹ ${inr(eligible.reduce((t,e)=>t+e.value,0))}</b></h4>
     <p style="font-size:11.5px;color:#777;margin:0 0 6px;">Counted = cases after any earlier scheme (lower order number) took its share. ${(s.value_basis||'PER_RETAILER')==='PER_CASE'?'Due = slab ₹ × counted cases.':'Due = the fixed slab value per retailer.'}</p>
     <div class="table-scroll"><table><thead><tr><th>Retailer</th><th class="amount">Cases lifted</th><th class="amount">Used by earlier scheme</th><th class="amount">Counted</th><th>Slab achieved</th><th class="amount">Due ₹</th><th>Lifted mainly from</th></tr></thead><tbody>` +
-    (eligible.sort((a,b)=>b.cases-a.cases).map(e=>`<tr><td><b>${esc((e.ret||{}).code||'')} — ${esc((e.ret||{}).name||'?')}</b></td><td class="amount">${e.lifted}</td><td class="amount" style="color:#999">${e.prior||'—'}</td><td class="amount"><b>${e.cases}</b></td><td>${e.slab.min}+ → ${esc(e.slab.benefit)}</td><td class="amount">${e.value?inr(e.value):'—'}</td><td style="font-size:12px;">${esc(schDistName(e.mainDist==='none'?null:e.mainDist))}</td></tr>`).join('')
+    (eligible.sort((a,b)=>b.cases-a.cases).map(e=>`<tr><td><b>${esc((e.ret||{}).code||'')} — ${esc((e.ret||{}).name||'?')}</b></td><td class="amount">${e.lifted}</td><td class="amount" style="color:#999">${e.prior||'—'}</td><td class="amount"><b>${e.cases}</b></td><td>${e.slab.min}+ → ${esc(e.slab.benefit)}</td><td class="amount">${e.value?inr(e.value):(e.freeDue?inr(e.freeDue)+' free cs':'—')}</td><td style="font-size:12px;">${esc(schDistName(e.mainDist==='none'?null:e.mainDist))}</td></tr>`).join('')
       || '<tr><td colspan="7" style="color:#777">No retailer has reached a slab yet.</td></tr>') + '</tbody></table></div></div>';
   box.innerHTML = html;
   box.scrollIntoView({behavior:'smooth', block:'start'});
@@ -14304,7 +14307,7 @@ async function schAllReimb(){
   const schemes = (window.__schemes || []).slice().sort((a,b)=>(Number(a.priority)||99)-(Number(b.priority)||99));
   const canEd = await canMarkReimb();   // only the Directors or Pradeep
   // what the slabs say each scheme owes (the engine) — to compare with what distributors actually claimed
-  const dueBy = {}; for (const s of schemes){ try { const E = await schCompute(s); dueBy[s.id] = { due: E.totSpend, achieved: E.eligible.length }; } catch(e){ dueBy[s.id] = null; } }
+  const dueBy = {}; for (const s of schemes){ try { const E = await schCompute(s); dueBy[s.id] = { due: E.totSpend, freeDue: E.totFreeDue, achieved: E.eligible.length }; } catch(e){ dueBy[s.id] = null; } }
   const G = { total:0, paid:0, pending:0 };
   const sections = schemes.map(s=>{
     const claims = C.claims.filter(c=>c.x.scheme_id===s.id), paid = C.paid.filter(p=>p.scheme_id===s.id);
@@ -14323,11 +14326,13 @@ async function schAllReimb(){
         ${tile('₹ deducted on bills', '₹ ' + inr(T.cash))}
         ${tile('Free issue given', (freeCases?inr(freeCases)+' cs':'—') + '<br><span style="font-size:10.5px;color:#777;font-weight:400">worth ₹ ' + inr(T.freeVal) + '</span>')}
         ${tile('To reimburse', '₹ ' + inr(T.total))}
-        ${d ? tile('Due as per slabs', '₹ ' + inr(d.due), (T.total > d.due + 0.5 ? '#b3261e' : '')) : ''}
+        ${d ? (d.freeDue > 0 && d.due <= 0 ? tile('Due as per slabs', inr(d.freeDue) + ' free cs', (freeCases > d.freeDue + 0.001 ? '#b3261e' : '')) : tile('Due as per slabs', '₹ ' + inr(d.due), (T.total > d.due + 0.5 ? '#b3261e' : ''))) : ''}
         ${tile('Reimbursed', '₹ ' + inr(T.paid), '#1a7f37')}
         ${tile('Pending', '₹ ' + inr(T.pending), T.pending>0.005?'#b3261e':'#1a7f37')}
       </div>
-      ${d && T.total > d.due + 0.5 ? `<p style="font-size:11.5px;color:#b3261e;margin:0 0 8px;">⚠ Distributors have claimed ₹ ${inr(T.total - d.due)} more than the slabs entitle — check the bills in the retailer-wise detail below.</p>` : ''}
+      ${d ? (d.freeDue > 0 && d.due <= 0
+          ? (freeCases > d.freeDue + 0.001 ? `<p style="font-size:11.5px;color:#b3261e;margin:0 0 8px;">⚠ Distributors have given ${inr(freeCases - d.freeDue)} free case(s) more than the slabs entitle (${inr(freeCases)} given, ${inr(d.freeDue)} due for ${d.achieved} retailer(s)) — check the retailer-wise detail below.</p>` : '')
+          : (T.total > d.due + 0.5 ? `<p style="font-size:11.5px;color:#b3261e;margin:0 0 8px;">⚠ Distributors have claimed ₹ ${inr(T.total - d.due)} more than the slabs entitle — check the bills in the retailer-wise detail below.</p>` : '')) : ''}
       ${Object.keys(by).length ? `<div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><colgroup><col style="width:19%"><col style="width:7%"><col style="width:9%"><col style="width:17%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:12%"></colgroup><thead><tr><th>Distributor</th><th class="amount">Retailers</th><th class="amount">₹ deducted on bills</th><th>Free issue given</th><th class="amount">Free value ₹</th><th class="amount">To reimburse ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th><th>Status</th></tr></thead><tbody>
         ${Object.values(by).sort((a,b)=>b.total-a.total).map(g=>{ const gc = claims.filter(c=>(c.x.party_id||'none')===g.pid); const nr = new Set(gc.map(c=>c.x.retailer_id)).size;
           return `<tr><td><b>${esc(schDistName(g.pid==='none'?null:g.pid))}</b><br><details style="font-size:11px;color:#0b57d0;"><summary style="cursor:pointer;">retailer-wise (${nr})</summary>${schRetailerTable(gc)}</details></td>
