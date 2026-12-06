@@ -6807,13 +6807,13 @@ async function srRender(){
   const [from, to] = srDates();
   const skuBy = {}; M.skus.forEach(s=>skuBy[s.id]=s);
   const brandName = bid => ((M.brands.find(b=>b.id===bid))||{}).name || '(brand removed)';
-  const head = `<p style="font-size:12.5px;color:#555;margin:4px 0 10px;"><b>${from}</b> to <b>${to}</b> · all figures are <b>cases</b> · ${srMode==='dist'
+  const head = `<p style="font-size:12.5px;color:#555;margin:4px 0 10px;"><b>${schDMY(from)}</b> to <b>${schDMY(to)}</b> · all figures are <b>cases</b> · ${srMode==='dist'
     ? 'primary sale — counted straight from the <a href="#" onclick="openOrders();return false;" style="color:#1c2455;">Sales &amp; Orders</a> order book (cancelled orders excluded)'
     : 'secondary sale — what your distributors sold onward to retailers'}</p>`;
   try {
     const groups = {}; const brandTot = {}; let grand = 0;
     const bump = (key, nm, bn, cases) => {
-      (groups[key] ??= { name: nm, sub: {}, tot: 0 });
+      (groups[key] ??= { key, name: nm, sub: {}, tot: 0 });
       groups[key].sub[bn] = (groups[key].sub[bn]||0) + cases;
       groups[key].tot += cases;
       brandTot[bn] = (brandTot[bn]||0) + cases; grand += cases;
@@ -6849,8 +6849,13 @@ async function srRender(){
     html += `<h4 class="sec" style="margin-top:16px;">${srMode==='dist'?'Distributor':'Retailer'}-wise, brand by brand</h4><div class="table-scroll"><table><thead><tr><th>${srMode==='dist'?'Distributor':'Retailer'}</th><th>Brand</th><th class="amount">Cases</th></tr></thead><tbody>` +
       (gl.map(g=>{
         const subs = Object.entries(g.sub).sort((a,b)=>b[1]-a[1]);
-        return subs.map(([b,c],i)=>`<tr>${i===0?`<td rowspan="${subs.length+1}" style="vertical-align:top;"><b>${esc(g.name)}</b></td>`:''}<td>${esc(b)}</td><td class="amount">${c}</td></tr>`).join('') +
-          `<tr style="background:#faf6ea;"><td><b>Total</b></td><td class="amount"><b>${g.tot}</b></td></tr>`;
+        const n = srMode==='ret' ? (window.__ssRows||[]).filter(x=>x.retailer_id===g.key).length : 0;
+        const nameCell = srMode==='ret'
+          ? `<a href="#" style="color:#1c2455;text-decoration:none;" onclick="srRetToggle('${g.key}');return false;"><b>${esc(g.name)}</b></a><br><span id="srx-l-${g.key}" style="font-size:11.5px;color:#0b57d0;cursor:pointer;" onclick="srRetToggle('${g.key}')">▸ ${n} entr${n===1?'y':'ies'} — click to edit / delete</span>`
+          : `<b>${esc(g.name)}</b>`;
+        return subs.map(([b,c],i)=>`<tr>${i===0?`<td rowspan="${subs.length+1}" style="vertical-align:top;">${nameCell}</td>`:''}<td>${esc(b)}</td><td class="amount">${c}</td></tr>`).join('') +
+          `<tr style="background:#faf6ea;"><td><b>Total</b></td><td class="amount"><b>${g.tot}</b></td></tr>` +
+          (srMode==='ret' ? `<tr id="srx-${g.key}" style="display:none;background:#fcfbf7;"><td colspan="3" style="padding:6px 10px 10px;">${srRetEntries(g.key)}</td></tr>` : '');
       }).join('') || `<tr><td colspan="3" style="color:#777">${srMode==='dist'?'No orders in this period.':'No secondary sales recorded in this period'+(srCanAdd()?' — record one below.':'.')}</td></tr>`) + '</tbody></table></div>';
     if (srMode==='ret') html += srSecEntries() + srSecForm();
     box.innerHTML = html;
@@ -6888,6 +6893,28 @@ function srSecForm(){
     <button class="btn ghost sm" style="margin-top:10px;display:none;" id="ss-cancel" onclick="ssEditCancel()">Cancel edit</button>
     <div id="ss-msg"></div></div>`;
 }
+// The entries behind one retailer's line in the report (same period), each with edit / delete
+function srRetToggle(rid){
+  const r = $('srx-'+rid), l = $('srx-l-'+rid); if (!r) return;
+  const open = r.style.display === 'none'; r.style.display = open ? '' : 'none';
+  if (l) l.textContent = (open ? '▾' : '▸') + l.textContent.slice(1);
+}
+function srRetEntries(rid){
+  const rows = (window.__ssRows||[]).filter(x=>x.retailer_id===rid), retBy = window.__ssRetBy || {};
+  if (!rows.length) return '<span style="color:#777;font-size:12px;">No entries.</span>';
+  const skuBy = {}; M.skus.forEach(k=>skuBy[k.id]=k);
+  const pName = id => { const p = M.parties.find(x=>x.id===id); return p ? p.code+' — '+p.name : '—'; };
+  const r0 = retBy[rid];
+  return `<div style="font-size:12px;color:#555;margin:0 0 4px;">Entries recorded for <b>${esc(r0?r0.name:'this retailer')}</b> in this period — ${rows.length}</div>
+    <table class="mkt-fit" style="font-size:12px;"><colgroup><col style="width:10%"><col style="width:22%"><col style="width:12%"><col style="width:14%"><col style="width:7%"><col style="width:21%"><col style="width:14%"></colgroup><thead><tr><th>Date</th><th>Distributor (seller)</th><th>Brand</th><th>SKU</th><th class="amount">Cases</th><th>Scheme reimbursement</th><th></th></tr></thead><tbody>` +
+    rows.map(x=>{ const k = skuBy[x.sku_id] || {};
+      const sch = (window.__ssSchemes||[]).find(q=>q.id===x.scheme_id);
+      const schTxt = !x.scheme_given ? '<span style="color:#999">No</span>'
+        : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${sch?esc(sch.code+' — '+sch.name):'(scheme)'}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
+      return `<tr><td>${schDMY(x.sale_date)}</td><td>${esc(pName(x.party_id))}</td><td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b></td><td>${schTxt}</td>
+        <td style="white-space:nowrap">${ssCanChange(x) ? `<button class="mini" onclick="ssEdit('${x.id}')">✏ Edit</button> <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="ssDel('${x.id}')">🗑 Delete</button>` : '<span style="font-size:11px;color:#999">view only</span>'}</td></tr>`; }).join('') +
+    `<tr style="background:#faf6ea;font-weight:700;"><td colspan="4">Total</td><td class="amount">${rows.reduce((t,x)=>t+(Number(x.cases)||0),0)}</td><td></td><td></td></tr></tbody></table>`;
+}
 // Every secondary-sale entry in the period, with edit / delete
 function ssCanChange(x){
   const p = (me && me.permissions_json && me.permissions_json.sales) || {};
@@ -6904,7 +6931,7 @@ function srSecEntries(){
       const sch = (window.__ssSchemes||[]).find(q=>q.id===x.scheme_id);
       const schTxt = !x.scheme_given ? '<span style="color:#999">No</span>'
         : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${sch?esc(sch.code+' — '+sch.name):'(scheme)'}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
-      return `<tr><td>${x.sale_date}</td><td>${esc(pName(x.party_id))}</td><td>${r ? esc(r.code+' — '+r.name) : '(retailer removed)'}</td>
+      return `<tr><td>${schDMY(x.sale_date)}</td><td>${esc(pName(x.party_id))}</td><td>${r ? esc(r.code+' — '+r.name) : '(retailer removed)'}</td>
         <td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b></td><td style="font-size:12.5px;">${schTxt}</td>
         <td style="white-space:nowrap">${ssCanChange(x) ? `<button class="mini" onclick="ssEdit('${x.id}')">Edit</button> <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="ssDel('${x.id}')">🗑 Delete</button>` : ''}</td></tr>`; }).join('') +
     `</tbody></table></div>`;
@@ -6929,7 +6956,7 @@ async function ssEdit(id){
   $('ss-samt').value = x.scheme_amount ?? ''; $('ss-fqty').value = x.free_qty ?? ''; $('ss-funit').value = x.free_unit || 'CASES'; $('ss-snote').value = x.scheme_note || '';
   ssSchemeToggle();
   $('ss-xlines').innerHTML = ''; $('ss-addline').style.display = 'none';
-  $('ss-title').textContent = 'Edit secondary sale — ' + x.sale_date;
+  $('ss-title').textContent = 'Edit secondary sale — ' + schDMY(x.sale_date) + ' · ' + (((window.__ssRetBy||{})[x.retailer_id]||{}).name||'');
   $('ss-save').textContent = 'Update secondary sale'; $('ss-cancel').style.display = '';
   $('ss-card').style.border = '1px solid #b8860b';
   say('ss-msg','');
@@ -6939,7 +6966,7 @@ function ssEditCancel(){ window.__ssEditId = null; srReload(); }
 async function ssDel(id){
   const x = (window.__ssRows||[]).find(r=>r.id===id); if (!x) return;
   const r = (window.__ssRetBy||{})[x.retailer_id], k = M.skus.find(q=>q.id===x.sku_id);
-  if (!confirm(`Delete this secondary sale?\n\n${x.sale_date} · ${r?r.name:'retailer'} · ${k?k.sku_code:''} · ${x.cases} cases\n\nThis cannot be undone.`)) return;
+  if (!confirm(`Delete this secondary sale?\n\n${schDMY(x.sale_date)} · ${r?r.name:'retailer'} · ${k?k.sku_code:''} · ${x.cases} cases\n\nThis cannot be undone.`)) return;
   const { error } = await db.schema('sales').from('secondary_sales').delete().eq('id', id);
   if (error){ alert('Could not delete: ' + error.message); return; }
   srReload();
