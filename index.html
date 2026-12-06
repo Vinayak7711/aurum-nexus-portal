@@ -14300,9 +14300,9 @@ function schExportCsv(rootId, title){
   const esc1 = v => '"' + String(v==null?'':v).replace(/\s+/g,' ').trim().replace(/"/g,'""') + '"';
   const L = [esc1(title || schReportTitle(root)), esc1('Aurum Spirits India Limited · exported ' + new Date().toLocaleString('en-IN')), ''];
   // tiles (summary figures) first
-  const tiles = [...root.querySelectorAll(':scope .card .card, :scope > .card > div > .card')].filter(t=>t.children.length>=2 && t.querySelector('div'));
-  const seen = new Set();
-  tiles.forEach(t=>{ const d=[...t.children].map(x=>x.textContent.replace(/\s+/g,' ').trim()); if (d.length>=2 && !seen.has(t)){ seen.add(t); L.push([esc1(d[0]), esc1(d.slice(1).join(' '))].join(',')); } });
+  const isTile = t => !t.querySelector('table, h3, h4, button') && t.children.length>=2 && t.children.length<=3 && [...t.children].every(x=>x.tagName==='DIV') && t.children[0].textContent.trim().length < 40;
+  const tiles = [...root.querySelectorAll('.card')].filter(isTile);
+  tiles.forEach(t=>{ const d=[...t.children].map(x=>x.textContent.replace(/\s+/g,' ').trim()); L.push([esc1(d[0]), esc1(d.slice(1).join(' '))].join(',')); });
   if (tiles.length) L.push('');
   // every table, in order; a section heading before each when one precedes it
   root.querySelectorAll('table').forEach(tb=>{
