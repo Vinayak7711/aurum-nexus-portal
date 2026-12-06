@@ -14513,14 +14513,14 @@ function schRetailerTable(claims, ent, s, D){
 function schDueLine(claims, ent, s){
   // under the distributor's "Claimed": what the scheme rules say is due, and anything claimed over it
   const T = schRowsTotals(schRetailerRows(claims, ent, s));
-  return `<br><span style="font-size:10.5px;color:#777;font-weight:400">due as per scheme ₹ ${inr(T.due)}</span>${T.excess>0.5?`<br><span style="font-size:10.5px;color:#b3261e;font-weight:400">₹ ${inr(T.excess)} over the scheme</span>`:''}`;
+  return `<span class="sub-l" style="color:#777">due as per scheme<br>₹ ${inr(T.due)}</span>${T.excess>0.5?`<span class="sub-l" style="color:#b3261e">₹ ${inr(T.excess)}<br>over the scheme</span>`:''}`;
 }
 function schApprovedCell(g){
-  return `<b style="color:#1a7f37">${inr(g.approved||0)}</b>${(g.awaiting||0)>0.5?`<br><span style="font-size:10.5px;color:#7a5c10;font-weight:400">⏳ ₹ ${inr(g.awaiting)} awaiting review</span>`:''}${(g.rejected||0)>0.5?`<br><span style="font-size:10.5px;color:#b3261e;font-weight:400">✖ ₹ ${inr(g.rejected)} rejected</span>`:''}`;
+  return `<b style="color:#1a7f37">${inr(g.approved||0)}</b>${(g.awaiting||0)>0.5?`<span class="sub-l" style="color:#7a5c10">⏳ ₹ ${inr(g.awaiting)}<br>awaiting review</span>`:''}${(g.rejected||0)>0.5?`<span class="sub-l" style="color:#b3261e">✖ ₹ ${inr(g.rejected)} rejected</span>`:''}`;
 }
 /* ---- The distributor table shared by the single-scheme and the all-schemes reimbursement reports (v119: claimed · approved · reimbursed · pending) ---- */
 function schDistTableHead(){
-  return `<colgroup><col style="width:17%"><col style="width:6%"><col style="width:8%"><col style="width:15%"><col style="width:8%"><col style="width:9%"><col style="width:10%"><col style="width:8%"><col style="width:8%"><col style="width:11%"></colgroup><thead><tr><th>Distributor</th><th class="amount">Retailers</th><th class="amount">₹ deducted on bills</th><th>Free issue given</th><th class="amount">Free value ₹</th><th class="amount">Claimed ₹</th><th class="amount">Approved ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th><th>Status</th></tr></thead>`;
+  return `<colgroup><col style="width:16%"><col style="width:6%"><col style="width:8%"><col style="width:13%"><col style="width:8%"><col style="width:10%"><col style="width:10%"><col style="width:8%"><col style="width:8%"><col style="width:13%"></colgroup><thead><tr><th>Distributor</th><th class="amount">Retailers</th><th class="amount">₹ deducted on bills</th><th>Free issue given</th><th class="amount">Free value ₹</th><th class="amount">Claimed ₹</th><th class="amount">Approved ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th><th>Status</th></tr></thead>`;
 }
 function schDistRow(s, g, gc, ent, canEd, rowId){
   const nr = new Set(gc.map(c=>c.x.retailer_id)).size;
@@ -14532,7 +14532,7 @@ function schDistRow(s, g, gc, ent, canEd, rowId){
       <td class="amount">${schApprovedCell(g)}</td>
       <td class="amount" style="color:#1a7f37">${inr(g.paid)}</td>
       <td class="amount" style="font-weight:700;color:${pending>0.005?'#b3261e':'#1a7f37'}">${inr(pending)}</td>
-      <td>${schStatusPill(g)}${(g.pays||[]).map(p=>schPayLine(p, canEd, s.id)).join('')}<div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;">${(canEd && (g.awaiting||0)>0.5 && g.pid!=='none')?`<button class="mini" style="color:#1c2455;border-color:#1c2455" title="Approve every claim that is within the scheme; approve the due amount and reject the excess where a claim is over the scheme" onclick="schClaimAllAsPerScheme('${s.id}','${g.pid}')">⚡ Decide all as per scheme</button>`:''}${(canEd && pending>0.005)?`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="schSettle('${s.id}','${g.pid}',${pending})">✔ Mark reimbursed</button>`:''}<button class="mini" onclick="schDistStatement('${g.pid}','${s.id}')" title="Statement for this distributor under this scheme — retailer-wise with your decisions, ready to print or send">📄 Statement</button></div></td></tr>
+      <td style="white-space:normal;"><div style="margin-bottom:2px;">${schStatusPill(g)}</div>${(g.pays||[]).map(p=>schPayLine(p, canEd, s.id)).join('')}<div class="acts" style="margin-top:4px;">${(canEd && (g.awaiting||0)>0.5 && g.pid!=='none')?`<button class="mini" style="color:#1c2455;border-color:#1c2455" title="Decide all as per the scheme rules: approve every open claim that is within the scheme; approve the due amount and reject the excess where a claim is over it" onclick="schClaimAllAsPerScheme('${s.id}','${g.pid}')">⚡ Decide all</button>`:''}${(canEd && pending>0.005)?`<button class="mini" style="color:#1f7a4d;border-color:#1f7a4d" onclick="schSettle('${s.id}','${g.pid}',${pending})">✔ Mark reimbursed</button>`:''}<button class="mini" onclick="schDistStatement('${g.pid}','${s.id}')" title="Statement for this distributor under this scheme — retailer-wise with your decisions, ready to print or send">📄 Statement</button></div></td></tr>
       <tr id="${rowId}" style="display:none;background:#fcfbf7;"><td colspan="10" style="padding:4px 10px 8px;">${schRetailerTable(gc, ent, s)}</td></tr>`;
 }
 function schDistTotalRow(T, retailers){
