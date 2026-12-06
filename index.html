@@ -6975,23 +6975,10 @@ async function ssSchemeEligibility(){
   const sch = (window.__ssSchemes||[]).find(x=>x.id===$('ss-sch').value);
   const retId = $('ss-ret').value, d = $('ss-date').value || todayISO();
   if (!sch || !retId) return null;
-  const retRow = (window.__ssRetBy||{})[retId] || {};
-  let retCat = retRow.category;
-  if (retCat === undefined){ const { data } = await db.schema('sales').from('retailers').select('name, category').eq('id', retId).maybeSingle(); retCat = data?.category; retRow.name = retRow.name || data?.name; }
-  const rName = retRow.name || 'This retailer';
-  const brands = sch.brand_ids || [], cats = sch.categories || [];
-  const slabs = (sch.slabs || []).slice().sort((a,b)=>a.min-b.min), first = slabs[0];
-  if (d < sch.date_from || d > sch.date_to) return { ok:false, msg:`Slab not completed — the bill date ${d} is outside the scheme period of ${sch.code} (${sch.date_from} to ${sch.date_to}). The scheme cannot be deducted on this bill.` };
-  if (cats.length && !cats.includes(retCat||'')) return { ok:false, msg:`Slab not completed — ${rName} (${retCat||'no category'}) is not in a retailer category covered by ${sch.code}. The scheme cannot be deducted on this bill.` };
-  const brandOf = id => (M.skus.find(k=>k.id===id)||{}).brand_id;
-  const inScheme = id => !brands.length || brands.includes(brandOf(id));
-  const { data: past } = await db.schema('sales').from('secondary_sales').select('id, sku_id, cases, sale_date').eq('retailer_id', retId).gte('sale_date', sch.date_from).lte('sale_date', d);
-  let tot = (past||[]).filter(x=>x.id !== window.__ssEditId && inScheme(x.sku_id)).reduce((t,x)=>t+Number(x.cases),0);
-  const before = tot;
-  ssLines().forEach(l=>{ if (l.sku && inScheme(l.sku)) tot += l.cases; });
-  let hit = null; slabs.forEach(sl=>{ if (tot >= sl.min) hit = sl; });
-  if (!first || !hit) return { ok:false, tot, before, msg:`Slab not completed as per the selected scheme ${sch.code} — ${rName} has lifted ${tot} case(s) of the scheme brands from ${sch.date_from} up to this bill (earlier ${before} + this bill ${tot-before}); the first slab needs ${first?first.min:0} case(s). The scheme cannot be deducted on this bill.` };
-  return { ok:true, tot, before, hit, msg:`✔ Eligible — ${tot} case(s) lifted in the scheme period up to this bill (earlier ${before} + this bill ${tot-before}) → slab ${hit.min}+ : ${hit.benefit}${hit.value?' (₹ '+inr(hit.value)+')':''}` };
+  const lines = ssLines().filter(l=>l.sku && l.cases>0).map(l=>({ sku_id: l.sku, cases: l.cases }));
+  const { data, error } = await db.schema('sales').rpc('scheme_bill_check', { p_scheme: sch.id, p_retailer: retId, p_date: d, p_lines: lines, p_exclude: window.__ssEditId || null });
+  if (error) return { ok:false, msg: error.message };
+  return { ok: !!data.ok, tot: Number(data.counted)||0, before: Number(data.prior)||0, hit: data.slab_min!=null ? { min: Number(data.slab_min), benefit: data.benefit, value: Number(data.slab_value)||0 } : null, msg: data.msg };
 }
 async function ssEligShow(){
   const el = $('ss-elig'); if (!el) return;
@@ -13951,7 +13938,7 @@ function schRefresh(){ srMode = 'sch'; srReload(); }
 async function schRenderMain(){
   const B = window.__mkB; if (!B) return;
   await loadMasters();
-  const { data: schemes, error } = await db.schema('sales').from('schemes').select('*').order('created_at',{ascending:false});
+  const { data: schemes, error } = await db.schema('sales').from('schemes').select('*').order('priority').order('created_at',{ascending:false});
   if (error){ B.innerHTML = `<div class="msg err">${esc(error.message)}</div>`; return; }
   window.__schemes = schemes||[];
   const canEd = isDir() || canMktEdit();
@@ -13963,11 +13950,14 @@ async function schRenderMain(){
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0;">${M.brands.filter(b=>b.is_active!==false).map(b=>`<label style="font-weight:normal;font-size:12.5px;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="sc-brand" value="${b.id}">${esc(b.name)}</label>`).join('')}</div>
       <div class="row2c" style="margin-top:8px;"><div><label>From date *</label><input type="date" id="sc-from" value="${todayISO()}"></div>
         <div><label>To date *</label><input type="date" id="sc-to"></div></div>
+      <div class="row2c" style="margin-top:8px;"><div><label>Order of application * <span style="font-weight:normal;font-size:11px;color:#777">(1 = applied first)</span></label><input type="number" id="sc-prio" min="1" step="1" value="${((window.__schemes||[]).length?Math.max(0,...(window.__schemes||[]).map(x=>Number(x.priority)||0)):0)+1}"></div>
+        <div><label>Reimbursement value is</label><select id="sc-basis" onchange="$('sc-slab-val').placeholder=this.value==='PER_CASE'?'₹ per case (e.g. 350)':'₹ per retailer, fixed (e.g. 2000)'"><option value="PER_RETAILER">Fixed ₹ per retailer (e.g. a free case)</option><option value="PER_CASE">₹ per case, on every counted case</option></select></div></div>
+      <p style="font-size:11.5px;color:#777;margin:4px 0 0;">When two schemes run together, the one with the lower number takes its cases first (a fixed-value scheme takes only its slab minimum, once per outlet; a per-case scheme takes all the cases it pays on) — only the <b>balance</b> counts for the next scheme. Within a scheme the highest slab reached applies, never two slabs together.</p>
       <label style="margin-top:10px;">Retailer categories covered — tick none to cover ALL categories</label>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0;">${RETAILER_CATS.map(c=>`<label style="font-weight:normal;font-size:12.5px;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="sc-cat" value="${c}">${c}</label>`).join('')}</div>
       <label style="margin-top:10px;">Case slabs — lift at least this many cases in the period → get the benefit. The ₹ value is what the retailer deducts from the distributor's bill and YOU then reimburse to the distributor.</label>
       <div class="row2c"><input type="number" id="sc-slab-min" min="1" placeholder="Minimum cases (e.g. 25)"><input type="text" id="sc-slab-ben" placeholder="Benefit (e.g. 1 case free / gift / credit note)"></div>
-      <div class="row2c" style="margin-top:8px;"><input type="number" id="sc-slab-val" min="0" placeholder="Reimbursement value ₹ per retailer (e.g. 2000)"><button class="btn ghost sm" style="padding:11px;" onclick="schAddSlab()">➕ Add slab</button></div>
+      <div class="row2c" style="margin-top:8px;"><input type="number" id="sc-slab-val" min="0" placeholder="₹ per retailer, fixed (e.g. 2000)"><button class="btn ghost sm" style="padding:11px;" onclick="schAddSlab()">➕ Add slab</button></div>
       <div id="sc-slab-list" style="margin-top:6px;"></div>
       <label>Notes (optional)</label><input type="text" id="sc-notes" placeholder="Any conditions">
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><button class="btn gold" id="sc-submit" onclick="schAnnounce()">📣 Announce scheme</button><button class="btn ghost sm" id="sc-cancel" style="display:none;" onclick="schEditCancel()">Cancel edit</button></div>
@@ -13983,8 +13973,8 @@ async function schRenderMain(){
       const bn = (s.brand_ids&&s.brand_ids.length)
         ? s.brand_ids.map(bid=>((M.brands.find(b=>b.id===bid))||{}).name||'?').join(' + ')
         : 'All brands';
-      const slabs = (s.slabs||[]).map(x=>x.min+'+ → '+x.benefit).join(' · ')||'—';
-      return `<tr><td><b>${esc(s.code)}</b></td><td>${esc(s.name)}${s.notes?'<br><span style="font-size:11px;color:#777">'+esc(s.notes)+'</span>':''}</td>
+      const slabs = (s.slabs||[]).map(x=>x.min+'+ → '+x.benefit+(Number(x.value)?' (₹'+inr(x.value)+((s.value_basis||'PER_RETAILER')==='PER_CASE'?'/case':'')+')':'')).join(' · ')||'—';
+      return `<tr><td><b>${esc(s.code)}</b><br><span style="font-size:10.5px;color:#555;background:#f1ead3;border-radius:4px;padding:1px 6px;" title="Order of application when schemes overlap">applied #${Number(s.priority)||'—'}</span><br><span style="font-size:10.5px;color:#777">${(s.value_basis||'PER_RETAILER')==='PER_CASE'?'₹ per case':'fixed ₹ / retailer'}</span></td><td>${esc(s.name)}${s.notes?'<br><span style="font-size:11px;color:#777">'+esc(s.notes)+'</span>':''}</td>
         <td style="font-size:12px;">${s.date_from}<br>→ ${s.date_to}</td><td>${esc(bn)}</td>
         <td style="font-size:12px;">${esc(cats)}</td><td style="font-size:12px;">${esc(slabs)}</td>
         <td><span class="pill ${pill}">${state}</span></td>
@@ -14002,6 +13992,7 @@ function schEdit(id){
   $('sc-name').value = s.name || '';
   document.querySelectorAll('.sc-brand').forEach(c => { c.checked = (s.brand_ids||[]).includes(c.value); });
   $('sc-from').value = s.date_from || ''; $('sc-to').value = s.date_to || '';
+  $('sc-prio').value = Number(s.priority) || 100; $('sc-basis').value = s.value_basis || 'PER_RETAILER'; $('sc-basis').dispatchEvent(new Event('change'));
   document.querySelectorAll('.sc-cat').forEach(c => { c.checked = (s.categories||[]).includes(c.value); });
   schSlabs = (s.slabs||[]).map(x => ({ min: Number(x.min), benefit: x.benefit, value: Number(x.value)||0 })); schDrawSlabs();
   $('sc-notes').value = s.notes || '';
@@ -14023,38 +14014,27 @@ function schDrawSlabs(){
     : '<span style="font-size:12px;color:#999;">No slabs yet — add at least one.</span>';
 }
 /* Shared computation: who achieved what in a scheme, the ₹ owed, and which distributor carries it. */
+/* Shared computation (v111) — comes from the database engine sales.scheme_entitlements(): schemes are applied in order of
+   priority, an earlier scheme takes its cases first and only the balance counts for the next one; highest slab reached wins. */
 async function schCompute(s){
   await loadMasters();
-  const skuBy = {}; M.skus.forEach(x=>skuBy[x.id]=x);
-  const { data: ss } = await db.schema('sales').from('secondary_sales').select('*').gte('sale_date', s.date_from).lte('sale_date', s.date_to);
-  const { data: rets } = await db.schema('sales').from('retailers').select('id,code,name,category,district');
+  const [{ data: ent, error }, { data: rets }] = await Promise.all([
+    db.schema('sales').rpc('scheme_entitlements', { p_scheme: s.id, p_retailer: null, p_as_of: null, p_extra: null, p_exclude: null }),
+    db.schema('sales').from('retailers').select('id,code,name,category,district') ]);
+  if (error) throw error;
   const retBy = {}; (rets||[]).forEach(r=>retBy[r.id]=r);
-  const catOk = r => !(s.categories&&s.categories.length) || (r && s.categories.includes(r.category));
-  const brandOk = x => !(s.brand_ids&&s.brand_ids.length) || s.brand_ids.includes((skuBy[x.sku_id]||{}).brand_id);
-  const rows = (ss||[]).filter(x => brandOk(x) && catOk(retBy[x.retailer_id]));
-  const perRet = {};
-  for (const x of rows){
-    (perRet[x.retailer_id] ??= { cases: 0, dists: {} });
-    perRet[x.retailer_id].cases += Number(x.cases);
-    const pid = x.party_id || 'none';
-    perRet[x.retailer_id].dists[pid] = (perRet[x.retailer_id].dists[pid]||0) + Number(x.cases);
+  const all = (ent||[]).map(e => ({ rid: e.retailer_id, ret: retBy[e.retailer_id], lifted: Number(e.cases_lifted)||0, prior: Number(e.cases_prior)||0, cases: Number(e.cases_counted)||0,
+    slab: e.slab_min != null ? { min: Number(e.slab_min), benefit: e.benefit, value: Number(e.slab_value)||0 } : null, mainDist: e.party_id || 'none', value: Number(e.entitlement)||0, basis: e.value_basis }));
+  const eligible = all.filter(x => x.slab);
+  const perDist = {}; let totCases = 0, totSpend = 0, totLifted = 0, totPrior = 0;
+  for (const v of all){ totCases += v.cases; totLifted += v.lifted; totPrior += v.prior; }
+  for (const v of eligible){
+    totSpend += v.value;
+    (perDist[v.mainDist] ??= { amount: 0, retailers: [] });
+    perDist[v.mainDist].amount += v.value;
+    perDist[v.mainDist].retailers.push({ rid: v.rid, name: (v.ret||{}).name||'?', cases: v.cases, value: v.value, benefit: v.slab.benefit });
   }
-  const slabFor = c => { let hit=null; for (const sl of (s.slabs||[])) if (c >= sl.min) hit = sl; return hit; };
-  const eligible = []; const perDist = {}; let totCases = 0, totSpend = 0;
-  for (const [rid, v] of Object.entries(perRet)){
-    totCases += v.cases;
-    const sl = slabFor(v.cases);
-    if (!sl) continue;
-    // the reimbursement flows through the distributor this retailer lifted the MOST cases from
-    const mainDist = Object.entries(v.dists).sort((a,b)=>b[1]-a[1])[0][0];
-    const val = Number(sl.value)||0;
-    totSpend += val;
-    eligible.push({ rid, ret: retBy[rid], cases: v.cases, slab: sl, mainDist, dists: v.dists });
-    (perDist[mainDist] ??= { amount: 0, retailers: [] });
-    perDist[mainDist].amount += val;
-    perDist[mainDist].retailers.push({ rid, name: (retBy[rid]||{}).name||'?', cases: v.cases, value: val, benefit: sl.benefit });
-  }
-  return { eligible, perDist, totCases, totSpend, retBy };
+  return { eligible, all, perDist, totCases, totSpend, totLifted, totPrior, retBy };
 }
 async function schAnnounce(){
   const name = $('sc-name').value.trim(), from = $('sc-from').value, to = $('sc-to').value;
@@ -14063,9 +14043,10 @@ async function schAnnounce(){
   if (!schSlabs.length){ say('sc-msg','Add at least one case slab.',false); return; }
   const cats = [...document.querySelectorAll('.sc-cat:checked')].map(c=>c.value);
   const brandIds = [...document.querySelectorAll('.sc-brand:checked')].map(c=>c.value);
+  const prio = Number($('sc-prio').value) || 100, basis = $('sc-basis').value || 'PER_RETAILER';
   if (window.__schEdit){
     const id = window.__schEdit;
-    const { error: eU } = await db.schema('sales').from('schemes').update({ name, brand_ids: brandIds, date_from: from, date_to: to, categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null }).eq('id', id);
+    const { error: eU } = await db.schema('sales').from('schemes').update({ name, brand_ids: brandIds, date_from: from, date_to: to, categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null, priority: prio, value_basis: basis }).eq('id', id);
     if (eU){ say('sc-msg','Could not save: '+eU.message,false); return; }
     window.__schEdit = null; schRefresh(); return;
   }
@@ -14073,7 +14054,7 @@ async function schAnnounce(){
   if (e1){ say('sc-msg', e1.message, false); return; }
   const { error } = await db.schema('sales').from('schemes').insert({
     code, name, brand_ids: brandIds, date_from: from, date_to: to,
-    categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null, status: 'ACTIVE', created_by: me.id });
+    categories: cats, slabs: schSlabs, notes: $('sc-notes').value.trim()||null, status: 'ACTIVE', created_by: me.id, priority: prio, value_basis: basis });
   if (error){ say('sc-msg','Could not announce: '+error.message,false); return; }
   schRefresh();
 }
@@ -14107,7 +14088,7 @@ async function schReport(id, mode){
     if (schRepMode==='ret'){ key = x.retailer_id; nm = r ? (r.code+' — '+r.name+(r.category?' · '+r.category:'')+(r.district?' · '+r.district:'')) : '(retailer removed)'; }
     else if (schRepMode==='district'){ key = (r&&r.district)||'(no district)'; nm = key; }
     else { key = x.party_id||'none'; nm = distName(x.party_id); }
-    (agg[key] ??= { name: nm, tot: 0, brands: {}, dists: {}, rets: {} });
+    (agg[key] ??= { key, name: nm, tot: 0, brands: {}, dists: {}, rets: {} });
     const a = agg[key], c = Number(x.cases);
     a.tot += c;
     const bn2 = brandName((skuBy[x.sku_id]||{}).brand_id);
@@ -14117,9 +14098,12 @@ async function schReport(id, mode){
   }
   const list = Object.values(agg).sort((a,b)=>b.tot-a.tot);
   const fmtMap = m => Object.entries(m).sort((a,b)=>b[1]-a[1]).map(([k,c])=>esc(k)+' ('+c+')').join(', ') || '—';
+  let ENT = null; if (schRepMode==='ret'){ try { ENT = await schCompute(s); } catch(e){ ENT = null; } }
+  const entBy = {}; if (ENT) ENT.all.forEach(x=>entBy[x.rid]=x);
+  const perCase = (s.value_basis||'PER_RETAILER')==='PER_CASE';
   const bn = (s.brand_ids&&s.brand_ids.length) ? s.brand_ids.map(bid=>brandName(bid)).join(' + ')+' (combined)' : 'All brands';
   box.innerHTML = `<div class="card" style="margin-bottom:14px;"><h3 style="font-size:15px;">📊 ${esc(s.code)} — ${esc(s.name)}</h3>
-    <p style="font-size:12px;color:#555;margin:4px 0 8px;">${s.date_from} → ${s.date_to} · ${esc(bn)} · ${(s.categories&&s.categories.length)?esc(s.categories.join(', ')):'All categories'} · figures = <b>cases lifted</b>, straight from the secondary-sales record</p>
+    <p style="font-size:12px;color:#555;margin:4px 0 8px;">${s.date_from} → ${s.date_to} · ${esc(bn)} · ${(s.categories&&s.categories.length)?esc(s.categories.join(', ')):'All categories'} · applied #${Number(s.priority)||'—'} · ${perCase?'₹ per counted case':'fixed ₹ per retailer'} · figures = <b>cases lifted</b>, straight from the secondary-sales record${ENT&&ENT.totPrior>0?` · <b>${ENT.totPrior}</b> case(s) were taken by an earlier scheme and do not count here`:''}</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       <button class="chip ${schRepMode==='ret'?'on':''}" onclick="schReport('${s.id}','ret')">Retailer-wise</button>
       <button class="chip ${schRepMode==='district'?'on':''}" onclick="schReport('${s.id}','district')">District-wise</button>
@@ -14129,16 +14113,17 @@ async function schReport(id, mode){
     <div class="table-scroll"><table><thead><tr>
       <th>${schRepMode==='ret'?'Retailer':(schRepMode==='district'?'District':'Distributor')}</th>
       <th class="amount">Cases lifted</th>
-      ${schRepMode==='ret'?'<th>Slab achieved</th>':''}
+      ${schRepMode==='ret'?'<th class="amount">Used by earlier scheme</th><th class="amount">Counted here</th><th>Slab achieved</th><th class="amount">Due ₹</th>':''}
       <th>Brand-wise</th>
       <th>${schRepMode==='dist'?'Retailers served':'Lifted from (distributor)'}</th></tr></thead><tbody>` +
     (list.map(v=>{
-      const sl = slabFor(v.tot);
+      const en = schRepMode==='ret' ? entBy[v.key] : null;
+      const sl = en ? en.slab : slabFor(v.tot);
       return `<tr><td><b>${esc(v.name)}</b></td><td class="amount"><b>${v.tot}</b></td>` +
-        (schRepMode==='ret'?`<td>${sl?('✅ '+sl.min+'+ → '+esc(sl.benefit)):'—'}</td>`:'') +
+        (schRepMode==='ret'?`<td class="amount" style="color:#999">${en&&en.prior?en.prior:'—'}</td><td class="amount"><b>${en?en.cases:v.tot}</b></td><td>${sl?('✅ '+sl.min+'+ → '+esc(sl.benefit)):'—'}</td><td class="amount">${en&&en.value?inr(en.value):'—'}</td>`:'') +
         `<td style="font-size:12px;">${fmtMap(v.brands)}</td>
          <td style="font-size:12px;">${schRepMode==='dist'?fmtMap(v.rets):fmtMap(v.dists)}</td></tr>`;
-    }).join('') || `<tr><td colspan="5" style="color:#777">No lifting recorded in this scheme's period yet — the report fills up as secondary sales (distributor → retailer) are recorded in Sales Reports &amp; Schemes → 🏪 Retailer-wise (secondary sale).</td></tr>`) +
+    }).join('') || `<tr><td colspan="8" style="color:#777">No lifting recorded in this scheme's period yet — the report fills up as secondary sales (distributor → retailer) are recorded in Sales Reports &amp; Schemes → 🏪 Retailer-wise (secondary sale).</td></tr>`) +
     '</tbody></table></div></div>';
   box.scrollIntoView({behavior:'smooth', block:'start'});
 }
@@ -14222,10 +14207,11 @@ async function schReimb(id){
       <td>${schStatusPill(g)}${g.pays.map(p=>schPayLine(p, canEd, s.id)).join('')}</td>
       <td>${(canEd && g.pending>0.005)?`<button class="mini" onclick="schSettle('${s.id}','${g.pid}',${g.pending})">✔ Mark reimbursed</button>`:''}</td></tr>`).join('')
       || '<tr><td colspan="10" style="color:#777">Nothing payable yet.</td></tr>') + '</tbody></table></div>';
-  html += `<h4 class="sec" style="margin-top:16px;">Retailers who have reached a slab (${eligible.length})</h4>
-    <div class="table-scroll"><table><thead><tr><th>Retailer</th><th class="amount">Cases lifted</th><th>Slab achieved</th><th>Lifted mainly from</th></tr></thead><tbody>` +
-    (eligible.sort((a,b)=>b.cases-a.cases).map(e=>`<tr><td><b>${esc((e.ret||{}).code||'')} — ${esc((e.ret||{}).name||'?')}</b></td><td class="amount">${e.cases}</td><td>${e.slab.min}+ → ${esc(e.slab.benefit)}</td><td style="font-size:12px;">${esc(schDistName(e.mainDist))}</td></tr>`).join('')
-      || '<tr><td colspan="4" style="color:#777">No retailer has reached a slab yet.</td></tr>') + '</tbody></table></div></div>';
+  html += `<h4 class="sec" style="margin-top:16px;">Retailers who have reached a slab (${eligible.length}) — due as per slabs: <b>₹ ${inr(eligible.reduce((t,e)=>t+e.value,0))}</b></h4>
+    <p style="font-size:11.5px;color:#777;margin:0 0 6px;">Counted = cases after any earlier scheme (lower order number) took its share. ${(s.value_basis||'PER_RETAILER')==='PER_CASE'?'Due = slab ₹ × counted cases.':'Due = the fixed slab value per retailer.'}</p>
+    <div class="table-scroll"><table><thead><tr><th>Retailer</th><th class="amount">Cases lifted</th><th class="amount">Used by earlier scheme</th><th class="amount">Counted</th><th>Slab achieved</th><th class="amount">Due ₹</th><th>Lifted mainly from</th></tr></thead><tbody>` +
+    (eligible.sort((a,b)=>b.cases-a.cases).map(e=>`<tr><td><b>${esc((e.ret||{}).code||'')} — ${esc((e.ret||{}).name||'?')}</b></td><td class="amount">${e.lifted}</td><td class="amount" style="color:#999">${e.prior||'—'}</td><td class="amount"><b>${e.cases}</b></td><td>${e.slab.min}+ → ${esc(e.slab.benefit)}</td><td class="amount">${e.value?inr(e.value):'—'}</td><td style="font-size:12px;">${esc(schDistName(e.mainDist==='none'?null:e.mainDist))}</td></tr>`).join('')
+      || '<tr><td colspan="7" style="color:#777">No retailer has reached a slab yet.</td></tr>') + '</tbody></table></div></div>';
   box.innerHTML = html;
   box.scrollIntoView({behavior:'smooth', block:'start'});
 }
@@ -14336,27 +14322,29 @@ async function schSummary(){
   let gCases = 0, gSpend = 0, gSettled = 0;
   let CL = { claims: [] }; try { CL = await schClaimsLoad(null); } catch(e){}
   for (const s of schemes){
-    const { eligible, totCases } = await schCompute(s);
+    let eligible = [], totCases = 0, totPrior = 0, totDue = 0;
+    try { const E = await schCompute(s); eligible = E.eligible; totCases = E.totCases; totPrior = E.totPrior; totDue = E.totSpend; } catch(e){}
     const totSpend = CL.claims.filter(c=>c.x.scheme_id===s.id).reduce((t,c)=>t+c.total,0);   // what distributors actually gave (₹ + free issue value)
     const settledAmt = setBy[s.id] || 0;
     gCases += totCases; gSpend += totSpend; gSettled += settledAmt;
     const today = todayISO();
     const state = s.status!=='ACTIVE' ? 'CLOSED' : (s.date_from>today ? 'UPCOMING' : (s.date_to<today ? 'ENDED' : 'LIVE'));
-    rows.push({ s, state, eligible: eligible.length, totCases, totSpend, settledAmt });
+    rows.push({ s, state, eligible: eligible.length, totCases, totPrior, totDue, totSpend, settledAmt });
   }
   box.innerHTML = `<div class="card" style="margin-bottom:14px;"><h3 style="font-size:15px;">📈 Scheme summary — spend vs sales</h3>
-    <p style="font-size:12px;color:#555;margin:4px 0 8px;">Sales gained = cases lifted by the scheme's target retailers/brands in the scheme period (from the secondary-sales record). Spend = what distributors actually gave retailers under the scheme (₹ + free issue at landed cost — basic + excise + vend fees + VAT), recorded on the secondary-sale entries. Cost per case = spend ÷ cases.</p>
+    <p style="font-size:12px;color:#555;margin:4px 0 8px;">Schemes are applied in order (#1 first): an earlier scheme takes its cases, only the balance counts for the next. Sales gained = cases counted for the scheme (after the earlier scheme's share). Due as per slabs = what the slabs entitle the retailers to. Spend = what distributors actually gave retailers under the scheme (₹ + free issue at landed cost — basic + excise + vend fees + VAT), recorded on the secondary-sale entries. Cost per case = spend ÷ cases.</p>
     <button class="mini" style="margin-bottom:8px;" onclick="$('sc-report').innerHTML=''">✕ Close report</button>
-    <div class="table-scroll"><table><thead><tr><th>Scheme</th><th>Period</th><th>Status</th><th class="amount">Retailers achieved</th><th class="amount">Sales gained (cases)</th><th class="amount">Total spend ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th><th class="amount">Cost / case ₹</th></tr></thead><tbody>` +
+    <div class="table-scroll"><table><thead><tr><th>Scheme</th><th>Period</th><th>Status</th><th class="amount">Retailers achieved</th><th class="amount">Sales gained (cases)</th><th class="amount">Due as per slabs ₹</th><th class="amount">Total spend ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th><th class="amount">Cost / case ₹</th></tr></thead><tbody>` +
     (rows.map(r=>`<tr><td><b>${esc(r.s.code)}</b><br><span style="font-size:12px;">${esc(r.s.name)}</span></td>
       <td style="font-size:12px;">${r.s.date_from}<br>→ ${r.s.date_to}</td>
       <td><span class="pill ${r.state==='LIVE'?'DELIVERED':(r.state==='UPCOMING'?'RECEIVED':(r.state==='ENDED'?'DISPATCHED':'CANCELLED'))}">${r.state}</span></td>
-      <td class="amount">${r.eligible}</td><td class="amount"><b>${r.totCases}</b></td>
+      <td class="amount">${r.eligible}</td><td class="amount"><b>${r.totCases}</b>${r.totPrior?'<br><span style="font-size:10.5px;color:#999">'+r.totPrior+' taken by an earlier scheme</span>':''}</td>
+      <td class="amount">${r.totDue?inr(r.totDue):'—'}</td>
       <td class="amount"><b>${inr(r.totSpend)}</b></td><td class="amount">${inr(r.settledAmt)}</td>
       <td class="amount">${inr(Math.max(0, r.totSpend - r.settledAmt))}</td>
       <td class="amount">${r.totCases>0 && r.totSpend>0 ? inr(Math.round(r.totSpend/r.totCases)) : '—'}</td></tr>`).join('')
-      || '<tr><td colspan="9" style="color:#777">No schemes yet.</td></tr>') +
-    (rows.length?`<tr style="background:#faf6ea;"><td><b>All schemes</b></td><td></td><td></td><td></td><td class="amount"><b>${gCases}</b></td><td class="amount"><b>${inr(gSpend)}</b></td><td class="amount"><b>${inr(gSettled)}</b></td><td class="amount"><b>${inr(Math.max(0,gSpend-gSettled))}</b></td><td></td></tr>`:'') +
+      || '<tr><td colspan="10" style="color:#777">No schemes yet.</td></tr>') +
+    (rows.length?`<tr style="background:#faf6ea;"><td><b>All schemes</b></td><td></td><td></td><td></td><td class="amount"><b>${gCases}</b></td><td class="amount"><b>${inr(rows.reduce((t,r)=>t+r.totDue,0))}</b></td><td class="amount"><b>${inr(gSpend)}</b></td><td class="amount"><b>${inr(gSettled)}</b></td><td class="amount"><b>${inr(Math.max(0,gSpend-gSettled))}</b></td><td></td></tr>`:'') +
     '</tbody></table></div></div>';
   box.scrollIntoView({behavior:'smooth', block:'start'});
 }
