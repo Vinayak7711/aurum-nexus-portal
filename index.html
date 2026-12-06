@@ -14080,12 +14080,12 @@ async function schReport(id, mode){
   const brandOk = x => !(s.brand_ids&&s.brand_ids.length) || s.brand_ids.includes((skuBy[x.sku_id]||{}).brand_id);
   const rows = (ss||[]).filter(x => brandOk(x) && catOk(retBy[x.retailer_id]));
   const slabFor = cases => { let hit = null; for (const sl of (s.slabs||[])) if (cases >= sl.min) hit = sl; return hit; };
-  const distName = pid => { const p = M.parties.find(x=>x.id===pid); return p ? (p.code+' — '+p.name) : '(not recorded)'; };
+  const distName = pid => { const p = M.parties.find(x=>x.id===pid); return p ? p.name : '(not recorded)'; };
   const agg = {};
   for (const x of rows){
     const r = retBy[x.retailer_id];
     let key, nm;
-    if (schRepMode==='ret'){ key = x.retailer_id; nm = r ? (r.code+' — '+r.name+(r.category?' · '+r.category:'')+(r.district?' · '+r.district:'')) : '(retailer removed)'; }
+    if (schRepMode==='ret'){ key = x.retailer_id; nm = r ? `<b>${esc(r.name)}</b>${r.category?'<br><span style="font-size:11px;color:#777;font-weight:400">'+esc(r.category)+'</span>':''}` : '(retailer removed)'; }
     else if (schRepMode==='district'){ key = (r&&r.district)||'(no district)'; nm = key; }
     else { key = x.party_id||'none'; nm = distName(x.party_id); }
     (agg[key] ??= { key, name: nm, tot: 0, brands: {}, dists: {}, rets: {} });
@@ -14110,19 +14110,19 @@ async function schReport(id, mode){
       <button class="chip ${schRepMode==='dist'?'on':''}" onclick="schReport('${s.id}','dist')">Distributor-wise</button>
       <button class="mini" onclick="$('sc-report').innerHTML=''">✕ Close report</button>
     </div>
-    <div class="table-scroll"><table><thead><tr>
+    <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;">${schRepMode==='ret'?'<colgroup><col style="width:22%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:17%"><col style="width:9%"><col style="width:13%"><col style="width:14%"></colgroup>':'<colgroup><col style="width:30%"><col style="width:12%"><col style="width:29%"><col style="width:29%"></colgroup>'}<thead><tr>
       <th>${schRepMode==='ret'?'Retailer':(schRepMode==='district'?'District':'Distributor')}</th>
       <th class="amount">Cases lifted</th>
-      ${schRepMode==='ret'?'<th class="amount">Used by earlier scheme</th><th class="amount">Counted here</th><th>Slab achieved</th><th class="amount">Due ₹</th>':''}
+      ${schRepMode==='ret'?'<th class="amount">Earlier scheme</th><th class="amount">Counted</th><th>Slab achieved</th><th class="amount">Due ₹</th>':''}
       <th>Brand-wise</th>
-      <th>${schRepMode==='dist'?'Retailers served':'Lifted from (distributor)'}</th></tr></thead><tbody>` +
+      <th>${schRepMode==='dist'?'Retailers served':'Lifted from'}</th></tr></thead><tbody>` +
     (list.map(v=>{
       const en = schRepMode==='ret' ? entBy[v.key] : null;
       const sl = en ? en.slab : slabFor(v.tot);
-      return `<tr><td><b>${esc(v.name)}</b></td><td class="amount"><b>${v.tot}</b></td>` +
-        (schRepMode==='ret'?`<td class="amount" style="color:#999">${en&&en.prior?en.prior:'—'}</td><td class="amount"><b>${en?en.cases:v.tot}</b></td><td>${sl?('✅ '+sl.min+'+ → '+esc(sl.benefit)):'—'}</td><td class="amount">${en&&en.value?inr(en.value):'—'}</td>`:'') +
-        `<td style="font-size:12px;">${fmtMap(v.brands)}</td>
-         <td style="font-size:12px;">${schRepMode==='dist'?fmtMap(v.rets):fmtMap(v.dists)}</td></tr>`;
+      return `<tr><td>${schRepMode==='ret'?v.name:'<b>'+esc(v.name)+'</b>'}</td><td class="amount"><b>${v.tot}</b></td>` +
+        (schRepMode==='ret'?`<td class="amount" style="color:#999">${en&&en.prior?en.prior:'—'}</td><td class="amount"><b>${en?en.cases:v.tot}</b></td><td>${sl?('✅ <b>'+sl.min+'+</b> → '+esc(sl.benefit)):'<span style="color:#999">not reached</span>'}</td><td class="amount">${en&&en.value?inr(en.value):'—'}</td>`:'') +
+        `<td style="font-size:11.5px;color:#555;">${fmtMap(v.brands)}</td>
+         <td style="font-size:11.5px;color:#555;">${schRepMode==='dist'?fmtMap(v.rets):fmtMap(v.dists)}</td></tr>`;
     }).join('') || `<tr><td colspan="8" style="color:#777">No lifting recorded in this scheme's period yet — the report fills up as secondary sales (distributor → retailer) are recorded in Sales Reports &amp; Schemes → 🏪 Retailer-wise (secondary sale).</td></tr>`) +
     '</tbody></table></div></div>';
   box.scrollIntoView({behavior:'smooth', block:'start'});
