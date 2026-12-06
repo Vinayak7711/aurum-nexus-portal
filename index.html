@@ -13965,7 +13965,7 @@ async function schRenderMain(){
       <div id="sc-msg"></div></div>`;
   }
   html += '<div id="sc-report"></div>';
-  html += `<h4 class="sec">Schemes &nbsp;<button class="btn ghost sm" onclick="window.__schAllOpen=false;schSummary()">📈 Summary report — spend vs sales, all schemes</button> <button class="btn ghost sm" onclick="schAllReimb()">💰 Distributor reimbursements — all schemes</button></h4><div class="table-scroll"><table><thead><tr><th>Code</th><th>Scheme</th><th>Period</th><th>Brand</th><th>Categories</th><th>Slabs</th><th>Status</th><th></th></tr></thead><tbody>` +
+  html += `<h4 class="sec">Schemes &nbsp;<button class="btn ghost sm" onclick="window.__schAllOpen=false;schSummary()">📈 Summary report — spend vs sales, all schemes</button> <button class="btn ghost sm" onclick="schAllReimb()">💰 Distributor reimbursements — all schemes</button> <button class="mini" onclick="schExportCsv('sc-list','Scheme master')" title="The scheme list as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button> <button class="mini" onclick="schPrintReport('sc-list','Scheme master')">🖨 Print / save PDF</button></h4><div id="sc-list"><div class="table-scroll"><table><thead><tr><th>Code</th><th>Scheme</th><th>Period</th><th>Brand</th><th>Categories</th><th>Slabs</th><th>Status</th><th></th></tr></thead><tbody>` +
     ((schemes||[]).map(s=>{
       const today = todayISO();
       const state = s.status!=='ACTIVE' ? 'CLOSED' : (s.date_from>today ? 'UPCOMING' : (s.date_to<today ? 'ENDED' : 'LIVE'));
@@ -13980,7 +13980,7 @@ async function schRenderMain(){
         <td style="font-size:12px;">${esc(cats)}</td><td style="font-size:12px;">${esc(slabs)}</td>
         <td><span class="pill ${pill}">${state}</span></td>
         <td style="white-space:nowrap;"><button class="mini" onclick="schReport('${s.id}')">📊 Performance</button> <button class="mini" onclick="window.__schAllOpen=false;schReimb('${s.id}')">💰 Reimbursement</button> ${canEd?`<button class="mini" onclick="schEdit('${s.id}')" title="Change the name, brands, dates, categories, slabs or notes of this scheme">✏️ Edit</button> <button class="mini" onclick="schToggle('${s.id}','${s.status==='ACTIVE'?'CLOSED':'ACTIVE'}')">${s.status==='ACTIVE'?'Close':'Reopen'}</button> `:''}${dirDelBtn('sales','schemes', s.id, s.name, "schRefresh()")}</td></tr>`;
-    }).join('') || '<tr><td colspan="8" style="color:#777">No schemes announced yet' + (canEd?' — announce the first one above.':'.') + '</td></tr>') + '</tbody></table></div>';
+    }).join('') || '<tr><td colspan="8" style="color:#777">No schemes announced yet' + (canEd?' — announce the first one above.':'.') + '</td></tr>') + '</tbody></table></div></div>';
   B.innerHTML = html;
   schSlabs = []; schDrawSlabs();
   if (window.__schEdit){ const id = window.__schEdit; window.__schEdit = null; schEdit(id); }
@@ -14112,7 +14112,7 @@ async function schReport(id, mode){
       <button class="chip ${schRepMode==='ret'?'on':''}" onclick="schReport('${s.id}','ret')">Retailer-wise</button>
       <button class="chip ${schRepMode==='district'?'on':''}" onclick="schReport('${s.id}','district')">District-wise</button>
       <button class="chip ${schRepMode==='dist'?'on':''}" onclick="schReport('${s.id}','dist')">Distributor-wise</button>
-      <button class="mini" onclick="$('sc-report').innerHTML=''">✕ Close report</button>
+      <button class="mini" onclick="$('sc-report').innerHTML=''">✕ Close report</button> <button class="mini" onclick="schExportCsv()" title="Every table of this report as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button> <button class="mini" onclick="schPrintReport()" title="Print or save as PDF">🖨 Print / save PDF</button>
     </div>
     <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;">${schRepMode==='ret'?'<colgroup><col style="width:18%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:19%"><col style="width:9%"><col style="width:17%"><col style="width:16%"></colgroup>':'<colgroup><col style="width:30%"><col style="width:12%"><col style="width:29%"><col style="width:29%"></colgroup>'}<thead><tr>
       <th>${schRepMode==='ret'?'Retailer':(schRepMode==='district'?'District':'Distributor')}</th>
@@ -14201,7 +14201,7 @@ async function schReimb(id){
     <p style="font-size:12px;color:#555;margin:4px 0 8px;">${s.date_from} → ${s.date_to} · ${ended?'Scheme has ended.':'⚠ Scheme is still running — more claims can come in until '+s.date_to+'.'}<br>
     How it works: the distributor gives the retailer the scheme benefit on its bill (recorded on the secondary-sale entry — ₹ or free issue), and <b>we reimburse the distributor</b>. Free issue is valued at the bill SKU's <b>landed cost</b> — basic + excise duty + vend fees + VAT.<br>
     <b>✔ Mark reimbursed</b> (Directors or Pradeep only) deducts the amount from the distributor's <b>basic payable to MMC</b> (oldest bill first) — see MMC Accounts &amp; Distributor Outstanding → Distributor ledger.</p>
-    <button class="mini" style="margin-bottom:8px;" onclick="$('sc-report').innerHTML=''">✕ Close report</button>
+    <button class="mini" style="margin-bottom:8px;" onclick="$('sc-report').innerHTML=''">✕ Close report</button> <button class="mini" onclick="schExportCsv()" title="Every table of this report as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button> <button class="mini" onclick="schPrintReport()" title="Print or save as PDF">🖨 Print / save PDF</button>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px;">
       <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">Retailers covered</div><div style="font-size:15px;font-weight:700;">${new Set(C.claims.map(c=>c.x.retailer_id)).size} <span style="font-size:10.5px;color:#777;font-weight:400">/ ${eligible.length} reached a slab</span></div></div>
       <div class="card" style="flex:1;min-width:130px;text-align:center;padding:8px;"><div style="font-size:10.5px;color:#777">₹ deducted on bills</div><div style="font-size:15px;font-weight:700;">₹ ${inr(T.cash)}</div></div>
@@ -14293,6 +14293,50 @@ async function schUndo(id, schemeId){
   if (error){ alert('Could not undo: ' + error.message); return; }
   if (window.__schAllOpen) await schAllReimb(); else await schReimb(schemeId);
 }
+/* ---- Export / print of whatever report is open in the Scheme master (v114) ---- */
+function schReportTitle(root){ const h = root.querySelector('h3, h4'); return (h ? h.textContent : 'Scheme report').replace(/\s+/g,' ').trim(); }
+function schExportCsv(rootId, title){
+  const root = $(rootId || 'sc-report'); if (!root || !root.innerText.trim()){ alert('Open a report first.'); return; }
+  const esc1 = v => '"' + String(v==null?'':v).replace(/\s+/g,' ').trim().replace(/"/g,'""') + '"';
+  const L = [esc1(title || schReportTitle(root)), esc1('Aurum Spirits India Limited · exported ' + new Date().toLocaleString('en-IN')), ''];
+  // tiles (summary figures) first
+  const tiles = [...root.querySelectorAll(':scope .card .card, :scope > .card > div > .card')].filter(t=>t.children.length>=2 && t.querySelector('div'));
+  const seen = new Set();
+  tiles.forEach(t=>{ const d=[...t.children].map(x=>x.textContent.replace(/\s+/g,' ').trim()); if (d.length>=2 && !seen.has(t)){ seen.add(t); L.push([esc1(d[0]), esc1(d.slice(1).join(' '))].join(',')); } });
+  if (tiles.length) L.push('');
+  // every table, in order; a section heading before each when one precedes it
+  root.querySelectorAll('table').forEach(tb=>{
+    let h = tb.closest('details')?.querySelector('summary') || tb.closest('.card')?.querySelector('h4,h3');
+    let hd = tb.previousElementSibling; while (hd && !/^H[1-6]$/.test(hd.tagName)) hd = hd.previousElementSibling;
+    const label = (hd || h) ? (hd || h).textContent.replace(/\s+/g,' ').trim() : '';
+    if (label) L.push(esc1(label));
+    tb.querySelectorAll('tr').forEach(tr=>{
+      const cells = [...tr.children].filter(td=>!td.querySelector('table')).map(td=>{ const c = td.cloneNode(true); c.querySelectorAll('button, a[href="#"], summary, details').forEach(x=>x.remove()); c.querySelectorAll('br').forEach(b=>b.replaceWith(' · ')); return esc1(c.textContent); });
+      if (cells.length && cells.some(c=>c!=='""')) L.push(cells.join(','));
+    });
+    L.push('');
+  });
+  const blob = new Blob(['\ufeff' + L.join('\n')], { type:'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = (title || schReportTitle(root)).replace(/[^A-Za-z0-9₹ _-]+/g,' ').trim().replace(/\s+/g,'-').slice(0,80) + '-' + todayISO() + '.csv'; a.click();
+}
+function schPrintReport(rootId, title){
+  const root = $(rootId || 'sc-report'); if (!root || !root.innerText.trim()){ alert('Open a report first.'); return; }
+  const c = root.cloneNode(true);
+  c.querySelectorAll('button, a[href="#"]').forEach(x=>x.remove());
+  c.querySelectorAll('tr[style*="display:none"], tr[style*="display: none"]').forEach(tr=>{ tr.style.display=''; });
+  c.querySelectorAll('details').forEach(d=>{ d.open = true; });
+  c.querySelectorAll('select').forEach(sel=>{ const sp=document.createElement('span'); sp.textContent = sel.options[sel.selectedIndex]?.text||''; sel.replaceWith(sp); });
+  const w = window.open('', '_blank');
+  w.document.write(`<html><head><title>${esc(title || schReportTitle(root))}</title><style>
+    body{font-family:Arial,sans-serif;font-size:11px;margin:16px;color:#111} h1{font-size:15px;margin:0 0 2px} .sub{font-size:11px;color:#555;margin:0 0 10px}
+    h3,h4{font-size:12.5px;margin:12px 0 4px} p{margin:4px 0} table{border-collapse:collapse;width:100%;margin:4px 0 10px;page-break-inside:auto} tr{page-break-inside:avoid}
+    th,td{border:1px solid #bbb;padding:3px 5px;text-align:left;vertical-align:top;font-size:10.5px} th{background:#eee} td.amount,th.amount{text-align:right}
+    .card{border:1px solid #ddd;border-radius:6px;padding:8px;margin:6px 0} .card .card{display:inline-block;min-width:110px;margin:3px;padding:6px;text-align:center}
+    .pill{border:1px solid #999;border-radius:8px;padding:0 5px;font-size:9.5px} summary{font-weight:600} @page{size:landscape;margin:10mm}</style></head><body>
+    <h1>AURUM SPIRITS INDIA LIMITED — ${esc(title || schReportTitle(root))}</h1><p class="sub">Printed ${new Date().toLocaleString('en-IN')}</p>${c.innerHTML}</body></html>`);
+  w.document.close(); setTimeout(()=>w.print(), 500);
+}
 /* ---- Every distributor, every scheme: claimed vs reimbursed vs pending (v113 — scheme-wise, then distributor-wise, retailers on demand) ---- */
 function schFreeSummary(claims){
   // "DC-180-PET × 6 cs, FROST91-90-PET × 12 btl" instead of one line per bill
@@ -14360,7 +14404,7 @@ async function schAllReimb(){
   });
   box.innerHTML = `<div class="card" style="margin-bottom:14px;"><h3 style="font-size:15px;">💰 Distributor reimbursements — scheme-wise</h3>
     <p style="font-size:12px;color:#555;margin:4px 0 8px;">For every scheme: which distributors gave the benefit to retailers on their bills (₹ deducted, or free cases valued at landed cost), how many retailers were covered, and what you owe each distributor. "Due as per slabs" is what the scheme rules entitle the retailers to — if distributors claimed more, it turns red. <b>✔ Mark reimbursed</b> (Directors or Pradeep only) deducts the amount from that distributor's basic payable to MMC. Open "retailer-wise" under a distributor to see every retailer and bill.</p>
-    <button class="mini" style="margin-bottom:8px;" onclick="window.__schAllOpen=false;$('sc-report').innerHTML=''">✕ Close report</button>
+    <button class="mini" style="margin-bottom:8px;" onclick="window.__schAllOpen=false;$('sc-report').innerHTML=''">✕ Close report</button> <button class="mini" onclick="schExportCsv()" title="Every table of this report as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button> <button class="mini" onclick="schPrintReport()" title="Print or save as PDF">🖨 Print / save PDF</button>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px;">
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">To reimburse — all schemes</div><div style="font-size:17px;font-weight:700;">₹ ${inr(G.total)}</div></div>
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">Reimbursed</div><div style="font-size:17px;font-weight:700;color:#1a7f37">₹ ${inr(G.paid)}</div></div>
@@ -14391,7 +14435,7 @@ async function schSummary(){
   }
   box.innerHTML = `<div class="card" style="margin-bottom:14px;"><h3 style="font-size:15px;">📈 Scheme summary — spend vs sales</h3>
     <p style="font-size:12px;color:#555;margin:4px 0 8px;">Schemes are applied in order (#1 first): an earlier scheme takes its cases, only the balance counts for the next. Sales gained = cases counted for the scheme (after the earlier scheme's share). Due as per slabs = what the slabs entitle the retailers to. Spend = what distributors actually gave retailers under the scheme (₹ + free issue at landed cost — basic + excise + vend fees + VAT), recorded on the secondary-sale entries. Cost per case = spend ÷ cases.</p>
-    <button class="mini" style="margin-bottom:8px;" onclick="$('sc-report').innerHTML=''">✕ Close report</button>
+    <button class="mini" style="margin-bottom:8px;" onclick="$('sc-report').innerHTML=''">✕ Close report</button> <button class="mini" onclick="schExportCsv()" title="Every table of this report as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button> <button class="mini" onclick="schPrintReport()" title="Print or save as PDF">🖨 Print / save PDF</button>
     <div class="table-scroll"><table><thead><tr><th>Scheme</th><th>Period</th><th>Status</th><th class="amount">Retailers achieved</th><th class="amount">Sales gained (cases)</th><th class="amount">Due as per slabs ₹</th><th class="amount">Total spend ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th><th class="amount">Cost / case ₹</th></tr></thead><tbody>` +
     (rows.map(r=>`<tr><td><b>${esc(r.s.code)}</b><br><span style="font-size:12px;">${esc(r.s.name)}</span></td>
       <td style="font-size:12px;">${r.s.date_from}<br>→ ${r.s.date_to}</td>
