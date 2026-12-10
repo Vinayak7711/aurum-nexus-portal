@@ -4584,6 +4584,82 @@ async function saveMcActual(structId){
 }
 
 /* ================= MODULE 2: MANUFACTURING ================= */
+/* ---- ENA owed to MMC and ENA transfer notes (v123) ---- */
+async function enaTransferDecide(id, approve, back){
+  const note = prompt(approve ? 'Approve this ENA transfer note? The quantity is returned to MMC from our stock in their custody and the loan is squared.\nNote (optional):' : 'Reject this ENA transfer note?\nReason (optional):', '');
+  if (note === null) return;
+  const { error } = await db.schema('mfg').rpc('rm_transfer_decide', { p_id: id, p_approve: !!approve, p_note: note || null });
+  if (error){ alert('Could not update: ' + error.message); return; }
+  if (back === 'appr') acctTab('appr'); else mfgTab('fg');
+}
+async function enaTransferRaise(qty){
+  const E = window.__enaItem; if (!E) return;
+  const v = prompt('Raise an ENA transfer note to return ENA to MMC.\nLitres to return (owed: ' + qty + ' L):', String(qty));
+  if (v === null) return; const q = Number(v); if (!(q > 0)){ alert('Enter the litres.'); return; }
+  const { error } = await db.schema('mfg').rpc('rm_transfer_raise_manual', { p_item: E.id, p_qty: q, p_note: 'Raised by the Director from the ENA tank' });
+  if (error){ alert('Could not raise the note: ' + error.message); return; }
+  mfgTab('fg');
+}
+async function enaNotesView(){
+  const E = window.__enaItem; if (!E) return;
+  const MF = db.schema('mfg');
+  const [{ data: loans }, { data: notes }] = await Promise.all([
+    MF.from('v_rm_mmc_loans').select('*').eq('rm_item_id', E.id).order('loan_date',{ascending:false}).order('created_at',{ascending:false}).limit(200),
+    MF.from('v_rm_transfer_notes').select('*').eq('rm_item_id', E.id).order('created_at',{ascending:false}).limit(200) ]);
+  const L = v => (Math.round(Number(v||0)*1000)/1000).toLocaleString('en-IN');
+  const canAppr = canFinApprove() || isDir();
+  apprModal('🛢 ENA — owed to MMC & transfer notes', `
+    <p style="font-size:12.5px;margin:0 0 8px;">Our ENA at MMC: <b>${L(E.bal)} L</b> · borrowed from MMC and still owed: <b style="color:${E.owed>0.0005?'#b3261e':'#1a7f37'}">${L(E.owed)} L</b> · net position: <b>${E.net<0?'−':''}${L(Math.abs(E.net))} L</b></p>
+    <h4 class="sec" style="margin:8px 0 4px;">ENA taken from MMC's own stock while blending</h4>
+    <div class="table-scroll"><table class="mkt-fit" style="font-size:12px;"><thead><tr><th>Date</th><th>Blend</th><th class="amount">Litres</th></tr></thead><tbody>
+      ${(loans||[]).map(l=>`<tr><td>${schDMY(l.loan_date)}</td><td>${esc(l.blend_no||'—')}${l.blend_name?' · '+esc(l.blend_name):''}${l.tank?' ('+tankLabel(l.tank)+')':''}</td><td class="amount" style="color:#b3261e;font-weight:700">${L(l.qty)}</td></tr>`).join('') || '<tr><td colspan="3" style="color:#777">Nothing borrowed — every blend was made from our own ENA.</td></tr>'}
+    </tbody></table></div>
+    <h4 class="sec" style="margin:10px 0 4px;">ENA transfer notes — returning ENA to MMC</h4>
+    <div class="table-scroll"><table class="mkt-fit" style="font-size:12px;"><thead><tr><th>Note</th><th>Raised</th><th class="amount">Litres</th><th>Status</th><th></th></tr></thead><tbody>
+      ${(notes||[]).map(n=>`<tr><td><b>${esc(n.note_no)}</b>${n.received_on?'<br><span style="font-size:10.5px;color:#777">on purchase received '+schDMY(n.received_on)+(n.challan_no?' · ch. '+esc(n.challan_no):'')+'</span>':''}</td><td>${schDMY(String(n.created_at).slice(0,10))}<br><span style="font-size:10.5px;color:#777">${esc(n.created_by_name||'auto')}</span></td><td class="amount" style="font-weight:700">${L(n.qty)}</td><td><span class="pill ${n.status==='APPROVED'?'DELIVERED':(n.status==='REJECTED'?'CANCELLED':'RECEIVED')}">${n.status}</span>${n.decided_at?'<br><span style="font-size:10.5px;color:#777">'+schDMY(String(n.decided_at).slice(0,10))+(n.decided_by_name?' · '+esc(n.decided_by_name):'')+'</span>':''}</td>
+        <td style="white-space:nowrap"><button class="mini" onclick="enaTransferPrint('${n.id}')">🖨 Print</button>${n.status==='PENDING'&&canAppr?` <button class="mini" style="color:#1a7f37" onclick="apprModalClose();enaTransferDecide('${n.id}',true)">✔ Approve</button> <button class="mini" style="color:#b3261e" onclick="apprModalClose();enaTransferDecide('${n.id}',false)">✖ Reject</button>`:''}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#777">No transfer note yet — one is raised automatically when ENA is purchased while something is owed to MMC.</td></tr>'}
+    </tbody></table></div>
+    <div style="margin-top:10px;display:flex;gap:6px;flex-wrap:wrap;">${E.owed>0.0005?'<button class="btn ghost sm" onclick="enaOwedPrint()">🖨 Print the owed-to-MMC note</button>':''}</div>`);
+  const b2 = document.querySelector('#appr-modal > div'); if (b2) b2.style.maxWidth = '760px';
+}
+function enaPrintWin(title, body){
+  const w = window.open('', '_blank');
+  w.document.write(`<html><head><title>${esc(title)}</title><style>body{font-family:Arial,sans-serif;font-size:12.5px;color:#111;margin:22px} h1{font-size:17px;margin:0} h2{font-size:13px;margin:2px 0 14px;font-weight:normal;color:#444}
+    table{border-collapse:collapse;width:100%;margin:8px 0} th,td{border:1px solid #bbb;padding:6px 8px;text-align:left;vertical-align:top} th{background:#efefef} td.amount,th.amount{text-align:right} .big{font-size:22px;font-weight:700;margin:10px 0}
+    .sig{margin-top:40px;display:flex;justify-content:space-between} .sig div{width:40%;border-top:1px solid #333;padding-top:6px;font-size:11.5px} .muted{color:#666;font-size:11px} @page{margin:14mm}</style></head><body>${body}
+    <div class="sig"><div>For Aurum Spirits India Limited</div><div>Received / acknowledged — MMC</div></div>
+    <p class="muted" style="margin-top:20px;">Generated from Aurum Nexus on ${new Date().toLocaleString('en-IN')}.</p></body></html>`);
+  w.document.close(); setTimeout(()=>w.print(), 500);
+}
+async function enaTransferPrint(id){
+  const { data: n } = await db.schema('mfg').from('v_rm_transfer_notes').select('*').eq('id', id).maybeSingle(); if (!n){ alert('Note not found.'); return; }
+  const { data: loans } = await db.schema('mfg').from('v_rm_mmc_loans').select('*').eq('rm_item_id', n.rm_item_id).order('loan_date').limit(200);
+  const L = v => (Math.round(Number(v||0)*1000)/1000).toLocaleString('en-IN');
+  enaPrintWin(n.note_no + ' — ENA transfer note', `<h1>AURUM SPIRITS INDIA LIMITED</h1><h2>ENA transfer note — return of ENA to MMC · <b>${esc(n.note_no)}</b> · ${schDMY(String(n.created_at).slice(0,10))} · status ${esc(n.status)}</h2>
+    <table><tr><th style="width:34%">Material</th><td>${esc(n.item_code)} — ${esc(n.item_name)}</td></tr>
+      <tr><th>Quantity transferred to MMC</th><td class="big">${L(n.qty)} ${esc(n.unit||'L')}</td></tr>
+      <tr><th>Against purchase</th><td>${n.received_on ? 'Received on ' + schDMY(n.received_on) + (n.challan_no?' · challan '+esc(n.challan_no):'') + (n.invoice_no?' · invoice '+esc(n.invoice_no):'') : '—'}</td></tr>
+      <tr><th>Reason</th><td>Return of ENA lent by MMC from their own stock for our blends (${esc(n.note||'')}).</td></tr>
+      <tr><th>Raised by</th><td>${esc(n.created_by_name||'automatic')}</td></tr>
+      <tr><th>Approval</th><td>${n.status==='PENDING' ? 'Awaiting approval' : esc(n.status) + (n.decided_at ? ' on ' + schDMY(String(n.decided_at).slice(0,10)) : '') + (n.decided_by_name ? ' by ' + esc(n.decided_by_name) : '') + (n.decision_note ? ' — ' + esc(n.decision_note) : '')}</td></tr></table>
+    <h3 style="font-size:12.5px;margin:14px 0 4px;">ENA taken from MMC's stock (the loan this note squares)</h3>
+    <table><thead><tr><th>Date</th><th>Blend</th><th class="amount">Litres</th></tr></thead><tbody>${(loans||[]).map(l=>`<tr><td>${schDMY(l.loan_date)}</td><td>${esc(l.blend_no||'—')}${l.blend_name?' · '+esc(l.blend_name):''}${l.tank?' ('+tankLabel(l.tank)+')':''}</td><td class="amount">${L(l.qty)}</td></tr>`).join('')||'<tr><td colspan="3">—</td></tr>'}
+      <tr><th colspan="2">Total borrowed</th><th class="amount">${L((loans||[]).reduce((t,l)=>t+Number(l.qty||0),0))}</th></tr></tbody></table>`);
+}
+async function enaOwedPrint(){
+  const E = window.__enaItem; if (!E) return;
+  const [{ data: loans }, { data: notes }] = await Promise.all([
+    db.schema('mfg').from('v_rm_mmc_loans').select('*').eq('rm_item_id', E.id).order('loan_date').limit(200),
+    db.schema('mfg').from('v_rm_transfer_notes').select('*').eq('rm_item_id', E.id).eq('status','APPROVED').order('decided_at').limit(200) ]);
+  const L = v => (Math.round(Number(v||0)*1000)/1000).toLocaleString('en-IN');
+  const bor = (loans||[]).reduce((t,l)=>t+Number(l.qty||0),0), ret = (notes||[]).reduce((t,n)=>t+Number(n.qty||0),0);
+  enaPrintWin('ENA owed to MMC', `<h1>AURUM SPIRITS INDIA LIMITED</h1><h2>ENA borrowed from MMC — to be reimbursed · as on ${schDMY(todayISO())}</h2>
+    <div class="big" style="color:#b3261e">${L(bor-ret)} L owed to MMC</div>
+    <table><thead><tr><th>Date</th><th>Blend made with MMC's ENA</th><th class="amount">Litres borrowed</th></tr></thead><tbody>${(loans||[]).map(l=>`<tr><td>${schDMY(l.loan_date)}</td><td>${esc(l.blend_no||'—')}${l.blend_name?' · '+esc(l.blend_name):''}${l.tank?' ('+tankLabel(l.tank)+')':''}</td><td class="amount">${L(l.qty)}</td></tr>`).join('')}
+      <tr><th colspan="2">Total borrowed</th><th class="amount">${L(bor)}</th></tr>${(notes||[]).map(n=>`<tr><td>${schDMY(String(n.decided_at||n.created_at).slice(0,10))}</td><td>Returned to MMC — ${esc(n.note_no)}</td><td class="amount" style="color:#1a7f37">− ${L(n.qty)}</td></tr>`).join('')}
+      <tr><th colspan="2">Balance owed to MMC</th><th class="amount" style="color:#b3261e">${L(bor-ret)}</th></tr></tbody></table>
+    <p class="muted">This quantity is returned to MMC from the next ENA purchase through an ENA transfer note, once approved.</p>`);
+}
 // Awaited on purpose: openProd() opens this section and then switches to the
 // targets tab, and an unawaited FG load would land in the body afterwards.
 async function openMfg(){ await loadMasters(); await mfgTab('fg'); show('mfg'); }
@@ -4648,32 +4724,35 @@ async function mfgTab(which){
             : 'nothing in the tank — ready for the ' + ordN(nextNo) + ' blend (record it under Production report → Blend-wise production)'}</div></div>`;
       }).join('');
     } catch(e){ tankTiles = ''; }
-    // the ENA tank: Extra Neutral Alcohol in MMC custody — every receipt, issue to MMC and blend consumption of the raw material ENA (Raw material tab)   v122
+    // the ENA tank (v123): ENA in MMC custody. Blends may draw more than we hold — the shortfall is MMC's own ENA lent to us and
+    // shows as a minus; a purchase raises an ENA transfer note (pending approval) and, once approved, the quantity goes back to MMC.
     let enaTile = '';
     try {
-      const { data: items } = await MF.from('rm_items').select('id, code, name, unit').or('code.eq.ENA,name.ilike.%neutral alcohol%').limit(5);
+      const { data: items } = await MF.from('v_rm_stock').select('*').or('code.eq.ENA,mmc_lends.eq.true').limit(5);
       const ena = (items||[]).find(i => String(i.code).toUpperCase() === 'ENA') || (items||[])[0];
       if (ena){
-        const [{ data: st }, { data: sr }, { data: rc }, { data: is }, { data: bu }] = await Promise.all([
-          MF.from('v_rm_stock').select('issued, consumed, balance, moved_to_asset').eq('rm_item_id', ena.id).maybeSingle(),
-          MF.from('v_rm_store').select('received, issued_to_mmc, store_balance').eq('rm_item_id', ena.id).maybeSingle(),
-          MF.from('rm_receipts').select('received_on, qty').eq('rm_item_id', ena.id).order('received_on',{ascending:false}).order('created_at',{ascending:false}).limit(1),
-          MF.from('rm_issues').select('issue_date, qty').eq('rm_item_id', ena.id).order('issue_date',{ascending:false}).order('created_at',{ascending:false}).limit(1),
-          MF.from('blend_rm').select('blend_id, qty').eq('rm_item_id', ena.id).limit(2000)
-        ]);
-        let blendBy = {}; const bids = [...new Set((bu||[]).map(x=>x.blend_id))];
-        if (bids.length){ const { data: bl2 } = await MF.from('blends').select('id, blend_no, blend_date, blend_name, tank, created_at').in('id', bids.slice(0,500)); (bl2||[]).forEach(b=>blendBy[b.id]=b); }
+        const { data: notes } = await MF.from('v_rm_transfer_notes').select('*').eq('rm_item_id', ena.rm_item_id).order('created_at',{ascending:false}).limit(20);
+        const { data: sr } = await MF.from('v_rm_store').select('store_balance').eq('rm_item_id', ena.rm_item_id).maybeSingle();
         const L = v => (Math.round(Number(v||0) * 1000) / 1000).toLocaleString('en-IN');
-        const atMmc = Number((st||{}).balance||0), inStore = Number((sr||{}).store_balance||0);
-        const lastRc = (rc||[])[0], lastIs = (is||[])[0];
-        const uses = (bu||[]).map(x=>({ qty:x.qty, blends: blendBy[x.blend_id] })).filter(x=>x.blends).sort((a,b)=>(String(b.blends.blend_date)+String(b.blends.created_at)).localeCompare(String(a.blends.blend_date)+String(a.blends.created_at))); const lastUse = uses[0];
-        enaTile = `<div class="stat" style="cursor:pointer;min-width:0;overflow-wrap:anywhere;border:1.5px solid #8a6d1d;background:#fffdf5;" title="Open the raw-material stock — ENA receipts, issues to MMC and consumption" onclick="mfgTab('rm')">
-          <div class="n" style="font-size:20px;${atMmc < 0 ? 'color:#b3261e;' : ''}">${L(atMmc)} L</div>
+        const bal = Number(ena.balance||0), owed = Number(ena.owed_to_mmc||0), net = Math.round((bal - owed)*1000)/1000, inStore = Number((sr||{}).store_balance||0);
+        const pend = (notes||[]).filter(n=>n.status==='PENDING'), canAppr = canFinApprove() || isDir();
+        const toRaise = Math.round((owed - pend.reduce((t,n)=>t+Number(n.qty||0),0))*1000)/1000;
+        window.__enaItem = { id: ena.rm_item_id, code: ena.code, name: ena.name, owed, bal, net, inStore, notes: notes||[] };
+        const lines = [];
+        if (owed > 0.0005) lines.push(`<span style="color:#b3261e;font-weight:600;">${L(owed)} L borrowed from MMC — to be reimbursed to MMC</span>`);
+        if (owed > 0.0005 && bal > 0.0005) lines.push(`${L(bal)} L of ours at MMC`);
+        if (inStore > 0.0005) lines.push(`<span style="color:#7a5c10">${L(inStore)} L in the company store — send to MMC</span>`);
+        pend.forEach(n => lines.push(`<span style="color:#7a5c10">⏳ ${esc(n.note_no)} · return ${L(n.qty)} L to MMC — awaiting approval</span>`));
+        const acts = [`<button class="mini" onclick="event.stopPropagation();enaNotesView()" title="Every loan from MMC and every transfer note">📄 Notes</button>`];
+        if (owed > 0.0005) acts.push(`<button class="mini" onclick="event.stopPropagation();enaOwedPrint()" title="Print the note of ENA owed to MMC">🖨 Owed note</button>`);
+        pend.forEach(n => { acts.push(`<button class="mini" onclick="event.stopPropagation();enaTransferPrint('${n.id}')" title="Print ${esc(n.note_no)}">🖨 ${esc(n.note_no)}</button>`);
+          if (canAppr) acts.push(`<button class="mini" style="color:#1a7f37;border-color:#1a7f37" onclick="event.stopPropagation();enaTransferDecide('${n.id}',true)">✔ Approve ${esc(n.note_no)}</button><button class="mini" style="color:#b3261e;border-color:#b3261e" onclick="event.stopPropagation();enaTransferDecide('${n.id}',false)">✖ Reject</button>`); });
+        if (isDir() && toRaise > 0.0005 && bal >= toRaise) acts.push(`<button class="mini" onclick="event.stopPropagation();enaTransferRaise(${toRaise})" title="Raise the transfer note now for the ENA still owed to MMC">➕ Transfer note for ${L(toRaise)} L</button>`);
+        enaTile = `<div class="stat" style="cursor:pointer;min-width:0;overflow-wrap:anywhere;border:1.5px solid ${net < -0.0005 ? '#b3261e' : '#8a6d1d'};background:${net < -0.0005 ? '#fff5f5' : '#fffdf5'};" title="Open the raw-material stock" onclick="mfgTab('rm')">
+          <div class="n" style="font-size:20px;${net < -0.0005 ? 'color:#b3261e;' : ''}">${net < 0 ? '−' : ''}${L(Math.abs(net))} L</div>
           <div class="l"><b>ENA tank</b> · ${esc(ena.name||'Extra Neutral Alcohol')}</div>
-          <div style="font-size:10.5px;color:#777;margin-top:4px;line-height:1.35;">in MMC custody now${inStore > 0 ? ' · <span style="color:#7a5c10">+ ' + L(inStore) + ' L in the company store, not yet sent to MMC</span>' : ''}<br>
-            received ${L((sr||{}).received)} L · sent to MMC ${L((st||{}).issued)} L · used in blends ${L((st||{}).consumed)} L${Number((st||{}).moved_to_asset||0)?' · moved out '+L((st||{}).moved_to_asset)+' L':''}<br>
-            ${lastRc ? 'last receipt ' + schDMY(lastRc.received_on) + ' (' + L(lastRc.qty) + ' L)' : 'no receipt yet'}${lastIs ? ' · last sent to MMC ' + schDMY(lastIs.issue_date) + ' (' + L(lastIs.qty) + ' L)' : ''}<br>
-            ${lastUse ? 'last used ' + schDMY(lastUse.blends.blend_date) + ' — ' + L(lastUse.qty) + ' L in ' + esc(lastUse.blends.blend_no||'') + (lastUse.blends.blend_name ? ' · ' + esc(lastUse.blends.blend_name) : '') + (lastUse.blends.tank ? ' (' + tankLabel(lastUse.blends.tank) + ')' : '') : 'not used in any blend yet'}</div></div>`;
+          <div style="font-size:10.5px;color:#777;margin-top:4px;line-height:1.4;">${net < -0.0005 ? '' : 'in MMC custody'}${lines.length ? (net < -0.0005 ? '' : '<br>') + lines.join('<br>') : ''}</div>
+          <div class="acts" style="margin-top:6px;">${acts.join('')}</div></div>`;
       }
     } catch(e){ enaTile = ''; }
     let html = `<div class="card" style="padding:10px 14px;margin-bottom:12px;">
@@ -4688,7 +4767,7 @@ async function mfgTab(which){
         ${adj ? `<div class="stat" style="flex:0 0 150px;"><div class="n" style="color:#b8860b">${adj > 0 ? '+' : ''}${adj}</div><div class="l">Adjustments</div><div style="font-size:10.5px;color:#777;margin-top:4px;">Director corrections · ${rangeLbl}</div></div>` : ''}
       </div>
       <div style="display:grid;grid-template-columns:repeat(${enaTile?4:3},minmax(0,1fr));gap:12px;margin-bottom:14px;">${tankTiles}${enaTile}</div>
-      <p style="font-size:11px;color:#777;margin:-4px 0 10px;">Tanks show what is in each tank now: all blends prepared (blend-wise production report) minus the blend drawn for bottling (case-wise production report) minus blend losses recorded, with the latest blend's name; click a tank to open the report. The ENA tank is the raw material ENA in MMC custody: every receipt and issue to MMC adds to it, every blend that consumes ENA draws from it — click it for the raw-material stock.</p>`;
+      <p style="font-size:11px;color:#777;margin:-4px 0 10px;">Tanks show what is in each tank now: all blends prepared (blend-wise production report) minus the blend drawn for bottling (case-wise production report) minus blend losses recorded, with the latest blend's name; click a tank to open the report. The ENA tank is our ENA in MMC custody: receipts sent to MMC add to it, blends draw from it. A blend may use more ENA than we hold — MMC's own ENA covers it and the tank goes into minus (owed to MMC); the next ENA purchase raises an ENA transfer note for approval, and once approved that quantity is returned to MMC.</p>`;
     const skuRows = (data||[]).map(x => Object.assign({ sku_code: x.sku_code }, skuRow(x.sku_id))).filter(r => r.avail !== 0 || r.made || r.out || r.adj || r.open);
     window.__fgRows = skuRows; window.__fgRange = rangeLbl;
     html += `<h4 class="sec">SKU-wise <span style="font-weight:normal;font-size:12px;color:#777">— ${rangeLbl}</span></h4>
@@ -5795,10 +5874,14 @@ function blendAddLine(){
   if (!(qty > 0)){ say('pr-msg','Enter the quantity consumed.',false); return; }
   const st = (window.__prStock||[]).find(x=>x.rm_item_id===sel.value) || {};
   const already = blendLines.filter(l=>l.rm_item_id===sel.value).reduce((t,l)=>t+l.qty,0);
-  if (qty + already > Number(st.balance||0)){ say('pr-msg','Only '+Number(st.balance||0)+' '+(st.unit||'')+' of '+(st.code||'this material')+' is lying at MMC — cannot consume more than that.',false); return; }
+  if (qty + already > Number(st.balance||0)){
+    if (!st.mmc_lends){ say('pr-msg','Only '+Number(st.balance||0)+' '+(st.unit||'')+' of '+(st.code||'this material')+' is lying at MMC — cannot consume more than that.',false); return; }
+    const short = Math.round((qty + already - Number(st.balance||0))*1000)/1000;
+    say('pr-msg','⚠ Only '+Number(st.balance||0)+' '+(st.unit||'')+' of '+(st.code||'ENA')+' is lying at MMC — the blend will use '+short+' '+(st.unit||'')+' of MMC\'s own stock. It is recorded as owed to MMC (the ENA tank goes into minus) and is returned to MMC from the next purchase through an ENA transfer note.', false);
+  } else say('pr-msg','');
   const ex = blendLines.find(l=>l.rm_item_id===sel.value);
   if (ex) ex.qty += qty; else blendLines.push({ rm_item_id: sel.value, qty, label: rmFullLabel(st), unit: st.unit||'' });
-  $('bl-qty').value = ''; say('pr-msg',''); blendRender();
+  $('bl-qty').value = ''; blendRender();
 }
 async function blendSave(){
   const litres = Number($('bl-litres').value), name = $('bl-name').value.trim();
@@ -5806,12 +5889,14 @@ async function blendSave(){
   if (!(litres > 0)){ say('pr-msg','Enter the litres of blend produced.',false); return; }
   const tank = $('bl-tank').value;
   if (!tank){ say('pr-msg','No tank is empty right now — draw the balance for bottling or record it as a blend loss, then record the new blend.',false); return; }
-  const { error } = await db.schema('mfg').rpc('create_blend', { p_date: $('bl-date').value || null, p_tank: tank, p_blend_name: name, p_litres: litres,
+  const { data, error } = await db.schema('mfg').rpc('create_blend', { p_date: $('bl-date').value || null, p_tank: tank, p_blend_name: name, p_litres: litres,
     p_rm: blendLines.map(l=>({ rm_item_id: l.rm_item_id, qty: l.qty })), p_note: $('bl-note').value.trim() || null });
   if (error){ say('pr-msg','Could not record the blend: '+error.message,false); return; }
   blendLines = []; window.prMode = 'blend';
+  let lentMsg = '';
+  try { const { data: ln } = await db.schema('mfg').from('v_rm_mmc_loans').select('qty, item_code, unit').eq('blend_id', data).limit(5); if (ln && ln.length) lentMsg = ' ⚠ ' + ln.map(x=>Number(x.qty)+' '+(x.unit||'')+' of '+x.item_code).join(', ') + ' came from MMC\'s own stock and is now owed to MMC — the ENA tank on FG stock shows it in minus; the next purchase raises the transfer note.'; } catch(e){}
   await mfgTab('report');
-  say('pr-msg','Blend recorded — ' + litres + ' L of ' + name + ' into ' + tankLabel(tank) + '; the materials consumed are minused from MMC custody.', true);
+  say('pr-msg','Blend recorded — ' + litres + ' L of ' + name + ' into ' + tankLabel(tank) + '; the materials consumed are minused from MMC custody.' + lentMsg, !lentMsg);
 }
 // ---- Blend report: everything that happened to one blend, from the materials that went into it to the cases it became and what was wasted.   v86
 async function blendReportData(id){
@@ -9311,7 +9396,7 @@ async function acctTab(t){
   if (t === 'appr'){
     const finAppr = canFinApprove(), pettyAppr = canPetty('admin');
     if (!finAppr && !pettyAppr){ B.innerHTML = '<div class="msg err">Pending approvals are visible only to the Director, the Accounts head (finance-approve permission) and petty cash approvers.</div>'; return; }
-    const [entR, pcR, slR, advR, poR, rqR, mkR, vprR, bonR] = await Promise.all([
+    const [entR, pcR, slR, advR, poR, rqR, mkR, vprR, bonR, entnR] = await Promise.all([
       A.from('v_entries').select('*').eq('status','PENDING_APPROVAL').order('entry_date',{ascending:false}).limit(300),
       A.from('petty_cash').select('*').in('status',['PENDING','PENDING_APPROVAL']).order('expense_date',{ascending:false}).limit(300),
       A.from('salary_slips').select('*').eq('status','DRAFT').order('period',{ascending:false}).limit(300),
@@ -9320,11 +9405,13 @@ async function acctTab(t){
       db.schema('mfg').from('rm_requests').select('*').eq('status','REQUESTED').order('created_at',{ascending:false}).limit(300),
       db.schema('sales').from('v_mkt_requests').select('*').eq('status','PENDING_APPROVAL').order('created_at',{ascending:false}).limit(300),
       A.from('vendor_pay_requests').select('*').eq('status','PENDING_APPROVAL').order('requested_at',{ascending:false}).limit(300),
-      A.from('v_staff_bonuses').select('*').eq('status','DRAFT').order('created_at',{ascending:false}).limit(300)
+      A.from('v_staff_bonuses').select('*').eq('status','DRAFT').order('created_at',{ascending:false}).limit(300),
+      db.schema('mfg').from('v_rm_transfer_notes').select('*').eq('status','PENDING').order('created_at',{ascending:false}).limit(100)
     ]);
     const cnR = finAppr ? await db.schema('sales').from('v_mkt_credit_notes').select('*').eq('status','ISSUED').order('cn_date',{ascending:false}).limit(300) : { data: [] };
     const cnsP = (cnR && cnR.data) || []; window.__mktCns = cnsP;   // v93 marketing credit notes awaiting approval
     const bns = finAppr ? ((bonR && bonR.data) ? bonR.data : []) : [];
+    const entn = finAppr ? ((entnR && entnR.data) ? entnR.data : []) : [];   // v123 ENA transfer notes
     // each approver sees only what they may decide: petty-cash approvers get the petty cash queue only
     const ents = finAppr ? entR.data||[] : [], pcs = pettyAppr ? pcR.data||[] : [], sls = finAppr ? slR.data||[] : [], advs = finAppr ? advR.data||[] : [],
           pos = finAppr ? poR.data||[] : [], rqs = finAppr ? rqR.data||[] : [], mks = finAppr ? mkR.data||[] : [];
@@ -9355,7 +9442,7 @@ async function acctTab(t){
         (vpos||[]).forEach(p=>{ window.__vpoNames[p.id] = p.po_no; }); } }
     window.__apprData = { ents, pcs, sls, advs, pos, rqs, mks, poAmt, venBy, vprs };
     window.__pcAll = pcs;   // so the petty voucher printer works from this tab too
-    const total = ents.length + pcs.length + sls.length + advs.length + pos.length + rqs.length + mks.length + vprs.length + bns.length;
+    const total = ents.length + pcs.length + sls.length + advs.length + pos.length + rqs.length + mks.length + vprs.length + bns.length + entn.length;
     const SEC = (title, count, inner) => count ? `<h4 class="sec" style="margin-top:16px;">${title} <span style="background:#b3261e;color:#fff;border-radius:10px;padding:1px 9px;font-size:11.5px;">${count}</span></h4>${inner}` : '';
     const T = (head, rows) => `<div class="table-scroll"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
     B.innerHTML = `
@@ -9389,6 +9476,9 @@ async function acctTab(t){
         pos.map(p=>`<tr><td><b>${esc(p.po_no)}</b></td><td>${esc(p.vendor_name||'—')}</td><td>${p.order_date}</td>`+
           (canFin()?`<td class="amount" style="font-weight:700">${poAmt[p.id]!=null?inr(poAmt[p.id]):'—'}</td>`:'')+
           `<td style="white-space:nowrap"><button class="mini" onclick="apprView('po','${p.id}')" title="See items and values">👁 View</button> <button class="mini" onclick="poPrint('${p.id}')" title="Print / save the PO document">🖨 Print</button> <button class="mini" onclick="apprAct('po','${p.id}',false)">✔ Approve</button> <button class="mini" style="color:#c0392b;" onclick="apprAct('po','${p.id}',true)">Reject (cancel)</button> ${dirDelBtn('mfg','purchase_orders', p.id, p.po_no, "acctTab('appr')")}</td></tr>`).join('')))}
+      ${SEC('🛢 ENA transfer notes — return ENA to MMC', entn.length, T('<th>Note</th><th>Raised</th><th>Material</th><th class="amount">Litres</th><th>Why</th><th></th>',
+        entn.map(n=>`<tr><td><b>${esc(n.note_no)}</b></td><td>${schDMY(String(n.created_at).slice(0,10))}<br><span style="font-size:11px;color:#777">${esc(n.created_by_name||'auto')}</span></td><td>${esc(n.item_code)} — ${esc(n.item_name)}</td><td class="amount" style="font-weight:700">${Number(n.qty)}</td><td style="max-width:300px;font-size:12px;">${esc(n.note||'')}${n.received_on?'<br><span style="font-size:11px;color:#777">purchase received '+schDMY(n.received_on)+(n.challan_no?' · ch. '+esc(n.challan_no):'')+'</span>':''}</td>`+
+          `<td style="white-space:nowrap"><button class="mini" onclick="enaTransferPrint('${n.id}')" title="Print / save PDF">🖨 Print</button> <button class="mini" onclick="enaTransferDecide('${n.id}',true,'appr')">✔ Approve</button> <button class="mini" style="color:#c0392b;" onclick="enaTransferDecide('${n.id}',false,'appr')">Reject</button></td></tr>`).join('')))}
       ${SEC('🧱 Material requests', rqs.length, T('<th>Request</th><th>Vendor</th><th>Needed by</th><th>Remarks</th><th></th>',
         rqs.map(r=>`<tr><td><b>${esc(r.req_no)}</b></td><td>${esc(venBy[r.vendor_id]||'—')}</td><td>${r.needed_by||'—'}</td><td style="max-width:240px">${esc(r.remarks||'')}</td>`+
           `<td style="white-space:nowrap"><button class="mini" onclick="apprView('rm','${r.id}')" title="See requested materials">👁 View</button> <button class="mini" onclick="apprPrint('rm','${r.id}')" title="Print / save PDF">🖨 Print</button> <button class="mini" onclick="apprAct('rm','${r.id}',false)">✔ Approve</button> <button class="mini" style="color:#c0392b;" onclick="apprAct('rm','${r.id}',true)">Reject</button> ${dirDelBtn('mfg','rm_requests', r.id, r.req_no, "acctTab('appr')")}</td></tr>`).join('')))}
