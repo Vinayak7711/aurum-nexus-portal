@@ -4648,6 +4648,34 @@ async function mfgTab(which){
             : 'nothing in the tank — ready for the ' + ordN(nextNo) + ' blend (record it under Production report → Blend-wise production)'}</div></div>`;
       }).join('');
     } catch(e){ tankTiles = ''; }
+    // the ENA tank: Extra Neutral Alcohol in MMC custody — every receipt, issue to MMC and blend consumption of the raw material ENA (Raw material tab)   v122
+    let enaTile = '';
+    try {
+      const { data: items } = await MF.from('rm_items').select('id, code, name, unit').or('code.eq.ENA,name.ilike.%neutral alcohol%').limit(5);
+      const ena = (items||[]).find(i => String(i.code).toUpperCase() === 'ENA') || (items||[])[0];
+      if (ena){
+        const [{ data: st }, { data: sr }, { data: rc }, { data: is }, { data: bu }] = await Promise.all([
+          MF.from('v_rm_stock').select('issued, consumed, balance, moved_to_asset').eq('rm_item_id', ena.id).maybeSingle(),
+          MF.from('v_rm_store').select('received, issued_to_mmc, store_balance').eq('rm_item_id', ena.id).maybeSingle(),
+          MF.from('rm_receipts').select('received_on, qty').eq('rm_item_id', ena.id).order('received_on',{ascending:false}).order('created_at',{ascending:false}).limit(1),
+          MF.from('rm_issues').select('issue_date, qty').eq('rm_item_id', ena.id).order('issue_date',{ascending:false}).order('created_at',{ascending:false}).limit(1),
+          MF.from('blend_rm').select('blend_id, qty').eq('rm_item_id', ena.id).limit(2000)
+        ]);
+        let blendBy = {}; const bids = [...new Set((bu||[]).map(x=>x.blend_id))];
+        if (bids.length){ const { data: bl2 } = await MF.from('blends').select('id, blend_no, blend_date, blend_name, tank, created_at').in('id', bids.slice(0,500)); (bl2||[]).forEach(b=>blendBy[b.id]=b); }
+        const L = v => (Math.round(Number(v||0) * 1000) / 1000).toLocaleString('en-IN');
+        const atMmc = Number((st||{}).balance||0), inStore = Number((sr||{}).store_balance||0);
+        const lastRc = (rc||[])[0], lastIs = (is||[])[0];
+        const uses = (bu||[]).map(x=>({ qty:x.qty, blends: blendBy[x.blend_id] })).filter(x=>x.blends).sort((a,b)=>(String(b.blends.blend_date)+String(b.blends.created_at)).localeCompare(String(a.blends.blend_date)+String(a.blends.created_at))); const lastUse = uses[0];
+        enaTile = `<div class="stat" style="cursor:pointer;min-width:0;overflow-wrap:anywhere;border:1.5px solid #8a6d1d;background:#fffdf5;" title="Open the raw-material stock — ENA receipts, issues to MMC and consumption" onclick="mfgTab('rm')">
+          <div class="n" style="font-size:20px;${atMmc < 0 ? 'color:#b3261e;' : ''}">${L(atMmc)} L</div>
+          <div class="l"><b>ENA tank</b> · ${esc(ena.name||'Extra Neutral Alcohol')}</div>
+          <div style="font-size:10.5px;color:#777;margin-top:4px;line-height:1.35;">in MMC custody now${inStore > 0 ? ' · <span style="color:#7a5c10">+ ' + L(inStore) + ' L in the company store, not yet sent to MMC</span>' : ''}<br>
+            received ${L((sr||{}).received)} L · sent to MMC ${L((st||{}).issued)} L · used in blends ${L((st||{}).consumed)} L${Number((st||{}).moved_to_asset||0)?' · moved out '+L((st||{}).moved_to_asset)+' L':''}<br>
+            ${lastRc ? 'last receipt ' + schDMY(lastRc.received_on) + ' (' + L(lastRc.qty) + ' L)' : 'no receipt yet'}${lastIs ? ' · last sent to MMC ' + schDMY(lastIs.issue_date) + ' (' + L(lastIs.qty) + ' L)' : ''}<br>
+            ${lastUse ? 'last used ' + schDMY(lastUse.blends.blend_date) + ' — ' + L(lastUse.qty) + ' L in ' + esc(lastUse.blends.blend_no||'') + (lastUse.blends.blend_name ? ' · ' + esc(lastUse.blends.blend_name) : '') + (lastUse.blends.tank ? ' (' + tankLabel(lastUse.blends.tank) + ')' : '') : 'not used in any blend yet'}</div></div>`;
+      }
+    } catch(e){ enaTile = ''; }
     let html = `<div class="card" style="padding:10px 14px;margin-bottom:12px;">
         <div class="row2c"><div><label>From date</label><input type="date" id="fg-from" value="${F}" onchange="window.fgFrom=this.value;mfgTab('fg')"></div>
           <div><label>To date</label><input type="date" id="fg-to" value="${T}" onchange="window.fgTo=this.value;mfgTab('fg')"></div></div>
@@ -4659,8 +4687,8 @@ async function mfgTab(which){
         <div class="stat" style="flex:0 0 170px;"><div class="n" style="color:#b3261e">${out}</div><div class="l">Dispatched</div><div style="font-size:10.5px;color:#777;margin-top:4px;">cases sent out · ${rangeLbl}</div></div>
         ${adj ? `<div class="stat" style="flex:0 0 150px;"><div class="n" style="color:#b8860b">${adj > 0 ? '+' : ''}${adj}</div><div class="l">Adjustments</div><div style="font-size:10.5px;color:#777;margin-top:4px;">Director corrections · ${rangeLbl}</div></div>` : ''}
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:14px;">${tankTiles}</div>
-      <p style="font-size:11px;color:#777;margin:-4px 0 10px;">Tanks show what is in each tank now: all blends prepared (blend-wise production report) minus the blend drawn for bottling (case-wise production report) minus blend losses recorded, with the latest blend's name; click a tank to open the report.</p>`;
+      <div style="display:grid;grid-template-columns:repeat(${enaTile?4:3},minmax(0,1fr));gap:12px;margin-bottom:14px;">${tankTiles}${enaTile}</div>
+      <p style="font-size:11px;color:#777;margin:-4px 0 10px;">Tanks show what is in each tank now: all blends prepared (blend-wise production report) minus the blend drawn for bottling (case-wise production report) minus blend losses recorded, with the latest blend's name; click a tank to open the report. The ENA tank is the raw material ENA in MMC custody: every receipt and issue to MMC adds to it, every blend that consumes ENA draws from it — click it for the raw-material stock.</p>`;
     const skuRows = (data||[]).map(x => Object.assign({ sku_code: x.sku_code }, skuRow(x.sku_id))).filter(r => r.avail !== 0 || r.made || r.out || r.adj || r.open);
     window.__fgRows = skuRows; window.__fgRange = rangeLbl;
     html += `<h4 class="sec">SKU-wise <span style="font-weight:normal;font-size:12px;color:#777">— ${rangeLbl}</span></h4>
