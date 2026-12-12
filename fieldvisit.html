@@ -68,7 +68,9 @@
   .gps-pill{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.55);color:#fff;font-size:11.5px;padding:5px 10px;border-radius:20px;display:flex;align-items:center;gap:6px;}
   .dot{width:8px;height:8px;border-radius:50%;background:#e74c3c;}
   .dot.on{background:#2ecc71;}
-  .order-row{display:grid;grid-template-columns:1fr 74px 34px;gap:8px;margin-bottom:8px;}
+  .order-row{display:grid;grid-template-columns:1fr 64px 64px 34px;gap:6px;margin-bottom:8px;}
+  .order-row.cases-only{grid-template-columns:1fr 74px 34px;}
+  .order-row input{min-width:0;}
   .order-row button{border:none;background:#fdecea;color:var(--err);border-radius:8px;font-size:16px;cursor:pointer;}
   .add-line{background:none;border:1.5px dashed #cfc49a;color:#8a6d1a;border-radius:10px;padding:10px;width:100%;font-size:14px;font-weight:600;cursor:pointer;}
   .visit-item{background:var(--card);border-radius:var(--radius);padding:12px;display:flex;gap:12px;box-shadow:0 1px 3px rgba(16,42,67,.07);}
@@ -643,25 +645,31 @@ function cancelVisit(){ stopCam(); clearInterval(stampTimer);
 function updateSubmit(){ $('submitBtn').disabled = !cur.blob; }
 
 /* ================= order lines ================= */
+// v2.4: a shop order can be in cases, loose bottles, or both (distributor orders stay in cases)
 function addOrderLine(){
-  const row = document.createElement('div'); row.className = 'order-row';
+  const shop = cur.party && cur.party.kind === 'retailer';
+  const row = document.createElement('div'); row.className = 'order-row' + (shop ? '' : ' cases-only');
   const opts = '<option value="">— SKU —</option>' + skus.map(s=>`<option value="${s.id}">${esc(s.sku_code)}</option>`).join('');
   row.innerHTML = `<select class="osku">${opts}</select>
-                   <input type="number" placeholder="Cases" min="1" class="oq" inputmode="numeric">
+                   <input type="number" placeholder="Cases" min="0" class="oq" inputmode="numeric">
+                   ${shop ? '<input type="number" placeholder="Bottles" min="0" step="1" class="ob" inputmode="numeric" title="Loose bottles">' : ''}
                    <button onclick="this.parentElement.remove()">✕</button>`;
   $('orderLines').appendChild(row);
+  if (shop && !$('orderLines').querySelector('.o-hint')){ const h = document.createElement('div'); h.className = 'muted o-hint'; h.style.cssText = 'font-size:11.5px;margin:-2px 0 6px;'; h.textContent = 'Cases, loose bottles, or both — e.g. 2 cases + 6 bottles.'; $('orderLines').prepend(h); }
 }
 function collectLines(){
   return [...document.querySelectorAll('.order-row')].map(r => ({
-    sku_id: r.querySelector('.osku').value, cases: Number(r.querySelector('.oq').value)||0
-  })).filter(l => l.sku_id && l.cases > 0);
+    sku_id: r.querySelector('.osku').value, cases: Number(r.querySelector('.oq').value)||0, bottles: Math.floor(Number((r.querySelector('.ob')||{}).value)||0)
+  })).filter(l => l.sku_id && (l.cases > 0 || l.bottles > 0));
 }
+const qtyText = (c, b) => [c>0 ? c + ' case' + (c===1?'':'s') : '', b>0 ? b + ' bottle' + (b===1?'':'s') : ''].filter(Boolean).join(' + ');
 
 /* ================= submit ================= */
 async function submitVisit(){
   const btn = $('submitBtn');
   btn.disabled = true; btn.innerHTML = '<span class="spin"></span>Uploading selfie…';
   say('visitMsg','');
+  if (cur.party && cur.party.kind !== 'retailer' && collectLines().some(l => !(l.cases > 0))){ say('visitMsg','Distributor orders are in cases — enter the cases on every order line.', false); btn.disabled = !cur.blob; btn.textContent = 'Submit Visit ✓'; return; }
   try{
     // 1. selfie → private storage bucket, inside my own folder (policy-enforced)
     const path = `${me.id}/${todayISO()}/${Date.now()}.jpg`;
@@ -688,7 +696,7 @@ async function submitVisit(){
     }
     const n = fmtNow();
     $('doneSummary').textContent = `${cur.party.name} · ${n.time}` +
-      (lines.length ? (cur.party.kind==='retailer' ? ` · order of ${lines.reduce((a,l)=>a+l.cases,0)} case(s) sent to Aurum for supply` : ` · ${lines.length} order line(s) → draft SO created`) : '') +
+      (lines.length ? (cur.party.kind==='retailer' ? ` · order of ${qtyText(lines.reduce((a,l)=>a+l.cases,0), lines.reduce((a,l)=>a+(l.bottles||0),0))} sent to Aurum for supply` : ` · ${lines.length} order line(s) → draft SO created`) : '') +
       ($('notes').value.trim() ? ' · note saved' : '');
     await refreshStats();
     go('scr-done');
@@ -715,7 +723,7 @@ async function openReport(){
     el.innerHTML = `<img alt="selfie" data-path="${esc(v.selfie_path)}">
       <div class="vi"><b>${v.visit_kind==='RETAILER'?'🏪 ':''}${esc(v.party)}</b><br>
       🕒 ${t} &nbsp; ${v.lat!=null?('📍 '+Number(v.lat).toFixed(4)+', '+Number(v.lon).toFixed(4)):'📍 —'}<br>
-      ${v.so_no?('🛒 Order '+esc(v.so_no)+'<br>'):''}${v.ro_no?('🛒 Shop order '+esc(v.ro_no)+' · '+Number(v.ro_cases||0)+' cases · '+esc((v.ro_status||'').toLowerCase())+'<br>'):''}
+      ${v.so_no?('🛒 Order '+esc(v.so_no)+'<br>'):''}${v.ro_no?('🛒 Shop order '+esc(v.ro_no)+' · '+esc(v.ro_qty_text||(Number(v.ro_cases||0)+' cs'))+' · '+esc((v.ro_status||'').toLowerCase())+'<br>'):''}
       ${v.notes?('📝 '+esc(v.notes)):'<span class="muted">No notes</span>'}<br>
       <span class="badge">In Nexus ✓</span></div>`;
     list.appendChild(el);
