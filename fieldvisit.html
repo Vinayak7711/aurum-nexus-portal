@@ -326,7 +326,7 @@ async function dial(num){
   toast(ok ? '📋 Number ' + num + ' copied — open your Phone app and paste it. Update the app (v1.1) for one-tap calling.' : 'Dial ' + num + ' from your Phone app. Update the app (v1.1) for one-tap calling.');
 }
 async function waChat(num){
-  if (!OLD_SHELL){ window.open('https://wa.me/' + waOf(num), '_blank'); return; }
+  if (!OLD_SHELL){ const u = 'https://wa.me/' + waOf(num); if (IN_WEBVIEW) location.href = u; else window.open(u, '_blank'); return; }
   const ok = await copyText(String(num));
   toast(ok ? '📋 Number ' + num + ' copied — open WhatsApp and paste it. Update the app (v1.1) for one-tap WhatsApp.' : 'Open WhatsApp and message ' + num + '. Update the app (v1.1) for one-tap WhatsApp.');
 }
@@ -522,8 +522,8 @@ function openContact(id, kind){
   $('ccTitle').textContent = (isParty ? '🏬 ' : '🏪 ') + r.name;
   const mine = !isParty && r.created_by === me.id;
   const row = (k, v) => v ? `<div class="cc-row"><span>${k}</span><span>${v}</span></div>` : '';
-  const tel = r.phone ? `<a href="#" onclick="dial(${JSON.stringify(String(r.phone))});return false;">${esc(r.phone)}</a>` : '';
-  const wa = (r.whatsapp || r.phone) ? `<a href="#" onclick="waChat(${JSON.stringify(String(r.whatsapp||r.phone))});return false;">${esc(r.whatsapp||r.phone)}</a>` : '';
+  const tel = r.phone ? `<a href="#" data-n="${esc(String(r.phone))}" onclick="dial(this.dataset.n);return false;">${esc(r.phone)}</a>` : '';
+  const wa = (r.whatsapp || r.phone) ? `<a href="#" data-n="${esc(String(r.whatsapp||r.phone))}" onclick="waChat(this.dataset.n);return false;">${esc(r.whatsapp||r.phone)}</a>` : '';
   $('ccCard').innerHTML =
     row('Code', esc(r.code||'')) + row('Type', esc(isParty ? 'Distributor' : (r.category||''))) + row('Contact person', esc(r.contact_person||'')) +
     row('Phone', tel) + row('WhatsApp', wa) + row('Address', esc(r.address||'')) +
@@ -532,8 +532,8 @@ function openContact(id, kind){
     (!isParty && r.distributor_id ? row('Supplied by', esc(distNames[r.distributor_id]||'')) : '') +
     (!isParty && r.created_at ? row(mine ? 'Added by you on' : 'On the list since', esc(String(r.created_at).slice(0,10))) : '') +
     `<div class="cc-acts">
-      ${r.phone ? `<a href="#" onclick="dial(${JSON.stringify(String(r.phone))});return false;">📞 Call</a>` : ''}
-      ${(r.whatsapp||r.phone) ? `<a href="#" onclick="waChat(${JSON.stringify(String(r.whatsapp||r.phone))});return false;">💬 WhatsApp</a>` : ''}
+      ${r.phone ? `<a href="#" data-n="${esc(String(r.phone))}" onclick="dial(this.dataset.n);return false;">📞 Call</a>` : ''}
+      ${(r.whatsapp||r.phone) ? `<a href="#" data-n="${esc(String(r.whatsapp||r.phone))}" onclick="waChat(this.dataset.n);return false;">💬 WhatsApp</a>` : ''}
       <button onclick="startVisit(${isParty ? `{...parties.find(x=>x.id==='${id}'), kind:'party'}` : `{ id:'${id}', name:${JSON.stringify(r.name)}, code:${JSON.stringify(r.code||'')}, kind:'retailer' }`})">🤳 Visit now</button>
     </div>` +
     (mine ? `<div style="height:8px"></div><button class="btn btn-ghost" onclick="editContact()">✏️ Edit contact details</button>` : (!isParty ? `<p class="muted" style="margin:10px 0 0;text-align:center;">Added by another user — ask the office to change its details.</p>` : ''));
