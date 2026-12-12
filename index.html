@@ -9671,13 +9671,18 @@ async function acctTab(t){
           const bal = (prows||[]).reduce((s,r)=>s+(r.entry_kind==='TOPUP'?1:-1)*Number(r.amount),0);
           pettyLabel += ' — cash in hand ₹ ' + inr(bal); } catch(e){}
       }
+      // v127: the Staff list carries every staff / admin login (not only those with entries), less directors, distributors, counter logins and people with their own Directors & promoters ledger
+      let staffUsersL = [];
+      try { const { data: su } = await db.schema('adm').from('users').select('*').order('full_name');
+        staffUsersL = (su||[]).filter(u => u.is_active !== false && !['DIRECTOR','DISTRIBUTOR'].includes(u.role) && !/@counter\./i.test(u.email||'') && !(window.__principals||[]).some(p => p.user_id && p.user_id === u.id)); } catch(e){}
+      const staffNamesL = [...new Set([...staffUsersL.map(u=>u.full_name), ...(all||[]).filter(staffRel).map(e=>e.staff_name)].filter(Boolean))].sort((a,b)=>String(a).localeCompare(String(b)));
       const LT = {
         'B:': ['🏦 Bank accounts', mkItemsL('B:', [...new Set((all||[]).flatMap(e=>[acBankIsPersonal(e.bank_account_id) ? null : e.bank_name_label, e.counter_bank_label]).filter(Boolean))].sort())],
         'P:': ['🤝 Party / distributor', mkItemsL('P:', distNamesL)],
         'V:': ['💳 Vendor', vendorItemsL],
         'M:': ['🏭 MMC', [{ key: 'M:MMC', label: mmcLabel }]],
         'E:': ['🧾 Expenses', mkItemsL('E:', expCatsL)],
-        'S:': ['👤 Staff', mkItemsL('S:', [...new Set((all||[]).filter(staffRel).map(e=>e.staff_name))].sort())],
+        'S:': ['👤 Staff', mkItemsL('S:', staffNamesL)],
         'D:': ['👔 Directors & promoters', (window.__principals||[]).filter(p=>p.is_active).map(p=>({ key: 'D:'+p.id, label: acPrincipalLabel(p) }))],
         'C:': ['💵 Petty cash', [{ key: 'C:BOX', label: pettyLabel }]],
       };
