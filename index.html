@@ -2003,10 +2003,12 @@ async function openOrderDetail(id){
     const netAfterScheme = Math.max(0, T.total - schemeDed);
     // breakage discount: the amount entered by hand on the approved order, deducted from the final bill
     // v125: cash discount (CD) by percentage — on the basic, and on the VAT too when ticked; never on excise duty or vend fees
-    const cd = Math.max(0, Number(o.cd_amount||0)), cdPct = Number(o.cd_pct||0), cdOnVat = !!o.cd_on_vat;
+    const cd = Math.max(0, Number(o.cd_amount||0)), cdPct = Number(o.cd_pct||0), cdOnVat = !!o.cd_on_vat, cdOnTcs = !!o.cd_on_tcs, cdTcs = Number(o.cd_tcs||0);
     const breakage = Math.max(0, Number(o.breakage_discount||0)), netFinal = Math.max(0, netAfterScheme - cd - breakage);
     const tcsRateNow = Number(window.__payTerms?.tcsRate ?? 2), tcsNow = Math.round(netFinal * tcsRateNow) / 100;
-    window.__odScheme = { schemeDed, schemeKnown, cd, cdPct, cdOnVat, breakage, netFinal };
+    // v126: TCS as it stands before the cash discount — the figure the CD is worked on when the TCS box is ticked
+    const tcs0 = Math.round(Math.max(0, netAfterScheme - breakage) * tcsRateNow) / 100;
+    window.__odScheme = { schemeDed, schemeKnown, cd, cdPct, cdOnVat, cdOnTcs, cdTcs, tcs0, tcsRate: tcsRateNow, breakage, netFinal };
     tb.insertAdjacentHTML('beforeend',
       `<tr style="background:#faf6ea;font-weight:700;"><td>Total</td><td class="amount">${totCases}</td><td></td><td class="amount">${inr(T.basic)}</td><td class="amount">${inr(T.exc)}</td><td class="amount">${inr(T.wine)}</td><td class="amount">${inr(T.vat)}</td><td class="amount">${inr(T.total)}</td></tr>` +
       `<tr><td colspan="8" style="padding:10px 12px;">
@@ -2021,13 +2023,13 @@ async function openOrderDetail(id){
           <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;border:2px solid #7a5c10;background:#fbf7ec;"><div style="font-size:11px;color:#777">Net payable after scheme deduction</div><div style="font-size:16px;font-weight:700;">₹ ${inr(netAfterScheme)}</div></div>
         </div>
         ${(o.status !== 'RECEIVED' && o.status !== 'CANCELLED') ? `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
-          <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;border-left:4px solid #0b57d0;"><div style="font-size:11px;color:#777">Less: CD discount${cd>0.005?' ('+cdPct+'%)':''}</div><div style="font-size:16px;font-weight:700;color:${cd>0.005?'#b3261e':'#555'}">− ₹ ${inr(cd)}</div><div style="font-size:10.5px;color:#777">${cd>0.005 ? (cdOnVat ? 'on basic + VAT' : 'on basic only') + ' · not on excise duty or vend fees' : 'no cash discount on this bill'}</div></div>
+          <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;border-left:4px solid #0b57d0;"><div style="font-size:11px;color:#777">Less: CD discount${cd>0.005?' ('+cdPct+'%)':''}</div><div style="font-size:16px;font-weight:700;color:${cd>0.005?'#b3261e':'#555'}">− ₹ ${inr(cd)}</div><div style="font-size:10.5px;color:#777">${cd>0.005 ? 'on ' + cdBaseText(cdOnVat, cdOnTcs) + ' · not on excise duty or vend fees' : 'no cash discount on this bill'}</div></div>
           <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;border-left:4px solid #b26a00;"><div style="font-size:11px;color:#777">Less: breakage discount</div><div style="font-size:16px;font-weight:700;color:${breakage>0.005?'#b3261e':'#555'}">− ₹ ${inr(breakage)}</div><div style="font-size:10.5px;color:#777">${breakage>0.005 ? 'given by hand on this order' + (o.breakage_note ? ' · ' + esc(o.breakage_note) : '') : 'no breakage discount on this bill'}</div></div>
           <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;border:2px solid #b26a00;background:#fff8ee;"><div style="font-size:11px;color:#777">Final bill — net payable after all deductions</div><div style="font-size:16px;font-weight:700;">₹ ${inr(netFinal)}</div></div>
         </div>` : ''}
         ${anyPreview ? '<p style="font-size:11.5px;color:#777;margin:8px 0 0;">Figures come live from Brands &amp; SKUs (basic price, excise duty × bottles, vend fees, VAT × bottles) and are stamped on the order at approval.</p>' : ''}
         <p style="font-size:11.5px;color:#555;margin:8px 0 0;">🎁 <b>Scheme deduction:</b> the distributor's scheme claims settled for the previous month are deducted on the first bill of each month, after the order total incl. VAT and before TCS.${schemeDed>0.005 ? ' On this bill: <b>₹ '+inr(schemeDed)+'</b>.' : ' Nothing is deducted on this bill (₹ 0.00).'}</p>
-        ${cd>0.005 ? `<p style="font-size:11.5px;color:#555;margin:6px 0 0;">🏷 <b>CD discount:</b> ${cdPct}% on ${cdOnVat ? 'basic ₹ '+inr(T.basic)+' + VAT ₹ '+inr(T.vat)+' = ₹ '+inr(T.basic+T.vat) : 'basic ₹ '+inr(T.basic)} = <b>₹ ${inr(cd)}</b>, less in the final total${o.cd_note?' — '+esc(o.cd_note):''}${o.cd_set_at?' (given '+String(o.cd_set_at).slice(0,10)+')':''}. Excise duty and vend fees carry no discount.</p>` : ''}
+        ${cd>0.005 ? `<p style="font-size:11.5px;color:#555;margin:6px 0 0;">🏷 <b>CD discount:</b> ${cdPct}% on basic ₹ ${inr(T.basic)}${cdOnVat ? ' + VAT ₹ '+inr(T.vat) : ''}${cdOnTcs ? ' + TCS ₹ '+inr(cdTcs) : ''}${(cdOnVat||cdOnTcs) ? ' = ₹ '+inr(T.basic + (cdOnVat?T.vat:0) + (cdOnTcs?cdTcs:0)) : ''} = <b>₹ ${inr(cd)}</b>, less in the final total${o.cd_note?' — '+esc(o.cd_note):''}${o.cd_set_at?' (given '+String(o.cd_set_at).slice(0,10)+')':''}. Excise duty and vend fees carry no discount.</p>` : ''}
         ${breakage>0.005 ? `<p style="font-size:11.5px;color:#555;margin:6px 0 0;">📦 <b>Breakage discount:</b> ₹ ${inr(breakage)} deducted from the final bill${o.breakage_note?' — '+esc(o.breakage_note):''}${o.breakage_set_at?' (entered '+String(o.breakage_set_at).slice(0,10)+')':''}.</p>` : ''}
         <p style="font-size:11.5px;color:#555;margin:6px 0 0;">TCS ${tcsRateNow}% on ₹ ${inr(netFinal)} (order total incl. VAT${schemeDed>0.005?' less the scheme deduction':''}${cd>0.005?' less the CD discount':''}${breakage>0.005?' less the breakage discount':''}): <b>₹ ${inr(tcsNow)}</b> — payable by the distributor with the month's TCS by the ${(window.__payTerms?.tcsDay ?? 5)}th of the next month. <b>Payable incl. TCS: ₹ ${inr(netFinal + tcsNow)}</b>.</p>
         ${o.excise_paid_amount != null ? `<p style="font-size:12px;margin:8px 0 0;"><b>Excise duty &amp; vend fees paid by distributor:</b> ₹ ${inr(o.excise_paid_amount)} · ref ${esc(o.excise_paid_ref||'—')} · ${o.excise_paid_date||''}${o.excise_paid_note?' · '+esc(o.excise_paid_note):''}</p>` : ''}
@@ -2079,9 +2081,9 @@ async function openOrderDetail(id){
       const sc0 = window.__odScheme || {}; const T0 = (window.__odCalc||{}).T || {}; const cdNow = Number(o.cd_amount||0), cdP = Number(o.cd_pct||0);
       A.insertAdjacentHTML('beforeend', `<div class="card" style="max-width:720px;padding:12px;margin:6px 0 10px;border-left:4px solid #0b57d0;">
         <h4 class="sec" style="margin:0 0 4px;">🏷 Cash discount (CD) — by percentage, less in the final total</h4>
-        <p style="font-size:12px;color:#777;margin:0 0 8px;">Enter the CD percentage${o.status==='APPROVED' ? ' before dispatching' : ''}. It is worked on the <b>basic ₹ ${inr(T0.basic||0)}</b>, and on the <b>VAT ₹ ${inr(T0.vat||0)}</b> too when the VAT box is ticked — never on the excise duty or vend fees. The amount comes off the bill after the scheme deduction, before the breakage discount; TCS is then worked on the final bill.${cdNow>0.005 ? ' Currently <b>'+cdP+'% = ₹ '+inr(cdNow)+'</b>'+(o.cd_on_vat?' (basic + VAT)':' (basic only)')+(o.cd_set_at?' · given '+String(o.cd_set_at).slice(0,10):'')+'.' : ''}</p>
+        <p style="font-size:12px;color:#777;margin:0 0 8px;">Enter the CD percentage${o.status==='APPROVED' ? ' before dispatching' : ''}. It is worked on the <b>basic ₹ ${inr(T0.basic||0)}</b>; tick the boxes to work it on the <b>VAT ₹ ${inr(T0.vat||0)}</b> and on the <b>TCS ₹ ${inr(sc0.tcs0||0)}</b> (${sc0.tcsRate||2}% as it stands before the cash discount) too — never on the excise duty or vend fees. The amount comes off the bill after the scheme deduction, before the breakage discount; the TCS payable is then worked on the final bill.${cdNow>0.005 ? ' Currently <b>'+cdP+'% = ₹ '+inr(cdNow)+'</b> (on '+cdBaseText(o.cd_on_vat, o.cd_on_tcs)+')'+(o.cd_set_at?' · given '+String(o.cd_set_at).slice(0,10):'')+'.' : ''}</p>
         <div class="row2c"><div><label>Cash discount %</label><input type="number" id="od-cd-pct" min="0" max="100" step="any" value="${cdP>0.0001?String(cdP):''}" placeholder="e.g. 2" oninput="odCdPreview()"></div>
-          <div><label>Applies on</label><div style="padding:8px 0;font-size:13px;"><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;"><input type="checkbox" id="od-cd-vat" ${o.cd_on_vat?'checked':''} onchange="odCdPreview()" style="width:auto;margin:0;"> VAT too (basic + VAT)</label><div style="font-size:11px;color:#777;">unticked = basic only · never on excise duty / vend fees</div></div></div></div>
+          <div><label>Applies on</label><div style="padding:8px 0;font-size:13px;"><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;"><input type="checkbox" id="od-cd-vat" ${o.cd_on_vat?'checked':''} onchange="odCdPreview()" style="width:auto;margin:0;"> VAT too</label> &nbsp; <label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;"><input type="checkbox" id="od-cd-tcs" ${o.cd_on_tcs?'checked':''} onchange="odCdPreview()" style="width:auto;margin:0;"> TCS too</label><div style="font-size:11px;color:#777;">unticked = basic only · never on excise duty / vend fees</div></div></div></div>
         <div class="row2c" style="margin-top:8px;"><div><label>Note (optional)</label><input type="text" id="od-cd-note" value="${esc(o.cd_note||'')}" placeholder="e.g. agreed with the distributor"></div>
           <div><label>Discount amount</label><div id="od-cd-prev" style="padding:8px 0;font-size:14px;font-weight:700;">${cdNow>0.005?'₹ '+inr(cdNow):'—'}</div></div></div>
         <div style="margin-top:8px;"><button class="btn sm ghost" style="border-color:#0b57d0;color:#0b57d0;font-weight:600;" onclick="odCashDiscSave('${id}')">${cdNow>0.005?'Update cash discount':'Apply cash discount'}</button>${cdNow>0.005?` <button class="btn sm ghost" onclick="$('od-cd-pct').value='0';odCashDiscSave('${id}')">Remove</button>`:''}</div>
@@ -2161,18 +2163,19 @@ async function odBreakageSave(orderId){
 }
 // v125: live preview of the cash discount amount while the percentage / VAT box is being set
 function odCdPreview(){
-  const T0 = (window.__odCalc||{}).T || {}; const pct = Number(($('od-cd-pct')||{}).value || 0), onVat = !!($('od-cd-vat')||{}).checked;
-  const base = Number(T0.basic||0) + (onVat ? Number(T0.vat||0) : 0), amt = Math.round(base * pct) / 100;
-  const el = $('od-cd-prev'); if (el) el.innerHTML = pct > 0 ? '₹ ' + inr(amt) + ' <span style="font-size:11px;color:#777;font-weight:400">= ' + pct + '% of ₹ ' + inr(base) + (onVat ? ' (basic + VAT)' : ' (basic)') + '</span>' : '—';
+  const T0 = (window.__odCalc||{}).T || {}, sc = window.__odScheme || {}; const pct = Number(($('od-cd-pct')||{}).value || 0), onVat = !!($('od-cd-vat')||{}).checked, onTcs = !!($('od-cd-tcs')||{}).checked;
+  const base = Number(T0.basic||0) + (onVat ? Number(T0.vat||0) : 0) + (onTcs ? Number(sc.tcs0||0) : 0), amt = Math.round(base * pct) / 100;
+  const el = $('od-cd-prev'); if (el) el.innerHTML = pct > 0 ? '₹ ' + inr(amt) + ' <span style="font-size:11px;color:#777;font-weight:400">= ' + pct + '% of ₹ ' + inr(base) + ' (' + cdBaseText(onVat, onTcs) + ')</span>' : '—';
 }
+function cdBaseText(onVat, onTcs){ return 'basic' + (onVat ? ' + VAT' : '') + (onTcs ? ' + TCS' : ''); }
 // Save the cash discount percentage on an approved order; the server works the amount on the stamped basic (+ VAT when ticked).
 async function odCashDiscSave(orderId){
-  const pct = Number(($('od-cd-pct')||{}).value || 0), onVat = !!($('od-cd-vat')||{}).checked, note = (($('od-cd-note')||{}).value || '').trim();
+  const pct = Number(($('od-cd-pct')||{}).value || 0), onVat = !!($('od-cd-vat')||{}).checked, onTcs = !!($('od-cd-tcs')||{}).checked, note = (($('od-cd-note')||{}).value || '').trim();
   if (!(pct >= 0 && pct <= 100)){ say('od-msg','Enter the cash discount percentage (0 to 100).',false); return; }
-  const { data, error } = await db.schema('sales').rpc('set_cash_discount', { p_order: orderId, p_pct: pct, p_on_vat: onVat, p_note: note || null });
+  const { data, error } = await db.schema('sales').rpc('set_cash_discount', { p_order: orderId, p_pct: pct, p_on_vat: onVat, p_on_tcs: onTcs, p_note: note || null });
   if (error){ say('od-msg', error.message, false); return; }
   await openOrderDetail(orderId);
-  say('od-msg', pct > 0 ? 'Cash discount of ' + pct + '% = ₹ ' + inr(Number(data?.amount||0)) + (onVat ? ' (on basic + VAT)' : ' (on basic only)') + ' applied — less in the final total.' : 'Cash discount removed.', true);
+  say('od-msg', pct > 0 ? 'Cash discount of ' + pct + '% = ₹ ' + inr(Number(data?.amount||0)) + ' (on ' + cdBaseText(onVat, onTcs) + ') applied — less in the final total.' : 'Cash discount removed.', true);
 }
 // v125: Dispatch note — a delivery challan (quantities only) for the dispatched order; opens on Dispatch and from the 🚚 button.
 async function dispatchNote(id){
@@ -2253,7 +2256,7 @@ function orderTerms(o, T, pays, PT, partyCredit, tcsPays){
   // breakage discount: a manual amount given on the approved order, deducted from the final bill (comes off Aurum's basic)
   const breakage = Math.max(0, Number(o.breakage_discount||0));
   // v125: cash discount (CD) by percentage on the bill (basic, + VAT when ticked); Aurum bears it, so it comes off the basic payable to Aurum
-  const cd = Math.max(0, Number(o.cd_amount||0)), cdPct = Number(o.cd_pct||0), cdOnVat = !!o.cd_on_vat;
+  const cd = Math.max(0, Number(o.cd_amount||0)), cdPct = Number(o.cd_pct||0), cdOnVat = !!o.cd_on_vat, cdOnTcs = !!o.cd_on_tcs, cdTcs = Number(o.cd_tcs||0);
   const levyLeft = Math.max(0, exc + wine - levyPaid), vatLeft = vat - vatPaid, basicLeft = basic - basicRecv - disc - otherDisc - scheme - schReimb - cd - breakage - mktCredit;   // v93: marketing credit notes settle the basic
   const days = Math.max(0, daysBetweenStr(sale, today));
   const slab = basicLeft > 0.005 ? discSlab(days, PT.slabs) : null;
@@ -2266,7 +2269,7 @@ function orderTerms(o, T, pays, PT, partyCredit, tcsPays){
   const tcsPaid = (tcsPays||[]).reduce((s,p)=>s+Number(p.amount),0), tcsLeft = tcs - tcsPaid;
   const tcsDue = vatDueStr(sale, PT.tcsDay ?? 5), tcsOver = tcsLeft > 0.005 && today > tcsDue;
   return { sale, provisional, credit, basicDue, vatDue, basic, vat, exc, wine, levyPaid, vatPaid, disc, otherDisc, scheme, schReimb, mktCredit, basicRecv, basicMmc, basicDirect,
-           levyLeft, vatLeft, basicLeft, days, pct, discNow, discUntil, basicOver, vatOver, breakage, cd, cdPct, cdOnVat,
+           levyLeft, vatLeft, basicLeft, days, pct, discNow, discUntil, basicOver, vatOver, breakage, cd, cdPct, cdOnVat, cdOnTcs, cdTcs,
            netBill: Math.max(0, total - scheme - schReimb - cd - breakage),
            tcsRate, tcsBase, tcs, tcsPaid, tcsLeft, tcsDue, tcsOver, schemeDed: scheme + schReimb,
            basicLate: basicOver ? daysBetweenStr(basicDue, today) : 0, balance: basicLeft + vatLeft + levyLeft + tcsLeft };
@@ -2319,7 +2322,7 @@ async function orderReport(id){
       <tr style="font-weight:700;background:#f3eee0;"><td>Order total incl. VAT</td><td class="amount">${inr(T.total)}</td></tr>
       <tr><td>Less: scheme deduction — last month's scheme settlement of this distributor, deducted on the first bill of the month${bd.schemeDed>0.005?'':' (nothing pending on this bill)'}</td><td class="amount">${bd.schemeDed>0.005?'− ':''}${inr(bd.schemeDed)}</td></tr>
       <tr style="font-weight:700;"><td>Net payable after scheme deduction</td><td class="amount">${inr(Math.max(0, T.total - bd.schemeDed))}</td></tr>
-      <tr><td>Less: CD discount${bd.cd>0.005 ? ' — ' + bd.cdPct + '% on ' + (bd.cdOnVat ? 'basic + VAT (₹ ' + inr(T.basic + T.vat) + ')' : 'basic (₹ ' + inr(T.basic) + ')') + ', not on excise duty or vend fees' + (o.cd_note ? ' — ' + esc(o.cd_note) : '') : ' (none on this bill)'}</td><td class="amount">${bd.cd>0.005?'− ':''}${inr(bd.cd)}</td></tr>
+      <tr><td>Less: CD discount${bd.cd>0.005 ? ' — ' + bd.cdPct + '% on ' + cdBaseText(bd.cdOnVat, bd.cdOnTcs) + ' (₹ ' + inr(T.basic + (bd.cdOnVat ? T.vat : 0) + (bd.cdOnTcs ? bd.cdTcs : 0)) + ')' + ', not on excise duty or vend fees' + (o.cd_note ? ' — ' + esc(o.cd_note) : '') : ' (none on this bill)'}</td><td class="amount">${bd.cd>0.005?'− ':''}${inr(bd.cd)}</td></tr>
       <tr><td>Less: breakage discount${bd.breakage>0.005 ? (o.breakage_note ? ' — ' + esc(o.breakage_note) : '') : ' (none on this bill)'}</td><td class="amount">${bd.breakage>0.005?'− ':''}${inr(bd.breakage)}</td></tr>
       <tr style="font-weight:700;"><td>Final bill — net payable after all deductions</td><td class="amount">${inr(bd.netBill)}</td></tr>
       <tr><td>TCS ${bd.tcsRate}% on ₹ ${inr(bd.tcsBase)} · payable by the distributor by ${bd.tcsDue}</td><td class="amount">${inr(bd.tcs)}</td></tr>
@@ -2345,7 +2348,7 @@ async function orderReport(id){
       ${bd.otherDisc ? `<tr><td>Less: other discount</td><td class="amount">− ${inr(bd.otherDisc)}</td></tr>` : ''}
       ${bd.scheme ? `<tr><td>Less: scheme</td><td class="amount">− ${inr(bd.scheme)}</td></tr>` : ''}
       ${bd.schReimb ? `<tr><td>Less: scheme reimbursement adjusted</td><td class="amount">− ${inr(bd.schReimb)}</td></tr>` : ''}
-      ${bd.cd ? `<tr><td>Less: CD discount (${bd.cdPct}% on ${bd.cdOnVat ? 'basic + VAT' : 'basic'})${o.cd_note ? ' — ' + esc(o.cd_note) : ''}</td><td class="amount">− ${inr(bd.cd)}</td></tr>` : ''}
+      ${bd.cd ? `<tr><td>Less: CD discount (${bd.cdPct}% on ${cdBaseText(bd.cdOnVat, bd.cdOnTcs)})${o.cd_note ? ' — ' + esc(o.cd_note) : ''}</td><td class="amount">− ${inr(bd.cd)}</td></tr>` : ''}
       ${bd.breakage ? `<tr><td>Less: breakage discount${o.breakage_note ? ' — ' + esc(o.breakage_note) : ''}</td><td class="amount">− ${inr(bd.breakage)}</td></tr>` : ''}
       <tr style="font-weight:700;"><td>Basic balance · due by ${bd.basicDue}</td><td class="amount">${inr(bd.basicLeft)}</td></tr>
       ${bd.discNow>0.005 ? `<tr><td colspan="2" style="font-size:11px;">Early payment: ${bd.pct}% cash discount if paid by ${bd.discUntil} — pay ₹ ${inr(bd.basicLeft-bd.discNow)} to settle.</td></tr>` : ''}
@@ -4056,7 +4059,7 @@ async function mmcAccounts(B){
   window.__rcptRefresh = () => ratesTab('cm');
   window.mmcFrom = window.mmcFrom || ''; window.mmcTo = window.mmcTo || ''; window.mmcParty = window.mmcParty || '';
   const PT = await loadPayTerms(true);
-  let qO = S.from('orders').select('id, so_no, order_date, status, invoice_no, approved_at, dispatched_at, excise_paid_amount, excise_paid_ref, excise_paid_date, breakage_discount, breakage_note, cd_pct, cd_on_vat, cd_amount, cd_note, party_id, party:parties(code,name,credit_days)')
+  let qO = S.from('orders').select('id, so_no, order_date, status, invoice_no, approved_at, dispatched_at, excise_paid_amount, excise_paid_ref, excise_paid_date, breakage_discount, breakage_note, cd_pct, cd_on_vat, cd_on_tcs, cd_tcs, cd_amount, cd_note, party_id, party:parties(code,name,credit_days)')
     .in('status', ['APPROVED','DISPATCHED','DELIVERED','CLOSED']).order('order_date',{ascending:false}).limit(1000);
   if (window.mmcFrom) qO = qO.gte('order_date', window.mmcFrom);
   if (window.mmcTo) qO = qO.lte('order_date', window.mmcTo);
@@ -4356,7 +4359,7 @@ let recvRows = [], recvOpen = null, recvTarget = 'rates-body', recvView = 'all';
 async function distLoadRows(){
   const S = db.schema('sales');
   const PT = await loadPayTerms(true);
-  const { data: ords, error } = await S.from('orders').select('id, so_no, order_date, status, invoice_no, approved_at, dispatched_at, excise_paid_amount, excise_paid_ref, excise_paid_date, breakage_discount, breakage_note, cd_pct, cd_on_vat, cd_amount, cd_note, party_id, party:parties(code,name,credit_days,city)')
+  const { data: ords, error } = await S.from('orders').select('id, so_no, order_date, status, invoice_no, approved_at, dispatched_at, excise_paid_amount, excise_paid_ref, excise_paid_date, breakage_discount, breakage_note, cd_pct, cd_on_vat, cd_on_tcs, cd_tcs, cd_amount, cd_note, party_id, party:parties(code,name,credit_days,city)')
     .in('status', ['APPROVED','DISPATCHED','DELIVERED','CLOSED']).order('order_date',{ascending:false}).limit(2000);
   if (error) throw error;
   const all = ords || [], ids = all.map(o=>o.id), lines = [], vals = [], pays = [], tcsAll = [];
