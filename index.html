@@ -2184,7 +2184,9 @@ async function dispatchNote(id){
   const pCon = [party?.contact_person ? 'Contact: ' + esc(party.contact_person) : '', party?.phone ? 'Phone: ' + esc(party.phone) : '', party?.whatsapp ? 'WhatsApp: ' + esc(party.whatsapp) : ''].filter(Boolean).join(' &nbsp;·&nbsp; ');
   const dDate = o.dispatched_at ? String(o.dispatched_at).slice(0,10) : calFmt(new Date());
   const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
-  const skuName = l => { const k = (M?.skus||[]).find(x=>x.id===l.sku_id); return k ? [k.brand?.name || '', k.size_ml ? k.size_ml + ' ml' : '', k.material || ''].filter(Boolean).join(' · ') : ''; };
+  let skuInfo = {};
+  try { const { data: ks } = await db.schema('sales').from('skus').select('id, size_ml, material, brand:brands(name)').in('id', lines.map(l=>l.sku_id)); (ks||[]).forEach(k => skuInfo[k.id] = k); } catch(e){}
+  const skuName = l => { const k = skuInfo[l.sku_id]; return k ? [k.brand?.name || '', k.size_ml ? k.size_ml + ' ml' : '', k.material || ''].filter(Boolean).join(' · ') : ''; };
   let totBtl = 0;
   const rows = lines.map((l,i)=>{ const c = Number(l.cases), upc = Number(l.sku?.units_per_case)||0, b = upc ? c*upc : null; if (b!=null) totBtl += b;
     return `<tr><td class="amount">${i+1}</td><td>${esc(l.sku?.sku_code)}${skuName(l)?'<br><span style="font-size:11px;color:#555">'+esc(skuName(l))+'</span>':''}</td><td class="amount">${upc||'—'}</td><td class="amount"><b>${c}</b></td><td class="amount">${b!=null?b:'—'}</td><td></td></tr>`; }).join('');
