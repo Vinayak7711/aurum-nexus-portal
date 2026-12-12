@@ -51,8 +51,8 @@ jobs:
                   applicationId 'com.aurum.fieldvisit'
                   minSdk 24
                   targetSdk 34
-                  versionCode 1
-                  versionName '1.0'
+                  versionCode 2
+                  versionName '1.1'
               }
               signingConfigs {
                   release {
@@ -130,7 +130,19 @@ jobs:
                   s.setMediaPlaybackRequiresUserGesture(false);
                   s.setAllowFileAccess(true);
                   s.setJavaScriptCanOpenWindowsAutomatically(true);
-                  web.setWebViewClient(new WebViewClient());
+                  // v1.1: tell the web app which shell it runs in, and hand phone / WhatsApp / map links to the phone
+                  s.setUserAgentString(s.getUserAgentString() + " AurumFieldVisit/2");
+                  web.setWebViewClient(new WebViewClient() {
+                      private boolean handle(String url) {
+                          String u = url == null ? "" : url;
+                          boolean ours = (u.startsWith("https://vinayak7711.github.io/") || u.contains(".supabase.co")) && !u.endsWith(".apk");
+                          if (ours) return false;
+                          try { startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(u))); } catch (Exception e) {}
+                          return true;
+                      }
+                      @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return handle(url); }
+                      @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) { return handle(r.getUrl().toString()); }
+                  });
                   web.setWebChromeClient(new WebChromeClient() {
                       @Override public void onPermissionRequest(final PermissionRequest r) {
                           runOnUiThread(new Runnable(){ public void run(){ r.grant(r.getResources()); }});
