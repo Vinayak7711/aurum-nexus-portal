@@ -122,6 +122,12 @@
 <div class="screen" id="scr-home">
   <header><h1>Aurum FieldVisit</h1><span class="who" id="whoami"></span></header>
   <div class="content">
+    <div id="updBanner" style="display:none;background:#fff4e5;border:1px solid #e0a040;border-radius:12px;padding:10px 12px;margin:0 0 12px;font-size:13px;line-height:1.4;">
+      <b>📲 App update available (v1.1)</b> — one-tap Call and WhatsApp from the contact card.<br>
+      <span style="color:#555">Open this link in Chrome on your phone, download and install (allow "unknown apps" if asked), then log in again:</span><br>
+      <span style="word-break:break-all;color:#1c2455;font-weight:600;">vinayak7711.github.io/aurum-nexus-portal/AurumFieldVisit.apk</span>
+      <div style="margin-top:8px;"><button class="btn btn-ghost" style="padding:8px 12px;font-size:13px;" onclick="copyApk()">📋 Copy download link</button></div>
+    </div>
     <div class="stat-row">
       <div class="stat"><b id="statVisits">–</b><span>Visits today</span></div>
       <div class="stat"><b id="statOrders">–</b><span>Orders taken</span></div>
@@ -306,6 +312,29 @@ const RETAILER_CATS = ['Wine Shop (FL-2)','Permit Room / Bar (FL-3)','Beer Shopp
 const $ = id => document.getElementById(id);
 const esc = s => String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function go(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active')); $(id).classList.add('active'); window.scrollTo(0,0); }
+/* ---- v2.2: calling & WhatsApp from inside the Android shell ----
+   The shell (app v1.1+) hands tel:/wa.me links to the phone and says so in its user agent (AurumFieldVisit/2).
+   The first shell (v1.0) could not open them — on it the number is copied and the salesman is asked to update. */
+const APK_URL = 'https://vinayak7711.github.io/aurum-nexus-portal/AurumFieldVisit.apk';
+const SHELL_VER = Number((navigator.userAgent.match(/AurumFieldVisit\/(\d+)/)||[])[1] || 0);
+const IN_WEBVIEW = /; wv\)/.test(navigator.userAgent) || (/Android/.test(navigator.userAgent) && /Version\/\d/.test(navigator.userAgent));
+const OLD_SHELL = IN_WEBVIEW && !SHELL_VER;
+async function copyText(t){ try { await navigator.clipboard.writeText(t); return true; } catch(e){ try { const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); return true; } catch(e2){ return false; } } }
+async function dial(num){
+  if (!OLD_SHELL){ location.href = 'tel:' + telOf(num); return; }
+  const ok = await copyText(String(num));
+  toast(ok ? '📋 Number ' + num + ' copied — open your Phone app and paste it. Update the app (v1.1) for one-tap calling.' : 'Dial ' + num + ' from your Phone app. Update the app (v1.1) for one-tap calling.');
+}
+async function waChat(num){
+  if (!OLD_SHELL){ window.open('https://wa.me/' + waOf(num), '_blank'); return; }
+  const ok = await copyText(String(num));
+  toast(ok ? '📋 Number ' + num + ' copied — open WhatsApp and paste it. Update the app (v1.1) for one-tap WhatsApp.' : 'Open WhatsApp and message ' + num + '. Update the app (v1.1) for one-tap WhatsApp.');
+}
+function updateBanner(){
+  const b = $('updBanner'); if (!b) return;
+  b.style.display = OLD_SHELL ? '' : 'none';
+}
+async function copyApk(){ const ok = await copyText(APK_URL); toast(ok ? '📋 Link copied — paste it in Chrome to download the new app, then open the file to install.' : APK_URL); }
 function toast(m){ const t=$('toast'); t.textContent=m; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3200); }
 function say(id,msg,ok=true){ const el=$(id); el.textContent=msg; el.className='msg show '+(ok?'ok':'bad'); if(!msg) el.className='msg'; }
 function fmtNow(){ const d=new Date();
@@ -346,7 +375,7 @@ async function boot(){
   $('whoami').textContent = '👤 ' + (me.full_name || 'Salesman');
   await loadMasters();
   await refreshStats();
-  go('scr-home');
+  go('scr-home'); updateBanner();
 }
 db.auth.onAuthStateChange((_ev, session) => { if (session && !me) boot(); });
 
@@ -493,8 +522,8 @@ function openContact(id, kind){
   $('ccTitle').textContent = (isParty ? '🏬 ' : '🏪 ') + r.name;
   const mine = !isParty && r.created_by === me.id;
   const row = (k, v) => v ? `<div class="cc-row"><span>${k}</span><span>${v}</span></div>` : '';
-  const tel = r.phone ? `<a href="tel:${telOf(r.phone)}">${esc(r.phone)}</a>` : '';
-  const wa = (r.whatsapp || r.phone) ? `<a href="https://wa.me/${waOf(r.whatsapp||r.phone)}" target="_blank" rel="noopener">${esc(r.whatsapp||r.phone)}</a>` : '';
+  const tel = r.phone ? `<a href="#" onclick="dial(${JSON.stringify(String(r.phone))});return false;">${esc(r.phone)}</a>` : '';
+  const wa = (r.whatsapp || r.phone) ? `<a href="#" onclick="waChat(${JSON.stringify(String(r.whatsapp||r.phone))});return false;">${esc(r.whatsapp||r.phone)}</a>` : '';
   $('ccCard').innerHTML =
     row('Code', esc(r.code||'')) + row('Type', esc(isParty ? 'Distributor' : (r.category||''))) + row('Contact person', esc(r.contact_person||'')) +
     row('Phone', tel) + row('WhatsApp', wa) + row('Address', esc(r.address||'')) +
@@ -503,8 +532,8 @@ function openContact(id, kind){
     (!isParty && r.distributor_id ? row('Supplied by', esc(distNames[r.distributor_id]||'')) : '') +
     (!isParty && r.created_at ? row(mine ? 'Added by you on' : 'On the list since', esc(String(r.created_at).slice(0,10))) : '') +
     `<div class="cc-acts">
-      ${r.phone ? `<a href="tel:${telOf(r.phone)}">📞 Call</a>` : ''}
-      ${(r.whatsapp||r.phone) ? `<a href="https://wa.me/${waOf(r.whatsapp||r.phone)}" target="_blank" rel="noopener">💬 WhatsApp</a>` : ''}
+      ${r.phone ? `<a href="#" onclick="dial(${JSON.stringify(String(r.phone))});return false;">📞 Call</a>` : ''}
+      ${(r.whatsapp||r.phone) ? `<a href="#" onclick="waChat(${JSON.stringify(String(r.whatsapp||r.phone))});return false;">💬 WhatsApp</a>` : ''}
       <button onclick="startVisit(${isParty ? `{...parties.find(x=>x.id==='${id}'), kind:'party'}` : `{ id:'${id}', name:${JSON.stringify(r.name)}, code:${JSON.stringify(r.code||'')}, kind:'retailer' }`})">🤳 Visit now</button>
     </div>` +
     (mine ? `<div style="height:8px"></div><button class="btn btn-ghost" onclick="editContact()">✏️ Edit contact details</button>` : (!isParty ? `<p class="muted" style="margin:10px 0 0;text-align:center;">Added by another user — ask the office to change its details.</p>` : ''));
