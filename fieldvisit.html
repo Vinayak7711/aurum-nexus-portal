@@ -651,11 +651,11 @@ function addOrderLine(){
   const row = document.createElement('div'); row.className = 'order-row' + (shop ? '' : ' cases-only');
   const opts = '<option value="">— SKU —</option>' + skus.map(s=>`<option value="${s.id}">${esc(s.sku_code)}</option>`).join('');
   row.innerHTML = `<select class="osku">${opts}</select>
-                   <input type="number" placeholder="Cases" min="0" class="oq" inputmode="numeric">
-                   ${shop ? '<input type="number" placeholder="Bottles" min="0" step="1" class="ob" inputmode="numeric" title="Loose bottles">' : ''}
+                   <input type="number" placeholder="${shop ? 'Cs' : 'Cases'}" min="0" class="oq" inputmode="numeric" title="Cases">
+                   ${shop ? '<input type="number" placeholder="Btl" min="0" step="1" class="ob" inputmode="numeric" title="Loose bottles">' : ''}
                    <button onclick="this.parentElement.remove()">✕</button>`;
   $('orderLines').appendChild(row);
-  if (shop && !$('orderLines').querySelector('.o-hint')){ const h = document.createElement('div'); h.className = 'muted o-hint'; h.style.cssText = 'font-size:11.5px;margin:-2px 0 6px;'; h.textContent = 'Cases, loose bottles, or both — e.g. 2 cases + 6 bottles.'; $('orderLines').prepend(h); }
+  if (shop && !$('orderLines').querySelector('.o-hint')){ const h = document.createElement('div'); h.className = 'muted o-hint'; h.style.cssText = 'font-size:11.5px;margin:-2px 0 6px;'; h.textContent = 'Cs = cases · Btl = loose bottles — fill either or both (e.g. 2 cs + 6 btl).'; $('orderLines').prepend(h); }
 }
 function collectLines(){
   return [...document.querySelectorAll('.order-row')].map(r => ({
