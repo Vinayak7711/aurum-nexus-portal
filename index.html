@@ -644,13 +644,13 @@
 </div>
 
 <!-- ============ DISTRIBUTOR DASHBOARD ============ -->
-<section id="view-distdash" class="hidden">
+<section id="view-distdash" class="hidden" style="max-width:1400px;margin:0 auto;padding:12px 18px 60px;">
   <div class="crumb" onclick="show('home')">&larr; Back to Home</div>
   <div class="welcome"><h2>Distributor Dashboard</h2>
     <p>What a distributor sees of its own account — order status, outstanding &amp; due dates, scheme reimbursement status and retailer-wise scheme given. Nothing else.</p></div>
   <div class="card" id="dd-pick" style="padding:12px;margin-bottom:12px;">
     <div class="row2c"><div><label>Distributor</label><select id="dd-party" onchange="ddLoad(this.value)"></select></div>
-      <div style="align-self:end;font-size:12px;color:#777;">Internal view — pick a distributor to see its dashboard exactly as that distributor will see it once its login is created.</div></div>
+      <div style="align-self:end;font-size:12px;color:#777;padding-bottom:8px;">Internal view — pick a distributor to see its dashboard exactly as that distributor sees it.</div></div>
   </div>
   <div class="toolbar" id="dd-tabs" style="flex-wrap:wrap;">
     <button class="chip on" id="dd-ov" onclick="ddTab('ov')">Overview</button>
@@ -3588,34 +3588,64 @@ function ddTab(which){
   const D = window.__dd, B = $('dd-body'); if (!D){ B.innerHTML = ''; return; }
   const P = D.party || {};
   const tile = (l, v, c, sub) => `<div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">${l}</div><div style="font-size:17px;font-weight:700;${c?'color:'+c:''}">${v}</div>${sub?`<div style="font-size:10.5px;color:#777">${sub}</div>`:''}</div>`;
-  const head = `<div class="card" style="padding:12px 14px;margin-bottom:12px;border-left:4px solid #c9a227;">
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;"><div><b style="font-size:15px;">${esc(P.name||'')}</b> <span style="color:#777">${esc(P.code||'')}${P.city?' · '+esc(P.city):''}${P.territory?' · '+esc(P.territory):''}</span>${P.is_active?'':' <span class="pill CANCELLED">INACTIVE</span>'}</div>
-        <div style="font-size:12px;color:#555;">Credit ${Number(P.credit_days)>0?P.credit_days:D.PT.credit} days on basic · VAT by the ${D.PT.vatDay}th of next month · TCS ${D.PT.tcsRate}% by the ${D.PT.tcsDay}th of next month</div></div>
-      <div style="font-size:11.5px;color:#555;margin-top:4px;">${[P.license_no?'License '+esc(P.license_no):'', P.gstin?'GSTIN '+esc(P.gstin):'', P.vat_no?'VAT '+esc(P.vat_no):'', P.fssai_no?'FSSAI '+esc(P.fssai_no):''].filter(Boolean).join(' · ') || 'No registration numbers on record'}
-        ${P.contact_person||P.phone?'<br>'+[P.contact_person?esc(P.contact_person):'', P.phone?esc(P.phone):'', P.email?esc(P.email):''].filter(Boolean).join(' · '):''}
-        ${P.salesperson?'<br>Your Aurum contact: <b>'+esc(P.salesperson)+'</b>'+(P.salesperson_phone?' · '+esc(P.salesperson_phone):''):''}</div></div>`;
+  // v130: header — who the distributor is on the left, the payment terms as three chips and the Aurum contact on the right
+  const chip = (k, v) => `<span style="display:inline-block;background:#f3eee0;border-radius:14px;padding:4px 10px;font-size:11.5px;color:#444;white-space:nowrap;"><b>${k}</b> ${v}</span>`;
+  const regs = [P.license_no?['License', P.license_no]:null, P.gstin?['GSTIN', P.gstin]:null, P.vat_no?['VAT no.', P.vat_no]:null, P.fssai_no?['FSSAI', P.fssai_no]:null].filter(Boolean);
+  const head = `<div class="card" style="padding:14px 16px;margin-bottom:12px;border-left:4px solid #c9a227;">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+        <div style="flex:1;min-width:260px;">
+          <div style="font-size:18px;font-weight:700;line-height:1.2;">${esc(P.name||'')}${P.is_active?'':' <span class="pill CANCELLED">INACTIVE</span>'}</div>
+          <div style="font-size:12px;color:#777;margin-top:2px;">${[P.code, P.city, P.territory].filter(Boolean).map(esc).join(' · ')}</div>
+          <div style="display:flex;gap:6px 18px;flex-wrap:wrap;font-size:11.5px;color:#555;margin-top:8px;">${regs.map(([k,v])=>`<span><span style="color:#999">${k}</span> ${esc(v)}</span>`).join('') || '<span style="color:#999">No registration numbers on record</span>'}</div>
+          ${P.contact_person||P.phone||P.email?`<div style="font-size:12px;color:#444;margin-top:6px;">👤 ${[P.contact_person?'<b>'+esc(P.contact_person)+'</b>':'', P.phone?esc(P.phone):'', P.email?esc(P.email):''].filter(Boolean).join(' · ')}</div>`:''}
+        </div>
+        <div style="min-width:240px;text-align:right;">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">${chip('Basic', (Number(P.credit_days)>0?P.credit_days:D.PT.credit)+' days credit')}${chip('VAT', 'by the '+D.PT.vatDay+'th of next month')}${chip('TCS '+D.PT.tcsRate+'%', 'by the '+D.PT.tcsDay+'th of next month')}</div>
+          ${P.salesperson?`<div style="font-size:12px;color:#444;margin-top:10px;">Your Aurum contact<br><b style="font-size:13px;">${esc(P.salesperson)}</b>${P.salesperson_phone?' · '+esc(P.salesperson_phone):''}</div>`:''}
+        </div>
+      </div></div>`;
   const totOut = D.bills.reduce((s,o)=>s+o.bd.balance,0), totOver = D.bills.reduce((s,o)=>s+(o.bd.basicOver?o.bd.basicLeft:0)+(o.bd.vatOver?o.bd.vatLeft:0)+(o.bd.tcsOver?o.bd.tcsLeft:0)+o.bd.levyLeft,0);
   const sched = ddSchedule(D), next = sched.find(x=>!x.over) || sched[0];
   const byStatus = {}; (D.orders||[]).forEach(o=>{ byStatus[o.status] = (byStatus[o.status]||0)+1; });
   const pill = o => `<span class="pill ${o.status}">${o.status}</span>`;
   if (which === 'ov'){
-    B.innerHTML = head + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-      ${tile('Orders', (D.orders||[]).length, '', Object.keys(byStatus).map(k=>byStatus[k]+' '+k.toLowerCase()).join(' · ') || 'none yet')}
-      ${tile('Total outstanding', '₹ '+inr(totOut), totOut>0.005?'#b3261e':'#1a7f37', D.bills.length+' open bill(s)')}
-      ${tile('Overdue', '₹ '+inr(totOver), totOver>0.005?'#b3261e':'#1a7f37', 'past its due date')}
-      ${tile('Next payment due', next?'₹ '+inr(next.amt):'—', '', next?next.what+' · '+next.so+' · by '+next.due:'nothing due')}
-      ${tile('Scheme reimbursement pending', '₹ '+inr(D.reimbPending), D.reimbPending>0.005?'#b26a00':'#1a7f37', 'claimed ₹ '+inr(D.claimTotal)+' · reimbursed ₹ '+inr(D.reimbPaid))}
-      ${tile('Scheme given to retailers', '₹ '+inr(D.claimTotal), '', (D.claims||[]).length+' bill(s) with scheme benefit')}
+    // v130: three panels — what is to be paid, where the orders stand, the scheme position — then the payments grouped by due date
+    const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+    const today = ymdStr(new Date());
+    const overdueItems = sched.filter(x=>x.over), upcoming = sched.filter(x=>!x.over);
+    const inProgress = (D.orders||[]).filter(o=>['RECEIVED','APPROVED','DISPATCHED','DELIVERED'].includes(o.status)).length, closedN = byStatus.CLOSED||0, cancelledN = byStatus.CANCELLED||0;
+    const lastOrder = (D.orders||[])[0];
+    const line = (k, v, c) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:3px 0;border-top:1px dashed #e8e2d0;"><span style="color:#666">${k}</span><b style="${c?'color:'+c+';':''}white-space:nowrap">${v}</b></div>`;
+    const panel = (title, big, bigColor, lines, border) => `<div class="card" style="flex:1;min-width:250px;padding:12px 14px;border-top:4px solid ${border};">
+        <div style="font-size:11px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${title}</div>
+        <div style="font-size:24px;font-weight:700;color:${bigColor};margin:2px 0 8px;line-height:1.15;">${big}</div>${lines.join('')}</div>`;
+    B.innerHTML = head + `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+      ${panel('To be paid — total outstanding', '₹ '+inr(totOut), totOut>0.005?'#b3261e':'#1a7f37', [
+          line('Overdue — pay now', totOver>0.005 ? '₹ '+inr(totOver)+' <span style="font-weight:400;color:#777">('+overdueItems.length+' item'+(overdueItems.length===1?'':'s')+')</span>' : 'nothing', totOver>0.005?'#b3261e':'#1a7f37'),
+          line('Next due', upcoming.length ? '₹ '+inr(upcoming[0].amt)+' <span style="font-weight:400;color:#777">by '+dmy(upcoming[0].due)+'</span>' : (sched.length ? 'all overdue' : 'nothing due')),
+          line('Open bills', D.bills.length ? D.bills.length+' bill'+(D.bills.length===1?'':'s') : 'none') ], totOut>0.005?'#b3261e':'#1a7f37')}
+      ${panel('Orders', String((D.orders||[]).length), '#1c2455', [
+          line('In progress', inProgress ? inProgress+' <span style="font-weight:400;color:#777">('+['RECEIVED','APPROVED','DISPATCHED','DELIVERED'].filter(k=>byStatus[k]).map(k=>byStatus[k]+' '+k.toLowerCase()).join(', ')+')</span>' : 'none'),
+          line('Closed', String(closedN) + (cancelledN ? ' <span style="font-weight:400;color:#777">· '+cancelledN+' cancelled</span>' : '')),
+          line('Last order', lastOrder ? esc(lastOrder.so_no)+' <span style="font-weight:400;color:#777">· '+dmy(lastOrder.order_date)+'</span>' : '—') ], '#1c2455')}
+      ${panel('Scheme reimbursement pending', '₹ '+inr(D.reimbPending), D.reimbPending>0.005?'#b26a00':'#1a7f37', [
+          line('Scheme given to retailers', '₹ '+inr(D.claimTotal)+' <span style="font-weight:400;color:#777">('+(D.claims||[]).length+' bill'+((D.claims||[]).length===1?'':'s')+')</span>'),
+          line('Reimbursed so far', '₹ '+inr(D.reimbPaid)),
+          line('Adjusted against bills', '₹ '+inr(D.reimbAdj)) ], '#c9a227')}
     </div>
-    <h4 class="sec">Payments due</h4>
-    <div class="table-scroll"><table><thead><tr><th>Due on</th><th>What</th><th>Bill</th><th class="amount">Amount ₹</th><th></th></tr></thead><tbody>
-      ${sched.map(x=>`<tr${x.over?' style="background:#fdf6ee;"':''}><td>${x.due}</td><td>${esc(x.what)}</td><td>${esc(x.so)}</td><td class="amount"><b>${inr(x.amt)}</b></td><td>${x.over?'<span class="pill CANCELLED">OVERDUE</span>':''}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#1a7f37">Nothing outstanding.</td></tr>'}
-      ${sched.length?`<tr style="font-weight:700;background:#faf6ea;"><td colspan="3">Total</td><td class="amount">${inr(sched.reduce((s,x)=>s+x.amt,0))}</td><td></td></tr>`:''}
-    </tbody></table></div>
-    <h4 class="sec" style="margin-top:14px;">Recent orders</h4>
+    <h4 class="sec" style="margin-bottom:6px;">Payments due${sched.length?` <span style="font-weight:400;color:#777;font-size:12px;">— ₹ ${inr(sched.reduce((s,x)=>s+x.amt,0))} in ${sched.length} item${sched.length===1?'':'s'}</span>`:''}</h4>
+    ${sched.length ? `<div class="table-scroll"><table><thead><tr><th style="width:150px;">Due on</th><th>What to pay</th><th>Bill</th><th class="amount">Amount ₹</th></tr></thead><tbody>
+      ${(() => { const groups = []; sched.forEach(x => { const key = x.over ? 'OVERDUE' : x.due; let g = groups.find(q=>q.key===key); if (!g){ g = { key, over:x.over, due:x.due, items:[], total:0 }; groups.push(g); } g.items.push(x); g.total += x.amt; });
+        return groups.map(g => `<tr style="background:${g.over?'#fbe9e7':'#f3eee0'};font-weight:700;"><td colspan="3">${g.over ? '<span style="color:#b3261e">⚠ Overdue — pay now</span>' : 'Due on ' + dmy(g.due) + ' <span style="font-weight:400;color:#777">(in ' + daysBetweenStr(today, g.due) + ' day' + (daysBetweenStr(today, g.due)===1?'':'s') + ')</span>'}</td><td class="amount">${inr(g.total)}</td></tr>` +
+          g.items.map(x => `<tr${g.over?' style="background:#fdf6f5;"':''}><td style="font-size:12px;color:${x.over?'#b3261e':'#555'}">${dmy(x.due)}${x.over?'<br><span style="font-size:10.5px;">'+daysBetweenStr(x.due, today)+' day'+(daysBetweenStr(x.due, today)===1?'':'s')+' late</span>':''}</td><td>${esc(x.what)}</td><td>${esc(x.so)}</td><td class="amount"><b>${inr(x.amt)}</b></td></tr>`).join('')).join(''); })()}
+      <tr style="font-weight:700;background:#faf6ea;"><td colspan="3">Total to be paid</td><td class="amount">${inr(sched.reduce((s,x)=>s+x.amt,0))}</td></tr>
+    </tbody></table></div>` : '<div class="card" style="padding:12px 14px;color:#1a7f37;font-size:13px;">✔ Nothing outstanding — all bills are settled.</div>'}
+    <p style="font-size:11.5px;color:#777;margin:6px 0 0;">Basic and VAT are paid to MMC; TCS ${D.PT.tcsRate}% is paid month-wise with the whole month's TCS together.</p>
+    <h4 class="sec" style="margin-top:16px;margin-bottom:6px;">Recent orders</h4>
     <div class="table-scroll"><table><thead><tr><th>Order</th><th>Date</th><th>Status</th><th class="amount">Cases</th><th class="amount">Total incl. VAT ₹</th><th class="amount">Balance ₹</th></tr></thead><tbody>
-      ${(D.orders||[]).slice(0,8).map(o=>`<tr><td><b>${esc(o.so_no)}</b></td><td>${o.order_date}</td><td>${pill(o)} <span style="font-size:11.5px;color:#555">${esc(ddStatusText(o))}</span></td><td class="amount">${Number(o.cases)}</td><td class="amount">${o.priced?inr(o.T.total):'<span style="color:#999">on approval</span>'}</td><td class="amount">${o.bd?inr(o.bd.balance):'—'}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#777">No orders yet.</td></tr>'}
-    </tbody></table></div>`;
+      ${(D.orders||[]).slice(0,8).map(o=>`<tr><td><b>${esc(o.so_no)}</b>${o.invoice_no?'<br><span style="font-size:10.5px;color:#777">Inv '+esc(o.invoice_no)+'</span>':''}</td><td>${dmy(o.order_date)}</td><td>${pill(o)}<br><span style="font-size:11px;color:#777">${esc(ddStatusText(o))}</span></td><td class="amount">${Number(o.cases)}</td><td class="amount">${o.priced?inr(o.T.total):'<span style="color:#999">on approval</span>'}</td><td class="amount" style="color:${o.bd&&o.bd.balance>0.005?'#b3261e':'#1a7f37'}">${o.bd?inr(o.bd.balance):'—'}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#777">No orders yet.</td></tr>'}
+    </tbody></table></div>
+    ${(D.orders||[]).length>8?`<p style="font-size:11.5px;color:#777;margin:4px 0 0;">Showing the latest 8 — see <b>Orders &amp; status</b> for all ${(D.orders||[]).length}.</p>`:''}`;
   }
   if (which === 'ord'){
     B.innerHTML = head + `<p style="font-size:12px;color:#777;margin:0 0 8px;">Every order placed for this distributor and where it stands. Rates and values appear once an order is approved. Click an order to see its items.</p>
