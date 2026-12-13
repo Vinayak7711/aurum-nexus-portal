@@ -422,17 +422,6 @@
   </section>
 
   <!-- ============ MODULE 16: MARKETING ============ -->
-  <section id="view-mkt" class="hidden">
-    <div class="crumb" onclick="show('home')">&larr; Back to Home</div>
-    <div class="welcome"><h2>Marketing &amp; Marketing Budgets</h2>
-      <p>Raise and approve marketing budget requests, issue credit notes for sampling and retailer promotions (deducted from the distributor's bills), and monitor utilisation — budget vs spent vs remaining.</p></div>
-    <div class="subtabs">
-      <button class="chip on" id="mk-requests" onclick="mktTab('requests')">Budget requests</button>
-      <button class="chip" id="mk-cn" onclick="mktTab('cn')">Credit notes</button>
-      <button class="chip" id="mk-budget" onclick="mktTab('budget')">Budget &amp; utilisation</button>
-    </div>
-    <div id="mkt-body"></div>
-  </section>
 
   <!-- ============ MODULE 17: NOTIFICATION CENTRE ============ -->
   <section id="view-notif" class="hidden">
@@ -443,32 +432,47 @@
   </section>
 
   <!-- ============ MODULES 7 + 19 MERGED: SALES TEAM — REPORTS, TARGETS & FIELD VISITS ============ -->
-  <section id="view-reports" class="hidden">
+
+  <!-- ============ SALES REPORT (distributor / retailer wise, cases) ============ -->
+
+  <!-- ============ SALES & MARKETING HUB (v132: Sales team + Sales reports & schemes + Marketing, merged) ============ -->
+  <section id="view-hub" class="hidden">
     <div class="crumb" onclick="show('home')">&larr; Back to Home</div>
-    <div class="welcome"><h2>Sales Team — Reports &amp; Targets</h2>
-      <p>Everything about your sales team in one place: daily activity, monthly reports, targets (in cases, counted from the order book) and the field check-ins coming in from the Aurum FieldVisit app.</p></div>
-    <div class="subtabs">
-      <button class="chip on" id="rp-today" onclick="reportsTab('today')">Today</button>
+    <div class="welcome"><h2>Sales &amp; Marketing Hub</h2>
+      <p>One place for the sales function: the team's daily work and targets, the field check-ins from the Aurum FieldVisit app, distributor-wise and retailer-wise sales, the scheme master, and the marketing budget with its credit notes.</p></div>
+    <div id="hub-strip" style="display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px;"></div>
+    <div class="subtabs" id="hub-groups" style="border-bottom:1px solid #e3dcc6;padding-bottom:8px;margin-bottom:8px;">
+      <button class="chip on" id="hg-team" onclick="hubGroup('team')">👥 Sales team</button>
+      <button class="chip" id="hg-targets" onclick="hubGroup('targets')">🎯 Targets</button>
+      <button class="chip" id="hg-field" onclick="hubGroup('field')">🤳 Field &amp; counter</button>
+      <button class="chip" id="hg-reports" onclick="hubGroup('reports')">📊 Sales reports</button>
+      <button class="chip" id="hg-schemes" onclick="hubGroup('schemes')">🎁 Schemes</button>
+      <button class="chip" id="hg-marketing" onclick="hubGroup('marketing')">📣 Marketing</button>
+    </div>
+    <div class="subtabs hub-row" id="hr-team">
+      <button class="chip on" id="rp-today" onclick="reportsTab('today')">Today's report</button>
       <button class="chip" id="rp-mine" onclick="reportsTab('mine')">My month</button>
-      <button class="chip hidden" id="rp-team" onclick="reportsTab('team')">Team</button>
-      <button class="chip hidden" id="rp-targets" onclick="reportsTab('targets')">Targets</button>
-      <button class="chip hidden" id="rp-plan" onclick="reportsTab('plan')">🎯 Target plan (FY)</button>
-      <span class="fld-tab" style="width:1px;background:#ddd;align-self:stretch;margin:0 4px;"></span>
+      <button class="chip hidden" id="rp-team" onclick="reportsTab('team')">Team — today &amp; this month</button>
+    </div>
+    <div class="subtabs hub-row hidden" id="hr-targets">
+      <button class="chip hidden" id="rp-plan" onclick="reportsTab('plan')">🎯 FY target plan — districts &amp; salesmen</button>
+      <button class="chip hidden" id="rp-targets" onclick="reportsTab('targets')">Monthly &amp; quarterly targets — leader → salesman</button>
+    </div>
+    <div class="subtabs hub-row hidden" id="hr-field">
       <button class="chip fld-tab" id="fld-visits" onclick="fieldTab('visits')">🤳 Field visits</button>
       <button class="chip fld-tab dir-only" id="fld-salesmen" onclick="fieldTab('salesmen')">Salesmen</button>
       <button class="chip fld-tab dir-only" id="fld-creds" onclick="fieldTab('creds')">App credentials</button>
       <button class="chip fld-tab" id="fld-counter" onclick="fieldTab('counter')">🏪 Counter sales (CSM)</button>
     </div>
+    <div class="subtabs hub-row hidden" id="hr-marketing">
+      <button class="chip on" id="mk-requests" onclick="mktTab('requests')">Budget requests</button>
+      <button class="chip" id="mk-cn" onclick="mktTab('cn')">Credit notes</button>
+      <button class="chip" id="mk-budget" onclick="mktTab('budget')">Budget &amp; utilisation</button>
+    </div>
     <div id="reports-body"></div>
     <div id="field-body" class="hidden"></div>
-  </section>
-
-  <!-- ============ SALES REPORT (distributor / retailer wise, cases) ============ -->
-  <section id="view-salesrep" class="hidden">
-    <div class="crumb" onclick="show('home')">&larr; Back to Home</div>
-    <div class="welcome"><h2>Sales Reports &amp; Schemes</h2>
-      <p>Distributor-wise (primary sale, from the order book) and retailer-wise (secondary sale) — brand by brand, in cases. Daily, weekly, monthly or any date range — plus the retailer Scheme master.</p></div>
-    <div id="salesrep-body"></div>
+    <div id="salesrep-body" class="hidden"></div>
+    <div id="mkt-body" class="hidden"></div>
   </section>
 
   <!-- ============ MODULE 8: PURCHASES & RM STORE ============ -->
@@ -764,8 +768,9 @@ const MODULES = [
   {key:'rates',   ico:'💰', name:'MMC Accounts & Distributor Outstanding', desc:'Distributor outstanding, MMC accounts, payment terms',      live:true,  dirOnly:true, open:()=>openRates()},
   {key:'distdash',ico:'🧑‍💼', name:'Distributor Dashboard', desc:'What each distributor sees: order status, outstanding & due dates, scheme reimbursement, retailer-wise scheme given', live:true, dirOnly:true, open:()=>openDistDash()},
   {key:'mfg',     ico:'🏭', name:'Manufacturing & Production', desc:'Targets, batches, QC, RM custody, FG stock', live:true, open:()=>openMfg()},
-  {key:'reports', ico:'📈', name:'Sales Team — Reports & Targets', desc:'Daily activity, targets & field visits', live:true, open:()=>openReports()},
-  {key:'salesrep', ico:'📊', name:'Sales Reports & Schemes', desc:'Distributor & retailer wise, brand-wise cases, schemes', live:true, open:()=>openSalesRep()},
+  {key:'hub',     ico:'🚀', name:'Sales & Marketing Hub', desc:'Team reports & targets, field visits, distributor & retailer-wise sales, schemes, marketing budgets & credit notes', live:true, hubCard:true, noPerm:true, open:()=>openHub()},
+  {key:'reports', ico:'📈', name:'Sales & Marketing Hub — Sales team, targets & field', desc:'Daily activity, targets & field visits', live:true, noCard:true, open:()=>openReports()},
+  {key:'salesrep', ico:'📊', name:'Sales & Marketing Hub — Sales reports & schemes', desc:'Distributor & retailer wise, brand-wise cases, schemes', live:true, noCard:true, open:()=>openSalesRep()},
   {key:'purchase',ico:'🧺', name:'Purchases & RM Store', desc:'Vendor POs, material requests, store stock', live:true, open:()=>openPurchase()},
   {key:'mail',    ico:'📬', name:'Department Mail',  desc:'Read, reply & send from your dept inbox',  live:true, open:()=>openMail()},
   {key:'acct',    ico:'🏦', name:'Accounting',       desc:'Banks, ledger, salary, advances, assets', live:true, finOnly:true, open:()=>openAcct()},
@@ -774,7 +779,7 @@ const MODULES = [
   {key:'tasks',   ico:'✅', name:'Tasks',            desc:'Delegation & follow-up, duties, lapses', live:true,  open:()=>openTasks()},
   {key:'calendar',ico:'📅', name:'Calendar',         desc:'Events + task, renewal & PO dates',      live:true,  open:()=>openCalendar()},
   {key:'meetings',ico:'📝', name:'Meetings',         desc:'Agendas, minutes, participants, views',  live:true,  open:()=>openMeetings()},
-  {key:'mkt',     ico:ICO_GROWTH, name:'Marketing & Marketing Budgets', desc:'Marketing budget, spends & requests', live:true, mktOnly:true, open:()=>openMkt()},
+  {key:'mkt',     ico:ICO_GROWTH, name:'Sales & Marketing Hub — Marketing', desc:'Marketing budget, spends & requests', live:true, mktOnly:true, noCard:true, open:()=>openMkt()},
   {key:'notif',   ico:'🔔', name:'Notification Centre', desc:'Tasks, emails, to-dos & approvals',  live:true,  open:()=>openNotifCentre()},
   {key:'comp',    ico:'📜', name:'License & Renewal',desc:'Licences, permits, registrations, expiries', live:true,  open:()=>openComp()},
   {key:'docs',    ico:'🗂️', name:'Documents',        desc:'Agreements & important papers — upload, scan, print', live:true, docsOnly:true, open:()=>openDocs()},
@@ -792,7 +797,7 @@ const PERM_ACTIONS = ['view','add','edit','admin'];
 const SECTIONS = {
   party:    [['pm-d','Distributors list'],['pm-v','Vendors list'],['pm-r','Retailers list'],
              ['ot-apps','Distributor applications'],['ot-vendors','Register vendor'],['ot-retailers','Register retailer']],
-  reports:  [['rp-today','Today'],['rp-mine','My month'],['rp-team','Team'],['rp-targets','Targets'],['rp-plan','Target plan (FY)'],
+  reports:  [['rp-today','Today\'s report'],['rp-mine','My month'],['rp-team','Team'],['rp-plan','FY target plan'],['rp-targets','Monthly & quarterly targets'],
              ['fld-visits','Field visits'],['fld-salesmen','Salesmen'],['fld-creds','App credentials'],['fld-counter','Counter sales (CSM)']],
   salesrep: [['sr-dist','Distributor-wise (primary)'],['sr-ret','Retailer-wise (secondary)'],['sr-sch','Scheme master']],
   brand:    [],
@@ -811,8 +816,8 @@ const SECTIONS = {
              ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow']],
 };
 // view id -> module key, so sections can be applied whenever a screen opens
-const VIEW_MOD = { parties:'party', reports:'reports', salesrep:'salesrep', mfg:'mfg',
-                   tasks:'tasks', mkt:'mkt', purchase:'purchase', acct:'acct', rates:'rates', findash:'findash' };
+const VIEW_MOD = { parties:'party', mfg:'mfg',
+                   tasks:'tasks', purchase:'purchase', acct:'acct', rates:'rates', findash:'findash' };   // the hub applies its own sections group by group
 function secAllowed(modKey, tabId){
   if (isDir()) return true;
   const sec = ((me && me.permissions_json || {})[modKey] || {}).sec;
@@ -914,10 +919,10 @@ function isDistUser(){ return !!(me && me.role === 'DISTRIBUTOR'); }
 function show(view){
   // a distributor login has exactly one screen — its own dashboard
   if (isDistUser() && !['login','welcome','recover','distdash'].includes(view)) view = 'distdash';
-  for (const v of ['login','welcome','recover','home','admin','orders','order-new','order-detail','parties','brands','rates','distdash','mfg','tasks','calendar','meetings','mkt','notif','comp','reports','salesrep','purchase','mail','acct','docs','contacts','findash'])
+  for (const v of ['login','welcome','recover','home','admin','orders','order-new','order-detail','parties','brands','rates','distdash','mfg','tasks','calendar','meetings','hub','notif','comp','purchase','mail','acct','docs','contacts','findash'])
     $('view-'+v).classList.toggle('hidden', v!==view);
   if (VIEW_MOD[view]) applySections(VIEW_MOD[view]);
-  if (view === 'home' && me && me.id) refreshMe();   // pick up permission changes the Director made since sign-in
+  if (view === 'home' && me && me.id){ refreshMe(); window.__hubPrepped = false; }   // pick up permission changes the Director made since sign-in
   window.scrollTo(0,0);
 }
 let __refreshingMe = false;
@@ -1110,7 +1115,8 @@ function drawModules(){
   for (const m of MODULES){
     const forced = m.key !== 'control' && secAnyExplicit(m.key);   // the Director ticked a section of it for this person
     if (m.dirOnly && !isDir() && !forced && !(m.key !== 'control' && (me?.permissions_json?.[m.key]?.view || me?.permissions_json?.[m.key]?.edit))) continue;
-    if (m.noCard) continue;   // permission row only — Petty Cash opens from Accounting
+    if (m.hubCard && !hubGroupsAllowed().length) continue;   // v132: the hub shows when any of its groups is open to this person
+    if (m.noCard) continue;   // permission row only — Petty Cash opens from Accounting; the hub's three parts open from the hub card
     if (m.pettyOnly && !canPetty('view')) continue;
     if (m.finOnly && !(isDir() || me?.permissions_json?.finance?.view || (m.key === 'acct' && canPetty('view'))) && !forced) continue;
     if (m.mfgOnly && !(isDir() || me?.permissions_json?.mfg?.view || me?.permissions_json?.mfg?.add || me?.permissions_json?.mfg?.edit) && !forced) continue;
@@ -1550,7 +1556,7 @@ function openEdit(u){
   const pj0 = u.permissions_json || {};
   g.innerHTML = '<div class="permrow"><div>Module</div><div>view</div><div>add</div><div>edit</div><div>admin / approve</div></div>';
   for (const m of MODULES){
-    if (m.key === 'control') continue;  // Control Panel stays Director-only
+    if (m.key === 'control' || m.noPerm) continue;  // Control Panel stays Director-only; the hub card follows its three parts
     // Accounting is stored under 'finance' (view / add / edit / approve) — the key every accounting check reads.
     // Purchases & RM Store is 'purchase' (view / add / edit / approve). Other modules: view / add / edit / admin.
     const key = m.key === 'acct' ? 'finance' : m.key;
@@ -1600,7 +1606,7 @@ $('btn-save-user').onclick = async () => {
   // a module left with nothing ticked is switched OFF for this person (view:false) — so
   // unticking everything really hides it, instead of silently meaning "no opinion"
   for (const m of MODULES){
-    if (m.key === 'control') continue;
+    if (m.key === 'control' || m.noPerm) continue;
     const key = m.key === 'acct' ? 'finance' : m.key;
     if (!perms[key]) perms[key] = { view: false };
   }
@@ -7146,19 +7152,16 @@ function bar(pct){
 let srMode = 'dist', srPeriod = 'month';
 async function openSalesRep(mode){
   if (mode) srMode = mode;
-  window.__srB = $('salesrep-body');
-  srShell(window.__srB);
-  show('salesrep');
+  await openHub(srMode === 'sch' ? 'schemes' : 'reports');
 }
 function srReload(){ if (window.__srB) srShell(window.__srB); }
 function srShell(B){
   window.__srB = B;
   B.innerHTML = `
-    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0;">
+    ${srMode==='sch' ? '' : `<div class="subtabs" style="margin:0 0 6px;">
       <button class="chip ${srMode==='dist'?'on':''}" id="sr-dist" onclick="srMode='dist';srReload()">🤝 Distributor-wise (primary sale)</button>
       <button class="chip ${srMode==='ret'?'on':''}" id="sr-ret" onclick="srMode='ret';srReload()">🏪 Retailer-wise (secondary sale)</button>
-      <button class="chip ${srMode==='sch'?'on':''}" id="sr-sch" onclick="srMode='sch';srReload()">🎁 Scheme master</button>
-    </div>
+    </div>`}
     <div style="display:${srMode==='sch'?'none':'flex'};gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0;">
       <button class="chip ${srPeriod==='day'?'on':''}" onclick="srPeriod='day';srReload()">Daily (today)</button>
       <button class="chip ${srPeriod==='week'?'on':''}" onclick="srPeriod='week';srReload()">This week</button>
@@ -7489,7 +7492,90 @@ async function openReports(){
   // Counter sales (CSM): the Director, Accounts, Admin and anyone with a sales permission
   const canCsm = isDir() || inAccountsJS() || me?.role === 'ADMIN' || !!(me?.permissions_json?.sales && (me.permissions_json.sales.view || me.permissions_json.sales.add || me.permissions_json.sales.edit || me.permissions_json.sales.admin));
   if ($('fld-counter')) $('fld-counter').classList.toggle('hidden', !canCsm);
-  reportsTab('today'); applyDirOnly(); show('reports');
+  applyDirOnly();
+}
+/* ================= SALES & MARKETING HUB (v132) =================
+   One module for the sales function. Six groups, each with its own row of tabs:
+   Sales team (daily / monthly reports) · Targets (FY plan + monthly) · Field & counter (FieldVisit app, CSM)
+   · Sales reports (distributor / retailer-wise cases) · Schemes (scheme master) · Marketing (budgets, credit notes).
+   The three former modules' rights (reports / salesrep / mkt) still decide what each person sees. */
+const HUB_GROUPS = ['team','targets','field','reports','schemes','marketing'];
+function hubGroupsAllowed(){
+  const out = [];
+  const hasTeamRights = isDir() || !!(window.__teamAll||[]).length || !!(window.__hasReports);
+  if (modTicked('reports')){
+    if (['rp-today','rp-mine','rp-team'].some(id => secAllowed('reports', id))) out.push('team');
+    if ((isDir() || hasTeamRights || !!(me?.permissions_json?.sales?.edit)) && ['rp-plan','rp-targets'].some(id => secAllowed('reports', id))) out.push('targets');
+    const canCsm = isDir() || inAccountsJS() || me?.role === 'ADMIN' || !!(me?.permissions_json?.sales && (me.permissions_json.sales.view || me.permissions_json.sales.add || me.permissions_json.sales.edit || me.permissions_json.sales.admin));
+    if ((hasTeamRights && ['fld-visits','fld-salesmen','fld-creds'].some(id => secAllowed('reports', id))) || (canCsm && secAllowed('reports','fld-counter'))) out.push('field');
+  }
+  if (modTicked('salesrep')){
+    if (['sr-dist','sr-ret'].some(id => secAllowed('salesrep', id))) out.push('reports');
+    if (secAllowed('salesrep','sr-sch')) out.push('schemes');
+  }
+  if (modTicked('mkt') && (canMkt() || inAccountsJS()) && ['mk-requests','mk-cn','mk-budget'].some(id => secAllowed('mkt', id))) out.push('marketing');
+  return out;
+}
+async function openHub(group){
+  if (!window.__hubPrepped){ await openReports(); window.__hubPrepped = true; }   // team tree, tab rights
+  const allowed = hubGroupsAllowed();
+  HUB_GROUPS.forEach(g => { const c = $('hg-'+g); if (c) c.classList.toggle('hidden', !allowed.includes(g)); });
+  const g = (group && allowed.includes(group)) ? group : (allowed.includes(window.__hubGroup) ? window.__hubGroup : allowed[0]);
+  show('hub');
+  if (!g){ $('reports-body').innerHTML = '<div class="card" style="color:#777;padding:14px;">Nothing in the Sales &amp; Marketing Hub is open to your login yet — ask the Director to tick the sections you need in the Control Panel.</div>'; return; }
+  hubStrip();
+  hubGroup(g);
+}
+function hubGroup(g){
+  window.__hubGroup = g;
+  HUB_GROUPS.forEach(k => { const c = $('hg-'+k); if (c) c.classList.toggle('on', k===g); const r = $('hr-'+k); if (r) r.classList.toggle('hidden', k!==g); });
+  const bodies = { team:'reports-body', targets:'reports-body', field:'field-body', reports:'salesrep-body', schemes:'salesrep-body', marketing:'mkt-body' };
+  ['reports-body','field-body','salesrep-body','mkt-body'].forEach(id => $(id).classList.toggle('hidden', id !== bodies[g]));
+  const firstVisible = ids => ids.map(id => $(id)).find(el => el && !el.classList.contains('hidden') && el.style.display !== 'none');
+  if (g === 'team'){ const c = firstVisible(['rp-today','rp-mine','rp-team']); reportsTab(c ? c.id.slice(3) : 'today'); applySections('reports'); }
+  else if (g === 'targets'){ const c = firstVisible(['rp-plan','rp-targets']); reportsTab(c ? c.id.slice(3) : 'plan'); applySections('reports'); }
+  else if (g === 'field'){ const c = firstVisible(['fld-visits','fld-counter','fld-salesmen','fld-creds']); fieldTab(c ? c.id.slice(4) : 'visits'); applySections('reports'); }
+  else if (g === 'reports'){ if (srMode === 'sch') srMode = 'dist'; window.__srB = $('salesrep-body'); srShell(window.__srB); }
+  else if (g === 'schemes'){ srMode = 'sch'; window.__srB = $('salesrep-body'); srShell(window.__srB); }
+  else if (g === 'marketing'){ mktTab('requests'); applySections('mkt'); }
+  window.scrollTo(0, 0);
+}
+// the strip of key numbers above the tabs — each one opens its group
+async function hubStrip(){
+  const S = db.schema('sales'), el = $('hub-strip'); if (!el) return;
+  const allowed = hubGroupsAllowed(), today = todayISO(), mon = monthLabelJS(), mStart = mon + '-01';
+  const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '';
+  const own = !(isDir() || inAccountsJS() || me?.role === 'ADMIN' || (window.__teamAll||[]).length);   // a salesman sees his own figures
+  const tile = (g, label, big, sub, color) => allowed.includes(g) ? `<div class="card" style="flex:1;min-width:150px;padding:9px 12px;cursor:pointer;border-left:4px solid ${color};" onclick="hubGroup('${g}')"><div style="font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${label}</div><div style="font-size:18px;font-weight:700;line-height:1.2;">${big}</div><div style="font-size:11px;color:#777;">${sub}</div></div>` : '';
+  el.innerHTML = '<div style="font-size:12px;color:#777;">Loading the month at a glance…</div>';
+  try {
+    const jobs = [];
+    // 1. primary cases this month (order book) — own parties for a salesman
+    jobs.push((async () => {
+      let q = S.from('orders').select('id, party_id, status').gte('order_date', mStart).in('status', ['APPROVED','DISPATCHED','DELIVERED','CLOSED']);
+      const { data: ords } = await q; let list = ords || [];
+      if (own){ const { data: mine } = await S.from('parties').select('id').eq('owner_id', me.id); const ids = new Set((mine||[]).map(p=>p.id)); list = list.filter(o=>ids.has(o.party_id)); }
+      let cases = 0; if (list.length){ const { data: ls } = await S.from('order_lines').select('order_id, cases').in('order_id', list.map(o=>o.id)); cases = (ls||[]).reduce((a,l)=>a+Number(l.cases||0),0); }
+      let tgt = null; try { const { data: tp } = await S.from('v_target_progress').select('user_id, target_cases, achieved_cases').eq('period', mon); const rows = own ? (tp||[]).filter(r=>r.user_id===me.id) : (tp||[]); if (rows.length) tgt = rows.reduce((a,r)=>a+Number(r.target_cases||0),0); } catch(e){}
+      return { cases, bills: list.length, tgt };
+    })());
+    // 2. secondary (retailer) cases this month
+    jobs.push((async () => { const { data } = await S.from('secondary_sales').select('cases').gte('sale_date', mStart); return (data||[]).reduce((a,r)=>a+Number(r.cases||0),0); })());
+    // 3. field visits today
+    jobs.push((async () => { const { data } = await S.from('v_field_visits').select('id, salesman, visit_date').eq('visit_date', today).limit(500); const v = data||[]; return { n: v.length, who: new Set(v.map(x=>x.salesman)).size }; })());
+    // 4. schemes running
+    jobs.push((async () => { const { data } = await S.from('schemes').select('id, status, date_to').eq('status','ACTIVE'); return (data||[]).filter(x=>!x.date_to || x.date_to >= today).length; })());
+    // 5. marketing budget this month
+    jobs.push((async () => { if (!allowed.includes('marketing')) return null; const { data } = await S.from('v_mkt_budget').select('period, period_type, amount, spent').eq('period', mon); const r = data||[]; return { budget: r.reduce((a,x)=>a+Number(x.amount||0),0), spent: r.reduce((a,x)=>a+Number(x.spent||0),0) }; })());
+    const [pri, sec, fv, nsch, mk] = await Promise.all(jobs.map(p => p.catch(() => null)));
+    const monName = new Date(mStart+'T00:00:00').toLocaleDateString('en-IN', { month:'long' });
+    el.innerHTML =
+      tile('targets', (own?'My cases':'Cases booked') + ' · ' + monName, pri ? Number(pri.cases).toLocaleString('en-IN') + (pri.tgt ? ` <span style="font-size:12px;font-weight:400;color:#777">/ ${Number(pri.tgt).toLocaleString('en-IN')} target</span>` : '') : '—', pri ? (pri.tgt ? Math.round(pri.cases/pri.tgt*100) + '% of target · ' : '') + pri.bills + ' bill' + (pri.bills===1?'':'s') + ' from the order book' : 'order book', '#1c2455') +
+      tile('reports', 'Secondary sales · ' + monName, sec != null ? Number(sec).toLocaleString('en-IN') + ' <span style="font-size:12px;font-weight:400;color:#777">cases</span>' : '—', 'distributor → retailer bills', '#0b57d0') +
+      tile('field', 'Field visits today', fv ? String(fv.n) : '—', fv ? (fv.who + ' salesm' + (fv.who===1?'an':'en') + ' · ' + dmy(today)) : 'FieldVisit app', '#1a7f37') +
+      tile('schemes', 'Schemes running', nsch != null ? String(nsch) : '—', 'retailer schemes announced', '#c9a227') +
+      tile('marketing', 'Marketing budget · ' + monName, mk ? '₹ ' + inr(Math.max(0, mk.budget - mk.spent)) + ' <span style="font-size:12px;font-weight:400;color:#777">left</span>' : '—', mk ? '₹ ' + inr(mk.spent) + ' used of ₹ ' + inr(mk.budget) : '', '#b26a00');
+  } catch(e){ el.innerHTML = ''; }
 }
 async function reportsTab(t){
   for (const k of ['today','mine','team','targets','plan']) $('rp-'+k).classList.toggle('on', k === t);
@@ -15180,9 +15266,9 @@ async function schSummary(){
     '</tbody></table></div></div>';
   box.scrollIntoView({behavior:'smooth', block:'start'});
 }
-async function openMkt(){ mktTab('requests'); show('mkt'); }
+async function openMkt(){ await openHub('marketing'); }
 async function mktTab(t){
-  if (t === 'schemes'){ openSalesRep('sch'); return; }   // Scheme master now lives in Sales Report
+  if (t === 'schemes'){ hubGroup('schemes'); return; }   // Scheme master lives in the hub's Schemes group
   if (t === 'spend') t = 'requests';   // the Spends tab was removed — utilisation now comes from approved requests & credit notes   v93
   ['requests','cn','budget'].forEach(k=>{ const c=$('mk-'+k); if (c) c.classList.toggle('on',k===t); });
   const B=$('mkt-body'); B.innerHTML='<p style="color:#777">Loading…</p>'; const S=db.schema('sales');
@@ -15637,7 +15723,7 @@ async function mktSaveExpense(){ const amt=Number($('ex-amt').value); if(!(amt>0
 
 /* ===== SALESMAN / FIELD VISITS — now the field side of Sales Team Reports ===== */
 const FBUCKET='visit-selfies';
-async function openField(){ await openReports(); await fieldTab('visits'); }
+async function openField(){ await openHub('field'); }
 async function fieldTab(t){
   ['visits','salesmen','creds','counter'].forEach(k=>{ const el=$('fld-'+k); if(el) el.classList.toggle('on',k===t); });
   // this is the field side of the section — park the team reports
@@ -16508,7 +16594,7 @@ async function notifMarkAll(){ await db.schema('tasks').rpc('notif_mark_all_read
 async function notifDel(key){ const {error}=await db.schema('tasks').rpc('notif_dismiss',{p_key:key}); if(error){alert('Could not delete: '+error.message);return;} await notifLoad(); notifAfter(); }
 async function notifClearAll(){ if(!confirm('Clear all notifications from the list? New events will still create fresh notifications.')) return; const {error}=await db.schema('tasks').rpc('notif_clear_all'); if(error){alert('Could not clear: '+error.message);return;} await notifLoad(); notifAfter(); }
 function notifAfter(){ const p=$('notif-pop'); if(p&&!p.classList.contains('hidden')){ p.classList.add('hidden'); notifToggle(); } if($('view-notif') && !$('view-notif').classList.contains('hidden')) openNotifCentre(); }
-function notifGo(route){ const p=$('notif-pop'); if(p) p.classList.add('hidden'); const map={tasks:openTasks,mail:(window.openMail||null),calendar:openCalendar,acct:openAcct,purchase:openPurchase,mkt:()=>{show('mkt');mktTab('requests');}}; const fn=map[route]; if(fn) try{fn();}catch(e){} }
+function notifGo(route){ const p=$('notif-pop'); if(p) p.classList.add('hidden'); const map={tasks:openTasks,mail:(window.openMail||null),calendar:openCalendar,acct:openAcct,purchase:openPurchase,mkt:()=>openHub('marketing')}; const fn=map[route]; if(fn) try{fn();}catch(e){} }
 async function openNotifCentre(){ await notifLoad(); $('notif-centre').innerHTML=`<div style="max-width:720px;">${notifItems.some(n=>!n.is_read)?'<button class="btn ghost sm" onclick="notifMarkAll()">Mark all read</button> ':''}${notifItems.length?'<button class="btn ghost sm" onclick="notifClearAll()" style="color:#c0392b;">🗑 Clear all</button>':''}<div class="card" style="margin-top:10px;padding:0;overflow:hidden;">${notifRender(notifItems)}</div></div>`; show('notif'); }
 
 init();
