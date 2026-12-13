@@ -4090,7 +4090,8 @@ async function mmcAccounts(B){
     const t = orderTerms(a.o, a.T, a.pays, PT, a.o.party?.credit_days, a.tcsPays);
     return Object.assign(a, t, { total: a.T.total, basicOverdue: t.basicOver ? t.basicLeft : 0, vatOverdue: t.vatOver ? t.vatLeft : 0 });
   });
-  const parties = [...new Map(rows.map(a=>[a.o.party_id, a.o.party])).entries()].sort((x,y)=>String(x[1]?.name).localeCompare(String(y[1]?.name)));
+  // v129: the distributor list carries every active distributor from Party Master (not only those with approved bills), plus any inactive one that has bills
+  const parties = [...new Map([...(M.parties||[]).filter(p => (p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && p.is_active).map(p=>[p.id, p]), ...rows.map(a=>[a.o.party_id, a.o.party])]).entries()].sort((x,y)=>String(x[1]?.name).localeCompare(String(y[1]?.name)));
   window.__mmcAllRows = rows;
   if (window.mmcParty) rows = rows.filter(a=>a.o.party_id===window.mmcParty);
   const sumK = list => list.reduce((t,a)=>{ K.forEach(k=>t[k]=(t[k]||0)+Number(a[k]||0)); return t; }, {});
@@ -4429,6 +4430,8 @@ async function distLedger(B){
   (reimb||[]).forEach(r=>{ if (!r.party_id) return; const c = Number(r.amount) - Number(r.adjusted_amount||0);
     const pm = (M.parties||[]).find(x=>x.id===r.party_id);
     (P[r.party_id] = P[r.party_id] || { pid:r.party_id, party: pm ? { name: pm.name, code: pm.code } : { name:'?' }, list:[], credit:0 }).credit += c > 0.004 ? c : 0; });
+  // v129: every active distributor from Party Master is on the list, even with no bills yet
+  (M.parties||[]).filter(p => (p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && p.is_active).forEach(pm=>{ P[pm.id] = P[pm.id] || { pid:pm.id, party:{ name:pm.name, code:pm.code }, list:[], credit:0 }; });
   const parts = Object.values(P).sort((x,y)=>String(x.party?.name).localeCompare(String(y.party?.name)));
   if (ledParty && !P[ledParty]) ledParty = '';
   const sumL = (list, k) => list.reduce((t,a)=>t+Number(a[k]||0),0);
@@ -4440,7 +4443,7 @@ async function distLedger(B){
       <div><label>Distributor</label><select onchange="ledParty=this.value;ratesTab('led')"><option value="">— all distributors (summary) —</option>${parts.map(g=>`<option value="${g.pid}"${ledParty===g.pid?' selected':''}>${esc(g.party?.name||'')} (${esc(g.party?.code||'')})</option>`).join('')}</select></div>
       <div></div></div></div>`;
   if (!ledParty){
-    const G = parts.map(g=>Object.assign({ g }, pSum(g)));
+    const G = parts.filter(g=>g.list.length || g.credit > 0.004).map(g=>Object.assign({ g }, pSum(g)));   // summary: distributors with bills or credits; the picker above lists all
     const tot = k => G.reduce((t,x)=>t+x[k],0);
     B.innerHTML = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Each distributor's running account: bills (basic, VAT, excise + vend fee) against what was paid to MMC and what was <b>deducted</b> — cash discount, other discount, scheme on the bill, and <b>scheme reimbursements adjusted against the basic</b>. Choose a distributor to see the full ledger.</p>${sel}
       <div class="table-scroll"><table><thead><tr><th>Distributor</th><th class="amount">Bills</th><th class="amount">Billed ₹</th><th class="amount">Paid to MMC ₹</th><th class="amount">Deductions ₹</th><th class="amount">of which scheme reimb. ₹</th><th class="amount">Outstanding ₹</th><th class="amount">Overdue ₹</th><th class="amount">Scheme credit not yet adjusted ₹</th></tr></thead><tbody>
