@@ -16830,17 +16830,19 @@ async function plCreate(){
 async function plLoadPlan(){
   const P = db.schema('plan'), p = PL.plan;
   const from = p.fy_start_year + '-04-01', to = (p.fy_start_year+1) + '-04-01';
-  const [d, a, ac, oa, kd] = await Promise.all([
+  const [d, a, ac, oa, kd, pa] = await Promise.all([
     P.from('districts').select('*').eq('plan_id', p.id).order('sort_no').order('code'),
     P.from('assignments').select('*').eq('plan_id', p.id).order('sort_no'),
     P.from('actuals').select('*'),
     P.rpc('order_actuals', { p_from: from, p_to: to }),
-    P.rpc('known_districts')
+    P.rpc('known_districts'),
+    P.rpc('party_actuals', { p_from: from, p_to: to })   // v135: a district linked to a distributor takes its actuals from that distributor's bills
   ]);
   PL.districts = d.data || []; PL.assigns = a.data || [];
   const aid = new Set(PL.assigns.map(x => x.id));
   PL.actuals = (ac.data || []).filter(x => aid.has(x.assignment_id));
-  PL.orders = oa.data || []; PL.known = kd.data || [];
+  PL.orders = oa.data || []; PL.known = kd.data || []; PL.partyOrders = (pa && pa.data) || [];
+  try { if (!M.parties || !M.parties.length) await loadMasters(); } catch(e){}
   plRender();
 }
 
@@ -16854,6 +16856,9 @@ function plCompute(){
   const byUser = {};
   for (const r of PL.orders){ if (!r.user_id) continue; const i = monthIdx(r.month_start); (byUser[r.user_id] ??= Array(12).fill(0))[i] += Number(p.measure==='CASES' ? r.cases : r.value) || 0; }
   const manual = {}; for (const x of PL.actuals){ (manual[x.assignment_id] ??= {})[x.month_no-1] = Number(x.amount||0); }
+  // v135: actual by distributor by month from the order book (approved / dispatched / delivered / closed bills)
+  const byParty = {};
+  for (const r of (PL.partyOrders||[])){ if (!r.party_id) continue; const i = monthIdx(r.month_start); if (i<0||i>11) continue; (byParty[r.party_id] ??= Array(12).fill(0))[i] += Number(p.measure==='CASES' ? r.cases : r.value) || 0; }
   // district shares: explicit ones first, the rest share what is left equally
   const D = PL.districts.map(d => ({...d}));
   const expl = D.filter(d => d.share_pct != null); const explSum = expl.reduce((s,d)=>s+Number(d.share_pct),0)/100;
@@ -16880,12 +16885,13 @@ function plCompute(){
       a.districtName = d.name; a.districtCode = d.code;
     }
     d.assigns = mine; d.allocated = mine.reduce((s,a)=>s+a.annual,0); d.variance = d.target - d.allocated;
-    d.actual = mine.reduce((s,a)=>s+a.actual,0);
     d.months = W.map((_,i) => mine.reduce((s,a)=>s+a.months[i],0));
-    d.actualM = W.map((_,i) => mine.reduce((s,a)=>s+a.actuals[i],0));
+    if (d.party_id){ d.actualM = (byParty[d.party_id] || Array(12).fill(0)).slice(); d.actualSrc = 'distributor'; }   // v135: the linked distributor's bills
+    else { d.actualM = W.map((_,i) => mine.reduce((s,a)=>s+a.actuals[i],0)); d.actualSrc = 'salesmen'; }
+    d.actual = d.actualM.reduce((s,x)=>s+x,0);
   }
   const allocatedD = D.reduce((s,d)=>s+d.target,0), allocatedS = A.reduce((s,a)=>s+a.annual,0);
-  const companyM = W.map(w => total*w), actualM = W.map((_,i) => A.reduce((s,a)=>s+a.actuals[i],0));
+  const companyM = W.map(w => total*w), actualM = W.map((_,i) => D.reduce((s,d)=>s+d.actualM[i],0));
   const actual = actualM.reduce((s,x)=>s+x,0);
   return { W, D, A, total, allocatedD, allocatedS, unallocated: total-allocatedD, companyM, actualM, actual, achv: total>0?actual/total:0, gap: total-actual };
 }
@@ -17060,21 +17066,23 @@ function plDistrictsHtml(C, edit){
   const ro = edit ? '' : 'disabled';
   const known = PL.known.filter(k => !C.D.some(d => d.name.toLowerCase() === k.name.toLowerCase()));
   return `
-    <p style="font-size:12px;color:#666;margin:0 0 8px;">Total to allocate: <b>${plFmt(C.total)}</b>. Leave <i>Share %</i> blank and the district takes an equal slice of whatever is not fixed; type a number to fix it. The salesman column fills itself from the Team tab. <i>Active from</i> is the month the district starts — its salesmen's targets are spread over the months from then on.</p>
-    <div class="table-scroll"><table><thead><tr><th>Code</th><th>District</th><th>Salesmen</th><th>Share %</th><th class="amount">Annual target</th><th class="amount">Allocated to salesmen</th><th class="amount">Variance</th><th class="amount">Actual YTD</th><th>Achv</th><th>Active from</th><th></th></tr></thead><tbody>
-    ${C.D.map(d=>`<tr>
-      <td><b>${esc(d.code)}</b></td>
-      <td><input type="text" value="${esc(d.name)}" ${ro} style="min-width:140px;" onchange="plSaveDistrict('${d.id}',{name:this.value.trim()})"></td>
-      <td style="font-size:12px;">${d.assigns.map(a=>esc(plAssignName(a))).join(', ') || '<span style="color:#b3261e">not assigned</span>'}</td>
-      <td><input type="number" step="any" min="0" max="100" value="${d.share_pct==null?'':Number(d.share_pct)}" placeholder="${(d.share*100).toFixed(2)} auto" ${ro} style="width:90px;" onchange="plSaveDistrict('${d.id}',{share_pct:this.value===''?null:Number(this.value)})"></td>
-      <td class="amount" style="font-weight:600">${plFmt(d.target)}</td>
+    <p style="font-size:12px;color:#666;margin:0 0 8px;">Total to allocate: <b>${plFmt(C.total)}</b>. Leave <i>Share %</i> blank and the district takes an equal slice of whatever is not fixed; type a number to fix it. Link the <b>distributor</b> that serves the district — its approved bills then give the district's actual (one distributor per district). <i>From</i> is the month the district starts — its salesmen's targets are spread over the months from then on.</p>
+    <style>.pl-dist td{vertical-align:middle;padding:8px 6px;} .pl-dist input,.pl-dist select{width:100%;box-sizing:border-box;padding:7px 8px;font-size:12.5px;margin:0;} .pl-dist th{font-size:10.5px;}</style>
+    <div class="table-scroll"><table class="mkt-fit pl-dist"><colgroup><col style="width:7%"><col style="width:17%"><col style="width:19%"><col style="width:8%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:9%"><col style="width:5%"><col style="width:6%"></colgroup>
+    <thead><tr><th>Code</th><th>District</th><th>Distributor</th><th>Share %</th><th class="amount">Annual target</th><th class="amount">To salesmen</th><th class="amount">Variance</th><th class="amount">Actual YTD</th><th class="amount">Achv</th><th>From</th></tr></thead><tbody>
+    ${(() => { const dists = (M.parties||[]).filter(x => (x.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && (x.is_active!==false || C.D.some(d=>d.party_id===x.id))).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+      return C.D.map(d=>`<tr>
+      <td><b>${esc(d.code)}</b>${edit?`<br><a href="#" style="font-size:10.5px;color:#c0392b;text-decoration:none;white-space:nowrap;" onclick="event.preventDefault();plDelDistrict('${d.id}','${esc(d.name)}')">✕ remove</a>`:''}</td>
+      <td><input type="text" value="${esc(d.name)}" ${ro} onchange="plSaveDistrict('${d.id}',{name:this.value.trim()})"><div style="font-size:10.5px;color:#777;margin-top:3px;">${d.assigns.length ? '👤 ' + d.assigns.map(a=>esc(plAssignName(a))).join(', ') : '<span style="color:#b3261e">no salesman yet (Team tab)</span>'}</div></td>
+      <td><select ${ro} onchange="plSaveDistrict('${d.id}',{party_id:this.value||null})"><option value="">— no distributor linked —</option>${dists.map(x=>{ const other = C.D.find(q=>q.party_id===x.id && q.id!==d.id); return `<option value="${x.id}" ${d.party_id===x.id?'selected':''}>${esc(x.code||'')} — ${esc(x.name)}${other?' · linked to '+esc(other.code):''}${x.is_active===false?' (inactive)':''}</option>`; }).join('')}</select><div style="font-size:10.5px;color:${d.party_id?'#1a7f37':'#999'};margin-top:3px;">${d.party_id?'actual = this distributor\'s bills':'actual = its salesmen'}</div></td>
+      <td><input type="number" step="any" min="0" max="100" value="${d.share_pct==null?'':Number(d.share_pct)}" placeholder="${(d.share*100).toFixed(1)}" ${ro} onchange="plSaveDistrict('${d.id}',{share_pct:this.value===''?null:Number(this.value)})"><div style="font-size:10px;color:#999;margin-top:2px;">${d.share_pct==null?'auto':'fixed'}</div></td>
+      <td class="amount" style="font-weight:700">${plFmt(d.target)}</td>
       <td class="amount">${plFmt(d.allocated)}</td>
       <td class="amount" style="color:${Math.abs(d.variance)>0.5?'#b3261e':'#1a7f37'}">${plFmt(d.variance)}</td>
-      <td class="amount" style="color:#1a7f37">${plFmt(d.actual)}</td>
-      <td>${plPct(d.actual,d.target)}</td>
-      <td><select ${ro} onchange="plSaveDistrict('${d.id}',{active_from:Number(this.value)})">${PL_MONTHS.map((m,i)=>`<option value="${i+1}" ${Number(d.active_from)===i+1?'selected':''}>${m}</option>`).join('')}</select></td>
-      <td>${edit?`<button class="mini" style="color:#c0392b;border-color:#c0392b;" onclick="plDelDistrict('${d.id}','${esc(d.name)}')">Remove</button>`:''}</td></tr>`).join('') || '<tr><td colspan="11" style="color:#777">No districts yet.</td></tr>'}
-    ${C.D.length?`<tr style="background:#faf6ea;font-weight:700;"><td colspan="3">Total</td><td>${(C.D.reduce((s,d)=>s+d.share,0)*100).toFixed(2)}%</td><td class="amount">${plFmt(C.allocatedD)}</td><td class="amount">${plFmt(C.allocatedS)}</td><td class="amount">${plFmt(C.allocatedD-C.allocatedS)}</td><td class="amount">${plFmt(C.actual)}</td><td>${plPct(C.actual,C.allocatedD)}</td><td colspan="2"></td></tr>`:''}
+      <td class="amount" style="color:#1a7f37;font-weight:600">${plFmt(d.actual)}</td>
+      <td class="amount">${plPct(d.actual,d.target)}</td>
+      <td><select ${ro} onchange="plSaveDistrict('${d.id}',{active_from:Number(this.value)})">${PL_MONTHS.map((m,i)=>`<option value="${i+1}" ${Number(d.active_from)===i+1?'selected':''}>${m}</option>`).join('')}</select></td></tr>`).join('') || '<tr><td colspan="10" style="color:#777">No districts yet.</td></tr>'; })()}
+    ${C.D.length?`<tr style="background:#faf6ea;font-weight:700;"><td colspan="3">Total</td><td class="amount">${(C.D.reduce((s,d)=>s+d.share,0)*100).toFixed(1)}%</td><td class="amount">${plFmt(C.allocatedD)}</td><td class="amount">${plFmt(C.allocatedS)}</td><td class="amount">${plFmt(C.allocatedD-C.allocatedS)}</td><td class="amount">${plFmt(C.actual)}</td><td class="amount">${plPct(C.actual,C.allocatedD)}</td><td></td></tr>`:''}
     </tbody></table></div>
     ${Math.abs(C.unallocated)>0.5?`<p style="font-size:12px;color:#b3261e;margin:6px 0 0;">Check: ${plFmt(C.unallocated)} of the total is not allocated to any district (shares total ${(C.D.reduce((s,d)=>s+d.share,0)*100).toFixed(2)}%).</p>`:''}
     ${edit?`
