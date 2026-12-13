@@ -267,7 +267,13 @@
 
   <section id="view-order-new" class="hidden">
     <div class="crumb" onclick="openOrders()">&larr; Back to Orders</div>
-    <div class="card" style="max-width:560px;">
+    <!-- v134: one entry point for both kinds of sale -->
+    <div class="subtabs" id="no-kind" style="margin:0 0 10px;">
+      <button class="chip on" id="nok-dist" onclick="noKind('dist')">🤝 Distributor order (primary sale)</button>
+      <button class="chip" id="nok-retail" onclick="noKind('retail')">🏪 Retailer sale (distributor → retailer)</button>
+    </div>
+    <div id="no-retail" class="hidden"></div>
+    <div class="card" id="no-dist-card" style="max-width:560px;">
       <h2 id="no-title">New order</h2>
       <p class="sub" id="no-sub">Cases only — billing values appear after Director approval.</p>
       <label>Distributor</label>
@@ -1901,13 +1907,28 @@ async function noPrepForm(){
   $('nol-cases').value = ''; noLines = []; noRenderLines();
   $('no-remarks').value = ''; say('no-msg','');
 }
-async function openNewOrder(){
+async function openNewOrder(kind){
   await noPrepForm();
   window.__noEditId = null;
   $('no-title').textContent = 'New order'; $('no-sub').textContent = 'Cases only — billing values appear after Director approval.';
   $('no-date-wrap').classList.add('hidden'); $('btn-cancel-edit-order').classList.add('hidden');
   $('btn-create-order').textContent = 'Create order';
   show('order-new');
+  noKind(kind || 'dist');
+}
+// v134: the New order screen records either a distributor order (primary) or a retailer sale (secondary — the distributor sold to a retailer)
+async function noKind(k){
+  $('nok-dist').classList.toggle('on', k==='dist'); $('nok-retail').classList.toggle('on', k==='retail');
+  $('no-dist-card').classList.toggle('hidden', k!=='dist'); $('no-retail').classList.toggle('hidden', k!=='retail');
+  if (k === 'retail'){
+    if (!srCanAdd()){ $('no-retail').innerHTML = '<div class="card" style="max-width:680px;color:#777;">Recording a retailer sale needs the sales add / edit permission.</div>'; return; }
+    if (!$('ss-card')){
+      await loadMasters();
+      $('no-retail').innerHTML = `<p style="font-size:12.5px;color:#555;margin:0 0 8px;max-width:680px;">A <b>secondary sale</b> — what a distributor sold to a retailer, brand by brand in cases, with any scheme benefit given on that bill. It feeds the retailer-wise sales report, the scheme claims and the distributor's dashboard. Salesmen's retailer orders from the FieldVisit app land here automatically once supplied.</p>` + srSecForm();
+      window.__ssEditId = null;
+      await srSecFormInit();
+    }
+  }
 }
 // Edit a received order: same form, pre-filled; saving replaces the lines and updates distributor / date / remarks.
 async function openEditOrder(id){
@@ -7163,7 +7184,8 @@ function srShell(B){
       <button class="chip ${srMode==='ret'?'on':''}" id="sr-ret" onclick="srMode='ret';srReload()">🏪 Retailer-wise (secondary sale)</button>
     </div>`}
     <div style="display:${srMode==='sch'?'none':'flex'};gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0;">
-      <button class="chip ${srPeriod==='day'?'on':''}" onclick="srPeriod='day';srReload()">Daily (today)</button>
+      <button class="chip ${srPeriod==='day'?'on':''}" onclick="srPeriod='day';srReload()">Daily</button>
+      ${srPeriod==='day'?`<input type="date" id="sr-day" value="${window.__srDay||todayISO()}" max="${todayISO()}" style="width:auto;" onchange="window.__srDay=this.value||todayISO();srReload()">`:''}
       <button class="chip ${srPeriod==='week'?'on':''}" onclick="srPeriod='week';srReload()">This week</button>
       <button class="chip ${srPeriod==='month'?'on':''}" onclick="srPeriod='month';srReload()">This month</button>
       <button class="chip ${srPeriod==='range'?'on':''}" onclick="srPeriod='range';srReload()">Date range</button>
@@ -7175,7 +7197,7 @@ function srShell(B){
 }
 function srDates(){
   const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
-  if (srPeriod==='day') return [todayISO(), todayISO()];
+  if (srPeriod==='day'){ const d = window.__srDay || todayISO(); return [d, d]; }
   if (srPeriod==='week'){ const d = new Date(); const dow = (d.getDay()+6)%7; d.setDate(d.getDate()-dow); return [iso(d), todayISO()]; }
   if (srPeriod==='month'){ const d = new Date(); d.setDate(1); return [iso(d), todayISO()]; }
   return [window.__srFrom||todayISO(), window.__srTo||todayISO()];
@@ -7236,11 +7258,10 @@ async function srRender(){
         return subs.map(([b,c],i)=>`<tr>${i===0?`<td rowspan="${subs.length+1}" style="vertical-align:top;">${nameCell}</td>`:''}<td>${esc(b)}</td><td class="amount">${c}</td></tr>`).join('') +
           `<tr style="background:#faf6ea;"><td><b>Total</b></td><td class="amount"><b>${g.tot}</b></td></tr>` +
           (srMode==='ret' ? `<tr id="srx-${g.key}" style="display:none;background:#fcfbf7;"><td colspan="3" style="padding:6px 10px 10px;">${srRetEntries(g.key)}</td></tr>` : '');
-      }).join('') || `<tr><td colspan="3" style="color:#777">${srMode==='dist'?'No orders in this period.':'No secondary sales recorded in this period'+(srCanAdd()?' — record one below.':'.')}</td></tr>`) + '</tbody></table></div>';
-    if (srMode==='ret') html += srSecEntries() + srSecForm();
+      }).join('') || `<tr><td colspan="3" style="color:#777">${srMode==='dist'?'No orders in this period.':'No secondary sales recorded in this period'+(srCanAdd()?' — record one from Sales &amp; Orders → New order → Retailer sale.':'.')}</td></tr>`) + '</tbody></table></div>';
+    if (srMode==='ret') html += srSecEntries() + (srCanAdd() ? `<p style="font-size:12px;color:#555;margin:12px 0 0;">To record a retailer sale (distributor → retailer) go to <b>Sales &amp; Orders → ➕ New order → 🏪 Retailer sale</b>. <button class="mini" onclick="openNewOrder('retail')">➕ Record a retailer sale</button></p>` : '');
     box.innerHTML = html;
     window.__ssEditId = null;
-    if (srMode==='ret' && srCanAdd()) srSecFormInit();
   } catch(e){ box.innerHTML = `<div class="msg err">Load failed: ${esc(e.message||String(e))}</div>`; }
 }
 function srCanAdd(){
@@ -7317,7 +7338,9 @@ function srSecEntries(){
     `</tbody></table></div>`;
 }
 async function ssEdit(id){
-  const x = (window.__ssRows||[]).find(r=>r.id===id); if (!x || !$('ss-card')) return;
+  const x = (window.__ssRows||[]).find(r=>r.id===id); if (!x) return;
+  if (!$('ss-card') || $('view-order-new').classList.contains('hidden')){ await openNewOrder('retail'); }   // v134: the form lives on the New order screen
+  if (!$('ss-card')) return;
   window.__ssEditId = id;
   $('ss-date').value = x.sale_date;
   if (x.party_id){ if (![...$('ss-dist').options].some(o=>o.value===x.party_id)){ const p = M.parties.find(q=>q.id===x.party_id); $('ss-dist').insertAdjacentHTML('beforeend', `<option value="${x.party_id}">${esc(p?p.code+' — '+p.name:'(distributor)')}</option>`); } $('ss-dist').value = x.party_id; }
@@ -7342,7 +7365,7 @@ async function ssEdit(id){
   say('ss-msg','');
   $('ss-card').scrollIntoView({behavior:'smooth', block:'center'});
 }
-function ssEditCancel(){ window.__ssEditId = null; srReload(); }
+function ssEditCancel(){ window.__ssEditId = null; if ($('no-retail') && !$('view-order-new').classList.contains('hidden')){ $('no-retail').innerHTML = ''; noKind('retail'); } else srReload(); }
 async function ssDel(id){
   const x = (window.__ssRows||[]).find(r=>r.id===id); if (!x) return;
   const r = (window.__ssRetBy||{})[x.retailer_id], k = M.skus.find(q=>q.id===x.sku_id);
@@ -7466,8 +7489,15 @@ async function ssSave(){
     : await db.schema('sales').from('secondary_sales').insert(rows.map(r=>Object.assign(r, { created_by: me.id })));
   if ($('ss-save')) $('ss-save').disabled = false;
   if (error){ if (/Slab not completed/i.test(error.message)) alert(error.message); say('ss-msg','Could not save: '+error.message,false); return; }
-  window.__ssEditId = null;
-  srReload();
+  const wasEdit = !!window.__ssEditId; window.__ssEditId = null;
+  if ($('no-retail') && !$('view-order-new').classList.contains('hidden')){
+    // v134: saved from the New order screen — clear the form for the next entry and point to the report
+    const d = $('ss-date').value || todayISO(), n = rows.length, cs = rows.reduce((t,r)=>t+Number(r.cases||0),0);
+    $('no-retail').innerHTML = ''; await noKind('retail');
+    $('ss-date').value = d;
+    $('ss-msg').innerHTML = `<div class="msg ok">${wasEdit ? 'Updated' : 'Saved'} — ${n} line${n===1?'':'s'}, ${cs} case${cs===1?'':'s'} on ${schDMY(d)}. <a href="#" style="color:#1c2455;font-weight:600;" onclick="event.preventDefault();window.__srDay='${d}';srPeriod='day';openSalesRep('ret')">See it in the retailer-wise sales report ›</a></div>`;
+    if (window.__srB) srShell(window.__srB);
+  } else srReload();
 }
 async function openReports(){
   // Team = everyone who reports to me directly (for dividing targets) and, for viewing,
