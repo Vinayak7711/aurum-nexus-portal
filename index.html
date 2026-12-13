@@ -953,7 +953,7 @@ function applyDirOnly(){
 // MMC ledger: money coming into MMC for Aurum (+) and money MMC pays out for / to Aurum (−)
 function mmcSign(k){ return k==='PAY_TO_MMC' ? 1 : k==='MMC_PAID_VENDOR' ? -1 : 0; }   // vendor-payment account only; the basic account is kept separate
 function mmcKindLabel(k, plain){
-  const L = { PAY_TO_MMC:['🏦 ','Paid to MMC (our bank)'], DIST_BASIC:['💼 ','Basic paid to MMC by distributor'], MMC_PAID_VENDOR:['🔁 ','MMC paid vendor'], MMC_PAID_AURUM:['🏦 ','MMC paid Aurum'], DIST_EXCISE:['🏭 ','Excise & vend fees (distributor)'], DIST_VAT:['🧾 ','VAT (distributor)'] }[k] || ['', k||''];
+  const L = { PAY_TO_MMC:['🏦 ','Paid to MMC (our bank)'], DIST_BASIC:['💼 ','Basic paid to MMC by distributor'], MMC_PAID_VENDOR:['🔁 ','MMC paid vendor'], MMC_PAID_AURUM:['🏦 ','MMC paid Aurum'], DIST_EXCISE:['🏭 ','Excise & vend fees (distributor)'], DIST_VAT:['🧾 ','VAT (distributor)'], DIST_ADVANCE:['💰 ','Advance from distributor held by MMC'], ADV_APPLIED:['↩ ','Advance applied to a bill'] }[k] || ['', k||''];
   return plain ? L[1] : L[0] + esc(L[1]);
 }
 function dirDelBtn(sch, tbl, id, label, afterJs){
@@ -2049,11 +2049,15 @@ async function openOrderDetail(id){
   if (canApproveSO){
     if (o.status==='RECEIVED'){
       const calc = window.__odCalc || { T:{}, missing:[] };
+      // v131: an advance lying with MMC for this distributor can pay the excise duty & vend fee
+      let advBal = 0; try { const { data: av } = await db.schema('sales').from('v_distributor_advances').select('balance').eq('party_id', o.party_id); advBal = (av||[]).reduce((s,x)=>s+Number(x.balance||0),0); } catch(e){}
+      window.__odAdvBal = advBal;
       A.insertAdjacentHTML('beforeend', `<div class="card" style="max-width:720px;padding:12px;margin-bottom:10px;border-left:4px solid #c9a227;">
         <h4 class="sec" style="margin:0 0 4px;">Excise duty &amp; vend fees paid by the distributor — required before approval</h4>
         <p style="font-size:12px;color:#777;margin:0 0 8px;">Collected before approval: excise duty <b>₹ ${inr(calc.T.exc||0)}</b> + vend fees <b>₹ ${inr(calc.T.wine||0)}</b> = <b>₹ ${inr((calc.T.exc||0)+(calc.T.wine||0))}</b>, paid by the distributor into MMC's excise account. Record the amount and the payment details; the order cannot be approved without them.</p>
-        <div class="row2c"><div><label>Amount paid ₹ *</label><input type="number" id="od-exc-amt" min="0" step="any" value="${(calc.T.exc||calc.T.wine)?Number((calc.T.exc||0)+(calc.T.wine||0)).toFixed(2):''}"></div>
-          <div><label>Challan / receipt / reference no. *</label><input type="text" id="od-exc-ref" placeholder="e.g. Excise challan no."></div></div>
+        ${advBal>0.005?`<div style="background:#eef7f0;border-left:4px solid #1a7f37;border-radius:8px;padding:8px 10px;margin:0 0 8px;font-size:12.5px;"><label style="display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer;margin:0;"><input type="checkbox" id="od-exc-adv" checked onchange="odExcAdv()" style="width:auto;margin:0;"> Pay from the advance lying with MMC — ₹ ${inr(advBal)}</label><div id="od-exc-adv-txt" style="font-size:11.5px;color:#555;margin-top:3px;"></div></div>`:''}
+        <div class="row2c"><div><label id="od-exc-amt-lbl">Amount paid ₹ *</label><input type="number" id="od-exc-amt" min="0" step="any" value="${(calc.T.exc||calc.T.wine)?Number((calc.T.exc||0)+(calc.T.wine||0)).toFixed(2):''}"></div>
+          <div><label id="od-exc-ref-lbl">Challan / receipt / reference no. *</label><input type="text" id="od-exc-ref" placeholder="e.g. Excise challan no."></div></div>
         <div class="row2c" style="margin-top:8px;"><div><label>Paid on</label><input type="date" id="od-exc-date" value="${calFmt(new Date())}"></div>
           <div><label>Note</label><input type="text" id="od-exc-note" placeholder="Bank / mode / any remark"></div></div>
       </div>`);
@@ -2064,11 +2068,22 @@ async function openOrderDetail(id){
       } else {
         A.insertAdjacentHTML('beforeend', `<p style="font-size:12px;color:#1a7f37;margin:0 0 8px;">📦 Stock allocated on ${String(o.allocated_at).slice(0,10)} — these ${totCases} case(s) are the allocated quantity and go forward on approval${o.parent_order_id?'':''}. <button class="mini" onclick="orderFilter='RECEIVED';openOrders().then(()=>allocOpen('${id}'))">View allocation</button></p>`);
         btn('Approve order (stamp rates from Brands & SKUs)','gold', async()=>{
-          const amt = Number($('od-exc-amt').value), ref = $('od-exc-ref').value.trim();
+          const amt = Number($('od-exc-amt').value)||0, ref = $('od-exc-ref').value.trim();
+          if ($('od-exc-adv') && $('od-exc-adv').checked){
+            // v131: excise duty & vend fee from the advance lying with MMC (+ any balance paid by the distributor)
+            if (amt > 0 && !ref){ say('od-msg','Enter the reference of the amount the distributor paid over and above the advance.',false); return; }
+            const { data, error: e } = await db.schema('sales').rpc('approve_order_with_advance', { p_order:id, p_paid_amount: amt, p_paid_ref: ref||null, p_date: $('od-exc-date').value||null, p_note: $('od-exc-note').value.trim()||null });
+            if (e){ say('od-msg', e.message, false); return; }
+            await openOrderDetail(id);
+            const lines = (data && data.lines) || [];
+            say('od-msg', `Approved — excise duty & vend fee ₹ ${inr(data.levy||0)}: ₹ ${inr(data.from_advance||0)} from the advance${amt>0?' + ₹ '+inr(amt)+' paid by the distributor':''}.` + (lines.length ? ' Advance also applied to: ' + lines.map(l=>`${l.component==='VAT'?'VAT':'basic'} ₹ ${inr(l.amount)}`).join(', ') + '.' : '') + ` Advance still with MMC: ₹ ${inr(data.balance||0)}.`, true);
+            return;
+          }
           if (!(amt > 0)){ say('od-msg','Enter the excise duty & vend fees amount paid by the distributor.',false); return; }
           if (!ref){ say('od-msg','Enter the excise payment reference (challan / receipt no.).',false); return; }
           await act('approve_order_priced',{ p_order:id, p_excise_amount: amt, p_excise_ref: ref, p_excise_date: $('od-exc-date').value||null, p_excise_note: $('od-exc-note').value.trim()||null }, id);
         });
+        setTimeout(odExcAdv, 0);
       }
       btn('Cancel order','danger', async()=>{ await act('set_order_status',{p_order:id,p_status:'CANCELLED'}, id); });
     }
@@ -2151,6 +2166,19 @@ async function openOrderDetail(id){
     const { error: e } = await db.schema('sales').rpc(fn, args);
     if (e){ say('od-msg', e.message, false); return; }
     openOrderDetail(oid);
+  }
+}
+// v131: when the excise duty & vend fee is paid from the advance lying with MMC, only the balance (if any) is typed in
+function odExcAdv(){
+  const cb = $('od-exc-adv'); if (!cb) return;
+  const T0 = (window.__odCalc||{}).T || {}, levy = Number(T0.exc||0) + Number(T0.wine||0), bal = Number(window.__odAdvBal||0);
+  const rest = Math.max(0, Math.round((levy - bal) * 100) / 100);
+  if (cb.checked){
+    $('od-exc-amt').value = rest > 0.005 ? rest.toFixed(2) : '0';
+    $('od-exc-amt-lbl').textContent = 'Balance paid by the distributor ₹' + (rest > 0.005 ? ' *' : ''); $('od-exc-ref-lbl').textContent = 'Reference of that balance' + (rest > 0.005 ? ' *' : ' (none needed)');
+    $('od-exc-adv-txt').innerHTML = rest > 0.005 ? `The advance covers ₹ ${inr(bal)} of the ₹ ${inr(levy)}; the distributor pays the balance ₹ ${inr(rest)} into MMC's excise account.` : `The advance covers the full ₹ ${inr(levy)}; ₹ ${inr(bal - levy)} stays with MMC and is applied to this bill's VAT, then basic.`;
+  } else {
+    $('od-exc-amt').value = levy ? levy.toFixed(2) : ''; $('od-exc-amt-lbl').textContent = 'Amount paid ₹ *'; $('od-exc-ref-lbl').textContent = 'Challan / receipt / reference no. *'; $('od-exc-adv-txt').textContent = '';
   }
 }
 // Save the breakage discount entered on an approved order; the detail re-renders with the final bill and TCS recomputed.
@@ -3560,6 +3588,7 @@ async function ddLoad(pid){
   D.reimbPaid = (D.reimbursements||[]).reduce((s,r)=>s+Number(r.amount||0),0);
   D.reimbAdj = (D.reimbursements||[]).reduce((s,r)=>s+Number(r.adjusted_amount||0),0);
   D.reimbPending = Math.max(0, Math.round((D.claimTotal - D.reimbPaid)*100)/100);
+  try { const { data: av } = await db.schema('sales').from('v_distributor_advances').select('balance').eq('party_id', pid); D.advBal = (av||[]).reduce((s,x)=>s+Number(x.balance||0),0); } catch(e){ D.advBal = 0; }
   window.__dd = D;
   ddTab(window.ddTabKey || 'ov');
 }
@@ -3623,7 +3652,7 @@ function ddTab(which){
       ${panel('To be paid — total outstanding', '₹ '+inr(totOut), totOut>0.005?'#b3261e':'#1a7f37', [
           line('Overdue — pay now', totOver>0.005 ? '₹ '+inr(totOver)+' <span style="font-weight:400;color:#777">('+overdueItems.length+' item'+(overdueItems.length===1?'':'s')+')</span>' : 'nothing', totOver>0.005?'#b3261e':'#1a7f37'),
           line('Next due', upcoming.length ? '₹ '+inr(upcoming[0].amt)+' <span style="font-weight:400;color:#777">by '+dmy(upcoming[0].due)+'</span>' : (sched.length ? 'all overdue' : 'nothing due')),
-          line('Open bills', D.bills.length ? D.bills.length+' bill'+(D.bills.length===1?'':'s') : 'none') ], totOut>0.005?'#b3261e':'#1a7f37')}
+          line('Open bills', D.bills.length ? D.bills.length+' bill'+(D.bills.length===1?'':'s') : 'none') ].concat(D.advBal>0.005?[line('Advance lying with MMC', '₹ '+inr(D.advBal), '#1a7f37')]:[]), totOut>0.005?'#b3261e':'#1a7f37')}
       ${panel('Orders', String((D.orders||[]).length), '#1c2455', [
           line('In progress', inProgress ? inProgress+' <span style="font-weight:400;color:#777">('+['RECEIVED','APPROVED','DISPATCHED','DELIVERED'].filter(k=>byStatus[k]).map(k=>byStatus[k]+' '+k.toLowerCase()).join(', ')+')</span>' : 'none'),
           line('Closed', String(closedN) + (cancelledN ? ' <span style="font-weight:400;color:#777">· '+cancelledN+' cancelled</span>' : '')),
@@ -4102,7 +4131,7 @@ async function mmcAccounts(B){
   for (let i = 0; i < ids.length; i += 200){
     const chunk = ids.slice(i, i+200);
     const { data: l } = await S.from('order_lines').select('id, order_id, cases').in('order_id', chunk); lines.push(...(l||[]));
-    const { data: p } = await S.from('payments').select('order_id, amount, mode, pay_date, ref_no').in('order_id', chunk); pays.push(...(p||[]));
+    const { data: p } = await S.from('payments').select('order_id, amount, mode, pay_date, ref_no, pay_via').in('order_id', chunk); pays.push(...(p||[]));
     const { data: tp } = await S.from('tcs_payments').select('order_id, amount, pay_date, ref_no, pay_via').in('order_id', chunk); tcsAll.push(...(tp||[]));
   }
   for (let i = 0; i < lines.length; i += 200){
@@ -4115,11 +4144,17 @@ async function mmcAccounts(B){
     a.T.basic += Number(v.basic_amount ?? v.amount ?? 0); a.T.exc += Number(v.excise_amount||0); a.T.wine += Number(v.wine_fee_amount||0); a.T.vat += Number(v.vat_amount||0); a.T.total += Number(v.amount||0); });
   pays.forEach(p=>{ const a = agg[p.order_id]; if (a) a.pays.push(p); });
   tcsAll.forEach(p=>{ const a = agg[p.order_id]; if (a) a.tcsPays.push(p); });
-  const K = ['cases','basic','exc','wine','vat','total','levyPaid','levyLeft','vatPaid','vatLeft','basicRecv','basicMmc','basicDirect','disc','otherDisc','scheme','schReimb','cd','breakage','basicLeft','basicOverdue','vatOverdue'];
+  const K = ['cases','basic','exc','wine','vat','total','levyPaid','levyLeft','vatPaid','vatLeft','basicRecv','basicMmc','basicDirect','disc','otherDisc','scheme','schReimb','mktCredit','cd','breakage','basicLeft','basicOverdue','vatOverdue','tcs','tcsPaid','tcsLeft','tcsOverdue','fromAdv'];
   let rows = Object.values(agg).map(a=>{
     const t = orderTerms(a.o, a.T, a.pays, PT, a.o.party?.credit_days, a.tcsPays);
-    return Object.assign(a, t, { total: a.T.total, basicOverdue: t.basicOver ? t.basicLeft : 0, vatOverdue: t.vatOver ? t.vatLeft : 0 });
+    const fromAdv = a.pays.filter(p=>p.pay_via==='ADVANCE').reduce((s,p)=>s+Number(p.amount||0),0);
+    return Object.assign(a, t, { total: a.T.total, basicOverdue: t.basicOver ? t.basicLeft : 0, vatOverdue: t.vatOver ? t.vatLeft : 0, tcsOverdue: t.tcsOver ? Math.max(0,t.tcsLeft) : 0, tcsLeft: Math.max(0, t.tcsLeft), fromAdv });
   });
+  // v131: advances lying with MMC (paid before a bill), per distributor
+  let advAll = [];
+  try { const { data: av } = await S.from('v_distributor_advances').select('id, adv_no, party_id, party_name, party_code, amount, applied, balance, received_on, pay_via, ref_no, remarks, adjustments').order('received_on', { ascending:false }); advAll = av || []; } catch(e){}
+  const advBy = {}; advAll.forEach(a=>{ (advBy[a.party_id] = advBy[a.party_id] || { recv:0, applied:0, bal:0, list:[] }); advBy[a.party_id].recv += Number(a.amount); advBy[a.party_id].applied += Number(a.applied); advBy[a.party_id].bal += Number(a.balance); advBy[a.party_id].list.push(a); });
+  window.__mmcAdvBy = advBy; window.__mmcAdvAll = advAll;
   // v129: the distributor list carries every active distributor from Party Master (not only those with approved bills), plus any inactive one that has bills
   const parties = [...new Map([...(M.parties||[]).filter(p => (p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && p.is_active).map(p=>[p.id, p]), ...rows.map(a=>[a.o.party_id, a.o.party])]).entries()].sort((x,y)=>String(x[1]?.name).localeCompare(String(y[1]?.name)));
   window.__mmcAllRows = rows;
@@ -4135,12 +4170,12 @@ async function mmcAccounts(B){
   const canTerms = isDir() || !!(me?.permissions_json?.sales?.admin);
   // MMC net due (all dates) — ONLY the basic MMC received from distributors (after cash discount) less what MMC has paid Aurum.
   // Deliberately not linked to any other MMC account (our deposits / MMC's vendor payments).
-  const MM = { collected:0, paidAurum:0, disc:0, otherDisc:0, scheme:0 };
+  const MM = { collected:0, paidAurum:0, disc:0, otherDisc:0, scheme:0, advIn:0, advOut:0 };
   try { const [{ data: ml }, { data: dl }] = await Promise.all([
-      db.schema('acct').from('v_mmc_ledger').select('kind, amount, status').in('kind', ['DIST_BASIC','MMC_PAID_AURUM']),
+      db.schema('acct').from('v_mmc_ledger').select('kind, amount, status').in('kind', ['DIST_BASIC','MMC_PAID_AURUM','DIST_ADVANCE','ADV_APPLIED']),
       S.from('payments').select('amount, mode').in('mode', ['CASH_DISC','OTHER_DISC','SCHEME']) ]);
     (ml||[]).filter(r=>r.status!=='REJECTED').forEach(r=>{ const a = Number(r.amount);
-      if (r.kind==='DIST_BASIC') MM.collected += a; else if (r.kind==='MMC_PAID_AURUM') MM.paidAurum += a; });
+      if (r.kind==='DIST_BASIC') MM.collected += a; else if (r.kind==='MMC_PAID_AURUM') MM.paidAurum += a; else if (r.kind==='DIST_ADVANCE'){ MM.collected += a; MM.advIn += a; } else if (r.kind==='ADV_APPLIED'){ MM.collected -= a; MM.advOut += a; } });
     (dl||[]).forEach(r=>{ const a = Number(r.amount||0); if (r.mode==='CASH_DISC') MM.disc += a; else if (r.mode==='OTHER_DISC') MM.otherDisc += a; else MM.scheme += a; }); } catch(e){}
   MM.net = MM.collected - MM.paidAurum;
   window.__mmcAcctMM = MM;
@@ -4148,7 +4183,7 @@ async function mmcAccounts(B){
   const red = v => v > 0.005 ? '#b3261e' : '#1a7f37';
   const slabTxt = PT.slabs.length ? PT.slabs.map(s=>`${Number(s.pct)}% if paid within ${s.paid_within_days} days`).join(' · ') : 'no cash-discount slab set yet';
   B.innerHTML = `
-    <p style="font-size:12px;color:#777;margin:0 0 8px;">Every approved sales order with the figures stamped from Brands &amp; SKUs. <b>Excise duty + vend fee</b> are paid by the distributor into MMC's excise account before approval. <b>VAT</b> is paid by the distributor to MMC — sales of a month fall due on the <b>${PT.vatDay}th of the next month</b>. The <b>basic</b> is also paid by the distributor to MMC, on <b>${PT.credit} days credit</b> from the sale (dispatch) date — early payment earns a cash discount (${esc(slabTxt)}) — and <b>MMC pays it to Aurum</b>.</p>
+    <p style="font-size:12px;color:#777;margin:0 0 8px;">What the distributors owe on their bills and what MMC has collected for Aurum. <b>Excise duty + vend fee</b> go into MMC's excise account before approval · <b>VAT</b> is due to MMC by the <b>${PT.vatDay}th of the next month</b> · <b>basic</b> is due to MMC on <b>${PT.credit} days credit</b> from the sale and MMC passes it to Aurum${PT.slabs.length?' (early payment: '+esc(slabTxt)+')':''}.</p>
     <div class="card" style="padding:12px;margin-bottom:10px;">
       <div class="row2c">
         <div><label>Distributor</label><select onchange="window.mmcParty=this.value;ratesTab('cm')"><option value="">— all distributors —</option>${parties.map(([id,p])=>`<option value="${id}"${window.mmcParty===id?' selected':''}>${esc(p?.name||'')} (${esc(p?.code||'')})</option>`).join('')}</select></div>
@@ -4177,40 +4212,81 @@ async function mmcAccounts(B){
       <p style="font-size:11px;color:#777;margin:8px 0 0;">When a basic payment is recorded on an order, the best slab for the number of days since the sale is applied automatically and the discount is posted against the bill. Several slabs are allowed (e.g. 2% within 7 days, 1% within 15 days).</p>
       <div id="mt-msg" style="font-size:12px;margin-top:6px;"></div>
     </div>
-    <h4 class="sec" style="margin:6px 0;">Order value</h4>
+    ${(() => {
+      // ---- v131: at a glance — the money of the selection as a flow: billed → paid to MMC → deductions → still due, plus the advances lying with MMC ----
+      const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+      const line = (k, v, c, sub) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:3px 0;border-top:1px dashed #e8e2d0;"><span style="color:#666">${k}${sub?'<br><span style="font-size:10.5px;color:#999">'+sub+'</span>':''}</span><b style="${c?'color:'+c+';':''}white-space:nowrap;text-align:right">${v}</b></div>`;
+      const panel = (title, big, bigColor, lines, border, foot) => `<div class="card" style="flex:1;min-width:220px;padding:12px 14px;border-top:4px solid ${border};">
+          <div style="font-size:11px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${title}</div>
+          <div style="font-size:22px;font-weight:700;color:${bigColor};margin:2px 0 8px;line-height:1.15;">${big}</div>${lines.join('')}${foot||''}</div>`;
+      const paidMmc = T.levyPaid + T.vatPaid + T.basicMmc + T.tcsPaid, ded = T.cd + T.breakage + T.schReimb + T.disc + T.otherDisc + T.scheme + T.mktCredit;
+      const due = T.levyLeft + Math.max(0,T.vatLeft) + Math.max(0,T.basicLeft) + T.tcsLeft, over = T.basicOverdue + T.vatOverdue + T.tcsOverdue + T.levyLeft;
+      const advSel = Object.keys(advBy).filter(k=>!window.mmcParty || k===window.mmcParty).map(k=>advBy[k]);
+      const advRecv = advSel.reduce((x,a)=>x+a.recv,0), advApplied = advSel.reduce((x,a)=>x+a.applied,0), advBal = advSel.reduce((x,a)=>x+a.bal,0);
+      const canRec = isDir() || canFinEdit();
+      return `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 12px;">
+      ${panel('Billed to distributors', '₹ '+inr(T.total), '#1c2455', [
+          line('Basic (Aurum)', '₹ '+inr(T.basic)), line('Excise duty + vend fee', '₹ '+inr(T.exc + T.wine)), line('VAT', '₹ '+inr(T.vat)),
+          line('Bills · cases', rows.length + ' · ' + T.cases) ], '#1c2455')}
+      ${panel('Paid to MMC by distributors', '₹ '+inr(paidMmc), '#0b57d0', [
+          line('Excise duty + vend fee', '₹ '+inr(T.levyPaid), T.levyLeft>0.005?'#b3261e':'', T.levyLeft>0.005?'short ₹ '+inr(T.levyLeft):''),
+          line('VAT', '₹ '+inr(T.vatPaid)), line('Basic', '₹ '+inr(T.basicMmc)+(T.basicDirect>0.005?' <span style="font-weight:400;color:#777">+ ₹ '+inr(T.basicDirect)+' direct to Aurum</span>':'')),
+          line('TCS', '₹ '+inr(T.tcsPaid)) ].concat(T.fromAdv>0.005?[line('of which from advances', '₹ '+inr(T.fromAdv), '#1a7f37')]:[]), '#0b57d0')}
+      ${panel('Deductions on bills', '₹ '+inr(ded), '#7a5c10', [
+          line('CD discount', '₹ '+inr(T.cd)), line('Breakage discount', '₹ '+inr(T.breakage)), line('Scheme reimbursements adjusted', '₹ '+inr(T.schReimb)),
+          line('Cash / other discounts & schemes', '₹ '+inr(T.disc + T.otherDisc + T.scheme)) ].concat(T.mktCredit>0.005?[line('Marketing credit notes', '₹ '+inr(T.mktCredit))]:[]), '#c9a227')}
+      ${panel('Still due from distributors', '₹ '+inr(due), due>0.005?'#b3261e':'#1a7f37', [
+          line('Basic', '₹ '+inr(Math.max(0,T.basicLeft)), T.basicOverdue>0.005?'#b3261e':'', T.basicOverdue>0.005?'overdue ₹ '+inr(T.basicOverdue):''),
+          line('VAT', '₹ '+inr(Math.max(0,T.vatLeft)), T.vatOverdue>0.005?'#b3261e':'', nextVat?'next ₹ '+inr(nextVat.left)+' on '+dmy(nextVat.due):''),
+          line('TCS', '₹ '+inr(T.tcsLeft), T.tcsOverdue>0.005?'#b3261e':''), line('Excise duty + vend fee short', '₹ '+inr(T.levyLeft), T.levyLeft>0.005?'#b3261e':''),
+          line('<b>Overdue — past due date</b>', '₹ '+inr(over), over>0.005?'#b3261e':'#1a7f37') ], due>0.005?'#b3261e':'#1a7f37')}
+      ${panel('Advances lying with MMC', '₹ '+inr(advBal), advBal>0.005?'#1a7f37':'#555', [
+          line('Received in advance', '₹ '+inr(advRecv)), line('Applied to bills', '₹ '+inr(advApplied)),
+          line('Distributors with an advance', String(advSel.filter(a=>a.bal>0.005).length)) ], '#1a7f37',
+          `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;">${canRec?`<button class="btn sm gold" onclick="mmcAdvOpen('${window.mmcParty||''}')">➕ Advance received</button>`:''}${advAll.length?`<button class="btn sm ghost" onclick="mmcAdvList()">📋 Advances</button>`:''}</div>`)}
+      </div>`; })()}
+    <h4 class="sec" style="margin:10px 0 6px;">MMC net due to Aurum <span style="font-weight:400;font-size:11.5px;color:#777">(basic account, all dates)</span></h4>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      ${tile('Basic (rate × cases)', T.basic)}${tile('Excise duty', T.exc, '#b3261e')}${tile('Vend fee', T.wine)}${tile('VAT', T.vat, '#1a7f37')}${tile('Order total incl. VAT', T.total)}
-    </div>
-    <h4 class="sec" style="margin:10px 0 6px;">Paid by distributors to MMC</h4>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      ${tile('Excise + vend fee paid into MMC excise a/c', T.levyPaid, '#0b57d0')}${tile('Excise + vend fee still unpaid', T.levyLeft, T.levyLeft>0.005?'#b3261e':'#777')}${tile('VAT paid to MMC', T.vatPaid, '#0b57d0')}${tile('VAT due to MMC', T.vatLeft, red(T.vatLeft), nextVat?`next: ₹ ${inr(nextVat.left)} on ${nextVat.due}`:'')}${tile('VAT overdue', T.vatOverdue, T.vatOverdue>0.005?'#b3261e':'#777')}
-    </div>
-    <h4 class="sec" style="margin:10px 0 6px;">Basic — distributor pays MMC</h4>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      ${tile('Basic billed', T.basic)}${tile('Basic paid by distributors to MMC', T.basicMmc, '#0b57d0', T.basicDirect?'+ ₹ '+inr(T.basicDirect)+' paid direct to Aurum':'')}${tile('Discounts &amp; schemes allowed', T.disc + T.otherDisc + T.scheme, '#7a5c10', (T.disc||T.otherDisc||T.scheme)?`cash ₹ ${inr(T.disc)} · other ₹ ${inr(T.otherDisc)} · scheme ₹ ${inr(T.scheme)}`:'')}${tile('Scheme reimbursements adjusted', T.schReimb, '#7a5c10', 'deducted from basic payable')}${T.cd>0.005?tile('CD discounts given on bills', T.cd, '#0b57d0', 'cash discount by percentage, less in the final totals'):''}${T.breakage>0.005?tile('Breakage discounts given', T.breakage, '#b26a00', 'deducted from the final bills'):''}${tile('Basic still due from distributors', T.basicLeft, red(T.basicLeft))}${tile('Basic overdue (past credit)', T.basicOverdue, T.basicOverdue>0.005?'#b3261e':'#777')}
-    </div>
-    <h4 class="sec" style="margin:10px 0 6px;">MMC net due — basic received from distributors <span style="font-weight:400;font-size:11.5px;color:#777">(all dates)</span></h4>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      ${tile('Basic received by MMC from distributors (after discounts &amp; schemes)', MM.collected, '#0b57d0', [MM.disc?'cash disc ₹ '+inr(MM.disc):'', MM.otherDisc?'other disc ₹ '+inr(MM.otherDisc):'', MM.scheme?'scheme ₹ '+inr(MM.scheme):''].filter(Boolean).join(' · '))}${tile('Less: paid by MMC to Aurum', MM.paidAurum, '#1a7f37')}
+      ${tile('Basic received by MMC from distributors', MM.collected, '#0b57d0', [MM.advIn-MM.advOut>0.005?'incl. advances lying with MMC ₹ '+inr(MM.advIn-MM.advOut):'', MM.disc?'cash disc ₹ '+inr(MM.disc):'', MM.otherDisc?'other disc ₹ '+inr(MM.otherDisc):'', MM.scheme?'scheme ₹ '+inr(MM.scheme):''].filter(Boolean).join(' · ') || 'after discounts & schemes')}${tile('Less: paid by MMC to Aurum', MM.paidAurum, '#1a7f37')}
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;border:2px solid #c9a227;"><div style="font-size:11px;color:#777">Net due from MMC</div><div style="font-size:18px;font-weight:700;color:${red(MM.net)}">₹ ${inr(MM.net)}</div></div>
     </div>
-    <div style="margin:0 0 12px;">${(isDir()||canFinEdit())?`<button class="btn gold sm" onclick="mmcRcptOpen()">➕ Distributor paid MMC (basic + VAT)</button> `:''}<button class="btn ghost sm" onclick="(async()=>{await openAcct();window.acLedType='M:';window.acLedSel='M:MMC';await acctTab('ledger');})()">📖 MMC ledger</button>
-      <span style="font-size:11.5px;color:#777;margin-left:6px;">Net due from MMC = basic the distributors paid MMC (after cash discount) − what MMC has paid Aurum. Kept on its own — not added to or deducted from any other MMC account.</span></div>
+    <div style="margin:0 0 14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${(isDir()||canFinEdit())?`<button class="btn gold sm" onclick="mmcRcptOpen()">➕ Distributor paid MMC (on a bill)</button> <button class="btn ghost sm" onclick="mmcAdvOpen('${window.mmcParty||''}')">➕ Advance from a distributor (no bill yet)</button> `:''}<button class="btn ghost sm" onclick="(async()=>{await openAcct();window.acLedType='M:';window.acLedSel='M:MMC';await acctTab('ledger');})()">📖 MMC ledger</button>
+      <span style="font-size:11.5px;color:#777;">Net due from MMC = basic (and advances) the distributors paid MMC − what MMC has paid Aurum. An advance is applied automatically to the distributor's next bills: excise duty &amp; vend fee first, then VAT, then basic.</span></div>
     <h4 class="sec">Distributor-wise</h4>
-    <div class="table-scroll"><table><thead><tr><th>Distributor</th><th class="amount">Bills</th><th class="amount">Cases</th><th class="amount">Basic ₹</th><th class="amount">Excise ₹</th><th class="amount">Vend fee ₹</th><th class="amount">VAT ₹</th><th class="amount">Total ₹</th><th class="amount">Excise+vend fee paid to MMC ₹</th><th class="amount">VAT paid to MMC ₹</th><th class="amount">VAT due to MMC ₹</th><th class="amount">Basic paid to MMC ₹</th><th class="amount">Cash disc. ₹</th><th class="amount">Basic balance ₹</th><th class="amount">Basic overdue ₹</th></tr></thead><tbody>
-    ${Object.keys(byP).map(k=>{ const g = byP[k], t = sumK(g.list); const cd = Number(g.party?.credit_days)>0 ? Number(g.party.credit_days) : PT.credit; return `<tr style="cursor:pointer" onclick="window.mmcParty='${k}';ratesTab('cm')"><td><b>${esc(g.party?.name||'')}</b> <span style="color:#999;font-size:11px;">${esc(g.party?.code||'')}</span><br><span style="font-size:10.5px;color:#777">${cd} days credit</span></td><td class="amount">${g.list.length}</td><td class="amount">${t.cases}</td><td class="amount">${inr(t.basic)}</td><td class="amount">${inr(t.exc)}</td><td class="amount">${inr(t.wine)}</td><td class="amount">${inr(t.vat)}</td><td class="amount" style="font-weight:600">${inr(t.total)}</td><td class="amount" style="color:#0b57d0">${inr(t.levyPaid)}${t.levyLeft>0.005?'<br><span style="font-size:10.5px;color:#b3261e">short ₹ '+inr(t.levyLeft)+'</span>':''}</td><td class="amount" style="color:#0b57d0">${inr(t.vatPaid)}</td><td class="amount" style="color:${red(t.vatLeft)}">${inr(t.vatLeft)}</td><td class="amount" style="color:#1a7f37">${inr(t.basicRecv)}</td><td class="amount">${inr(t.disc)}</td><td class="amount" style="font-weight:700;color:${red(t.basicLeft)}">${inr(t.basicLeft)}</td><td class="amount" style="color:${t.basicOverdue>0.005?'#b3261e':'#777'}">${inr(t.basicOverdue)}</td></tr>`; }).join('') || '<tr><td colspan="15" style="color:#777">No approved orders in this selection.</td></tr>'}
-    ${rows.length?`<tr style="font-weight:700;background:#faf6ea;"><td>Total</td><td class="amount">${rows.length}</td><td class="amount">${T.cases}</td><td class="amount">${inr(T.basic)}</td><td class="amount">${inr(T.exc)}</td><td class="amount">${inr(T.wine)}</td><td class="amount">${inr(T.vat)}</td><td class="amount">${inr(T.total)}</td><td class="amount">${inr(T.levyPaid)}</td><td class="amount">${inr(T.vatPaid)}</td><td class="amount">${inr(T.vatLeft)}</td><td class="amount">${inr(T.basicRecv)}</td><td class="amount">${inr(T.disc)}</td><td class="amount">${inr(T.basicLeft)}</td><td class="amount">${inr(T.basicOverdue)}</td></tr>`:''}
+    <div class="table-scroll"><table><thead><tr><th>Distributor</th><th class="amount">Bills · cases</th><th class="amount">Billed ₹</th><th class="amount">Paid to MMC ₹</th><th class="amount">Deductions ₹</th><th class="amount">Still due ₹</th><th class="amount">Overdue ₹</th><th class="amount">Advance with MMC ₹</th></tr></thead><tbody>
+    ${(() => { const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+      const keys = [...new Set([...Object.keys(byP), ...Object.keys(advBy).filter(k=>advBy[k].bal>0.005 && (!window.mmcParty || k===window.mmcParty))])];
+      const nameOf = k => (byP[k]||{}).party || (M.parties||[]).find(p=>p.id===k) || { name:'?' };
+      return keys.map(k=>{ const g = byP[k] || { list:[] }, t = sumK(g.list), p = nameOf(k); const cdays = Number(p?.credit_days)>0 ? Number(p.credit_days) : PT.credit;
+        const paid = t.levyPaid + t.vatPaid + t.basicMmc + t.tcsPaid, ded = t.cd + t.breakage + t.schReimb + t.disc + t.otherDisc + t.scheme + t.mktCredit;
+        const due = t.levyLeft + Math.max(0,t.vatLeft) + Math.max(0,t.basicLeft) + t.tcsLeft, over = t.basicOverdue + t.vatOverdue + t.tcsOverdue + t.levyLeft, adv = (advBy[k]||{}).bal || 0;
+        const sm = (l, v) => `<span style="font-size:10.5px;color:#777;white-space:nowrap;">${l} ${v}</span>`;
+        return `<tr style="cursor:pointer" onclick="window.mmcParty='${k}';ratesTab('cm')"><td><b>${esc(p?.name||'')}</b> <span style="color:#999;font-size:11px;">${esc(p?.code||'')}</span><br><span style="font-size:10.5px;color:#777">${cdays} days credit</span></td>
+          <td class="amount">${g.list.length} · ${t.cases||0}</td>
+          <td class="amount"><b>${inr(t.total)}</b><br>${sm('basic', inr(t.basic))}<br>${sm('excise+vend', inr(t.exc+t.wine))}<br>${sm('VAT', inr(t.vat))}</td>
+          <td class="amount" style="color:#0b57d0"><b>${inr(paid)}</b><br>${sm('excise+vend', inr(t.levyPaid))}<br>${sm('VAT', inr(t.vatPaid))}<br>${sm('basic', inr(t.basicMmc))}${t.tcsPaid>0.005?'<br>'+sm('TCS', inr(t.tcsPaid)):''}</td>
+          <td class="amount" style="color:#7a5c10">${ded>0.005?'<b>'+inr(ded)+'</b>'+(t.cd>0.005?'<br>'+sm('CD', inr(t.cd)):'')+(t.breakage>0.005?'<br>'+sm('breakage', inr(t.breakage)):'')+(t.schReimb>0.005?'<br>'+sm('scheme adj.', inr(t.schReimb)):'')+((t.disc+t.otherDisc+t.scheme)>0.005?'<br>'+sm('discounts', inr(t.disc+t.otherDisc+t.scheme)):''):'<span style="color:#999">—</span>'}</td>
+          <td class="amount" style="color:${red(due)}"><b>${inr(due)}</b>${due>0.005?'<br>'+sm('basic', inr(Math.max(0,t.basicLeft)))+'<br>'+sm('VAT', inr(Math.max(0,t.vatLeft)))+'<br>'+sm('TCS', inr(t.tcsLeft))+(t.levyLeft>0.005?'<br>'+sm('excise short', inr(t.levyLeft)):''):''}</td>
+          <td class="amount" style="font-weight:700;color:${over>0.005?'#b3261e':'#1a7f37'}">${inr(over)}</td>
+          <td class="amount" style="color:${adv>0.005?'#1a7f37':'#999'}">${adv>0.005?'<b>'+inr(adv)+'</b>':'—'}</td></tr>`; }).join('') || '<tr><td colspan="8" style="color:#777">No approved orders in this selection.</td></tr>'; })()}
+    ${rows.length?`<tr style="font-weight:700;background:#faf6ea;"><td>Total</td><td class="amount">${rows.length} · ${T.cases}</td><td class="amount">${inr(T.total)}</td><td class="amount">${inr(T.levyPaid+T.vatPaid+T.basicMmc+T.tcsPaid)}</td><td class="amount">${inr(T.cd+T.breakage+T.schReimb+T.disc+T.otherDisc+T.scheme+T.mktCredit)}</td><td class="amount">${inr(T.levyLeft+Math.max(0,T.vatLeft)+Math.max(0,T.basicLeft)+T.tcsLeft)}</td><td class="amount">${inr(T.basicOverdue+T.vatOverdue+T.tcsOverdue+T.levyLeft)}</td><td class="amount">${inr(Object.keys(advBy).filter(k=>!window.mmcParty||k===window.mmcParty).reduce((x,k)=>x+advBy[k].bal,0))}</td></tr>`:''}
     </tbody></table></div>
     <h4 class="sec" style="margin-top:14px;">Bill-wise${window.mmcParty?' — '+esc((byP[window.mmcParty]||{}).party?.name||''):''}</h4>
-    <div class="table-scroll"><table><thead><tr><th>Order</th><th>Sale date</th><th>Distributor</th><th>Status</th><th class="amount">Cases</th><th class="amount">Basic ₹</th><th class="amount">Excise ₹</th><th class="amount">Vend fee ₹</th><th class="amount">VAT ₹</th><th class="amount">Total ₹</th><th class="amount">Excise+vend fee paid to MMC ₹</th><th>VAT to MMC</th><th>Basic to MMC (for Aurum)</th><th>Early-payment discount</th></tr></thead><tbody>
-    ${rows.map(a=>`<tr><td><a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${a.o.id}')"><b>${esc(a.o.so_no)}</b></a>${a.o.invoice_no?'<br><span style="font-size:11px;color:#777">Inv '+esc(a.o.invoice_no)+'</span>':''}</td>
-      <td>${a.sale}${a.provisional?'<br><span style="font-size:10.5px;color:#777">approved · not dispatched</span>':''}</td><td>${esc(a.o.party?.name||'')}</td><td><span class="pill ${a.o.status}">${a.o.status}</span></td>
-      <td class="amount">${a.cases}</td><td class="amount">${inr(a.basic)}</td><td class="amount">${inr(a.exc)}</td><td class="amount">${inr(a.wine)}</td><td class="amount">${inr(a.vat)}</td><td class="amount" style="font-weight:600">${inr(a.total)}</td>
-      <td class="amount" style="color:#0b57d0">${inr(a.levyPaid)}${a.levyLeft>0.005?'<br><span style="font-size:10.5px;color:#b3261e">short ₹ '+inr(a.levyLeft)+'</span>':''}${a.o.excise_paid_ref?'<br><span style="font-size:10.5px;color:#777">ref '+esc(a.o.excise_paid_ref)+'</span>':''}</td>
-      <td style="font-size:12px;white-space:nowrap;">${a.vatPaid?'paid ₹ '+inr(a.vatPaid)+'<br>':''}<b style="color:${red(a.vatLeft)}">due ₹ ${inr(a.vatLeft)}</b><br><span style="color:${a.vatOver?'#b3261e':'#777'}">by ${a.vatDue}${a.vatOver?' · overdue':''}</span></td>
-      <td style="font-size:12px;white-space:nowrap;">${a.basicMmc?'paid to MMC ₹ '+inr(a.basicMmc)+'<br>':''}${a.basicDirect?'direct to Aurum ₹ '+inr(a.basicDirect)+'<br>':''}${a.disc?'disc ₹ '+inr(a.disc)+'<br>':''}${(a.otherDisc||a.scheme)?'other disc / scheme ₹ '+inr(a.otherDisc+a.scheme)+'<br>':''}${a.schReimb?'<span style="color:#7a5c10">scheme reimb. adj. ₹ '+inr(a.schReimb)+'</span><br>':''}${a.cd?'<span style="color:#0b57d0">CD disc. '+a.cdPct+'% ₹ '+inr(a.cd)+'</span><br>':''}${a.breakage?'<span style="color:#b26a00">breakage disc. ₹ '+inr(a.breakage)+'</span><br>':''}<b style="color:${red(a.basicLeft)}">bal ₹ ${inr(a.basicLeft)}</b><br><span style="color:${a.basicOver?'#b3261e':'#777'}">by ${a.basicDue}${a.basicOver?' · '+a.basicLate+' days late':''}</span>${(a.basicLeft>0.005||a.vatLeft>0.005)&&(isDir()||canFinEdit())?`<br><button class="mini" style="margin-top:4px;" onclick="mmcRcptOpen('${a.o.id}')">➕ Receive basic / VAT</button>`:''}</td>
-      <td style="font-size:12px;">${a.discNow>0.005?`<span style="color:#0b57d0">${a.pct}% till ${a.discUntil}</span><br>pay ₹ ${inr(a.basicLeft-a.discNow)} (save ₹ ${inr(a.discNow)})`:(a.basicLeft>0.005?'<span style="color:#777">—</span>':'<span style="color:#1a7f37">settled</span>')}</td></tr>`).join('') || '<tr><td colspan="14" style="color:#777">No approved orders in this selection.</td></tr>'}
-    ${rows.length?`<tr style="font-weight:700;background:#faf6ea;"><td colspan="4">Total</td><td class="amount">${T.cases}</td><td class="amount">${inr(T.basic)}</td><td class="amount">${inr(T.exc)}</td><td class="amount">${inr(T.wine)}</td><td class="amount">${inr(T.vat)}</td><td class="amount">${inr(T.total)}</td><td class="amount">${inr(T.levyPaid)}</td><td style="font-size:12px;">due ₹ ${inr(T.vatLeft)}</td><td style="font-size:12px;">bal ₹ ${inr(T.basicLeft)}</td><td></td></tr>`:''}
+    <style>.mmc-bill td{vertical-align:top;font-size:12px;} .mmc-bill .kv{display:flex;justify-content:space-between;gap:8px;white-space:nowrap;line-height:1.5;} .mmc-bill .kv span:first-child{color:#777;} .mmc-bill .kv.tot{border-top:1px solid #e3dcc6;margin-top:3px;padding-top:3px;font-weight:700;} .mmc-bill th{white-space:nowrap;}</style>
+    <div class="table-scroll"><table class="mmc-bill"><thead><tr><th style="width:19%">Bill</th><th style="width:16%">Bill value ₹</th><th style="width:17%">Paid to MMC ₹</th><th style="width:15%">Deductions ₹</th><th style="width:23%">Still due ₹</th><th style="width:10%"></th></tr></thead><tbody>
+    ${(() => { const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+      const kv = (l, v, c, tot) => `<div class="kv${tot?' tot':''}"><span>${l}</span><span style="${c?'color:'+c:''}">${v}</span></div>`;
+      return rows.map(a=>{ const due = a.levyLeft + Math.max(0,a.vatLeft) + Math.max(0,a.basicLeft) + a.tcsLeft, ded = a.cd + a.breakage + a.schReimb + a.disc + a.otherDisc + a.scheme + a.mktCredit, paid = a.levyPaid + a.vatPaid + a.basicMmc + a.tcsPaid;
+        const late = (over, dueDate) => over ? ' <span style="color:#b3261e;font-size:10.5px;">'+daysBetweenStr(dueDate, today)+' d late</span>' : '';
+        return `<tr><td><a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${a.o.id}')"><b>${esc(a.o.so_no)}</b></a> <span class="pill ${a.o.status}" style="font-size:9.5px;">${a.o.status}</span><br>
+            <span style="color:#555">${esc(a.o.party?.name||'')}</span><br>
+            <span style="color:#777;font-size:11px;">${a.o.invoice_no?'Inv '+esc(a.o.invoice_no)+' · ':''}sale ${dmy(a.sale)}${a.provisional?' <span title="approved, not yet dispatched">(approval date)</span>':''} · ${a.cases} cases</span></td>
+          <td>${kv('Basic', inr(a.basic))}${kv('Excise + vend fee', inr(a.exc+a.wine))}${kv('VAT', inr(a.vat))}${kv('Total incl. VAT', inr(a.total), '', true)}</td>
+          <td>${kv('Excise + vend fee', inr(a.levyPaid), a.levyLeft>0.005?'#b3261e':'#0b57d0')}${kv('VAT', inr(a.vatPaid), '#0b57d0')}${kv('Basic', inr(a.basicMmc)+(a.basicDirect>0.005?' <span style="color:#777;font-size:10.5px">+'+inr(a.basicDirect)+' direct</span>':''), '#0b57d0')}${a.tcsPaid>0.005?kv('TCS', inr(a.tcsPaid), '#0b57d0'):''}${kv('Paid so far', inr(paid), '#0b57d0', true)}${a.fromAdv>0.005?'<div style="font-size:10.5px;color:#1a7f37;">↩ ₹ '+inr(a.fromAdv)+' from advance</div>':''}${a.o.excise_paid_ref?'<div style="font-size:10.5px;color:#999;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;" title="'+esc(a.o.excise_paid_ref)+'">excise ref '+esc(a.o.excise_paid_ref)+'</div>':''}</td>
+          <td>${ded>0.005 ? (a.cd>0.005?kv('CD '+a.cdPct+'%', inr(a.cd), '#0b57d0'):'')+(a.breakage>0.005?kv('Breakage', inr(a.breakage), '#b26a00'):'')+(a.schReimb>0.005?kv('Scheme adj.', inr(a.schReimb), '#7a5c10'):'')+((a.disc+a.otherDisc+a.scheme)>0.005?kv('Discounts / scheme', inr(a.disc+a.otherDisc+a.scheme), '#7a5c10'):'')+(a.mktCredit>0.005?kv('Mkt credit', inr(a.mktCredit), '#7a5c10'):'')+kv('Total', inr(ded), '#7a5c10', true) : '<span style="color:#999">none</span>'}</td>
+          <td>${due>0.005 ? (a.basicLeft>0.005?kv('Basic · by '+dmy(a.basicDue)+late(a.basicOver, a.basicDue), inr(a.basicLeft), a.basicOver?'#b3261e':''):'')+(a.vatLeft>0.005?kv('VAT · by '+dmy(a.vatDue)+late(a.vatOver, a.vatDue), inr(a.vatLeft), a.vatOver?'#b3261e':''):'')+(a.tcsLeft>0.005?kv('TCS '+a.tcsRate+'% · by '+dmy(a.tcsDue)+late(a.tcsOver, a.tcsDue), inr(a.tcsLeft), a.tcsOver?'#b3261e':''):'')+(a.levyLeft>0.005?kv('Excise + vend fee short', inr(a.levyLeft), '#b3261e'):'')+kv('Still due', inr(due), '#b3261e', true)+(a.discNow>0.005?'<div style="font-size:10.5px;color:#0b57d0;">'+a.pct+'% early-payment discount till '+dmy(a.discUntil)+' → pay ₹ '+inr(a.basicLeft-a.discNow)+'</div>':'') : '<span style="color:#1a7f37;font-weight:600;">✔ fully settled</span>'}</td>
+          <td>${due>0.005&&(isDir()||canFinEdit())?`<button class="mini" style="white-space:nowrap" onclick="mmcRcptOpen('${a.o.id}')">➕ Receive</button>`:''}</td></tr>`; }).join('') || '<tr><td colspan="6" style="color:#777">No approved orders in this selection.</td></tr>'; })()}
+    ${rows.length?`<tr style="font-weight:700;background:#faf6ea;"><td>Total · ${rows.length} bills · ${T.cases} cases</td><td class="amount">${inr(T.total)}</td><td class="amount">${inr(T.levyPaid+T.vatPaid+T.basicMmc+T.tcsPaid)}</td><td class="amount">${inr(T.cd+T.breakage+T.schReimb+T.disc+T.otherDisc+T.scheme+T.mktCredit)}</td><td class="amount" style="color:#b3261e">${inr(T.levyLeft+Math.max(0,T.vatLeft)+Math.max(0,T.basicLeft)+T.tcsLeft)}</td><td></td></tr>`:''}
     </tbody></table></div>
     <h4 class="sec" style="margin-top:14px;">VAT payable to MMC — month of sale</h4>
     <div class="table-scroll"><table><thead><tr><th>Sales month</th><th class="amount">Bills</th><th class="amount">VAT ₹</th><th class="amount">Paid to MMC ₹</th><th class="amount">Due ₹</th><th>Due date</th></tr></thead><tbody>
@@ -4222,15 +4298,18 @@ async function mmcAccounts(B){
 function mmcDueOf(a){ return [a.basicLeft > 0.005 ? a.basicDue : null, a.vatLeft > 0.005 ? a.vatDue : null].filter(Boolean).sort()[0] || '9999-12-31'; }
 function mmcRcptOpen(orderId){
   const all = (window.__mmcAllRows || []).filter(a=>a.basicLeft > 0.005 || a.vatLeft > 0.005 || a.tcsLeft > 0.005);
-  if (!all.length){ alert('No approved bill has basic, VAT or TCS still due from a distributor.'); return; }
   const pre = orderId ? all.find(a=>a.o.id===orderId) : null;
-  const parties = [...new Map(all.map(a=>[a.o.party_id, a.o.party])).entries()];
-  const partySel = pre ? pre.o.party_id : (window.mmcParty && parties.some(p=>p[0]===window.mmcParty) ? window.mmcParty : parties[0][0]);
+  // v131: every active distributor is on the list; one with no bill due is pointed to the advance form
+  const parties = [...new Map([...(M.parties||[]).filter(p => (p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && p.is_active).map(p=>[p.id, p]), ...all.map(a=>[a.o.party_id, a.o.party])]).entries()].sort((x,y)=>String(x[1]?.name).localeCompare(String(y[1]?.name)));
+  if (!parties.length){ alert('No distributor in Party Master yet.'); return; }
+  const partySel = pre ? pre.o.party_id : (window.mmcParty && parties.some(p=>p[0]===window.mmcParty) ? window.mmcParty : (all[0] ? all[0].o.party_id : parties[0][0]));
   const today = calFmt(new Date());
   apprModal('Distributor paid MMC — basic & VAT', `
     <p style="font-size:12px;color:#777;margin:0 0 8px;">Record what a distributor has paid to MMC on a bill: the <b>basic</b> (after cash discount, other discount and scheme — due ${(window.__payTerms||{}).credit||30} days from the sale) and the <b>VAT</b> (due on the ${(window.__payTerms||{}).vatDay||19}th of the month after the sale). One cheque / transfer can cover both.</p>
     <div class="row2c"><div><label>Distributor *</label><select id="mr-party" onchange="mmcRcptBills()">${parties.map(([id,p])=>`<option value="${id}"${id===partySel?' selected':''}>${esc(p?.name||'')} (${esc(p?.code||'')})</option>`).join('')}</select></div>
       <div><label>Bill (sales order) *</label><select id="mr-order" onchange="mmcRcptCalc(true)"></select></div></div>
+    <div id="mr-nobill" style="display:none;font-size:12.5px;background:#eef5ff;border-left:4px solid #0b57d0;border-radius:8px;padding:10px 12px;margin:8px 0;"></div>
+    <div id="mr-body">
     <div id="mr-info" style="font-size:12px;background:#faf6ea;border-radius:8px;padding:8px 10px;margin:8px 0;"></div>
     <h4 class="sec" style="margin:8px 0 4px;">Basic — deductions</h4>
     <div class="row2c"><div><label>Cash discount %</label><input type="number" id="mr-cdpct" min="0" step="any" oninput="mmcRcptPct()"></div>
@@ -4253,7 +4332,8 @@ function mmcRcptOpen(orderId){
     <label style="margin-top:6px;">Remarks</label><input type="text" id="mr-note" placeholder="Any note">
     <div id="mr-bal" style="font-size:12.5px;margin:8px 0;"></div>
     <button class="btn gold sm" id="mr-save" onclick="mmcRcptSave()">Save receipt</button>
-    <div id="mr-msg" style="font-size:12px;margin-top:6px;"></div>`);
+    <div id="mr-msg" style="font-size:12px;margin-top:6px;"></div>
+    </div>`);
   const box = document.querySelector('#appr-modal > div'); if (box) box.style.maxWidth = '720px';
   mmcRcptBills(pre ? pre.o.id : null); mmcRcptVia();
 }
@@ -4261,8 +4341,77 @@ function mmcRcptBills(orderId){
   const pid = $('mr-party').value;
   const bills = (window.__mmcAllRows || []).filter(a=>a.o.party_id===pid && (a.basicLeft > 0.005 || a.vatLeft > 0.005 || a.tcsLeft > 0.005)).sort((x,y)=>mmcDueOf(x).localeCompare(mmcDueOf(y)));
   const today = calFmt(new Date());
-  $('mr-order').innerHTML = bills.map(a=>`<option value="${a.o.id}"${a.o.id===orderId?' selected':''}>${esc(a.o.so_no)} · next due ${mmcDueOf(a)}${mmcDueOf(a)<today?' (OVERDUE)':''} · basic ₹ ${inr(Math.max(0,a.basicLeft))} · VAT ₹ ${inr(Math.max(0,a.vatLeft))}</option>`).join('');
+  const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+  $('mr-order').innerHTML = bills.map(a=>`<option value="${a.o.id}"${a.o.id===orderId?' selected':''}>${esc(a.o.so_no)} · next due ${dmy(mmcDueOf(a))}${mmcDueOf(a)<today?' (OVERDUE)':''} · basic ₹ ${inr(Math.max(0,a.basicLeft))} · VAT ₹ ${inr(Math.max(0,a.vatLeft))}</option>`).join('');
+  const nb = $('mr-nobill'), body = $('mr-body');
+  if (!bills.length){
+    const adv = ((window.__mmcAdvBy||{})[pid]||{}).bal || 0;
+    nb.style.display = ''; body.style.display = 'none';
+    nb.innerHTML = `This distributor has no bill with basic, VAT or TCS still due${adv>0.005?' — and ₹ '+inr(adv)+' is already lying with MMC as an advance':''}. Money received now is an <b>advance</b>: it will be applied automatically to the distributor's next bills (excise duty &amp; vend fee first, then VAT, then basic).<br><button class="btn sm gold" style="margin-top:8px;" onclick="apprModalClose();mmcAdvOpen('${pid}')">➕ Record it as an advance</button>`;
+    return;
+  }
+  nb.style.display = 'none'; body.style.display = '';
   mmcRcptCalc(true);
+}
+/* ---- v131: advance from a distributor received by MMC before any bill ---- */
+function mmcAdvOpen(partyId){
+  const dists = (M.parties||[]).filter(p => (p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && p.is_active).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+  if (!dists.length){ alert('No distributor in Party Master yet.'); return; }
+  const sel = partyId && dists.some(p=>p.id===partyId) ? partyId : dists[0].id, today = calFmt(new Date());
+  apprModal('Advance from a distributor — received by MMC', `
+    <p style="font-size:12px;color:#777;margin:0 0 8px;">Money a distributor pays MMC <b>before a bill exists</b>. It is held as an advance and applied automatically to that distributor's next bills — <b>excise duty &amp; vend fee</b> shortfall first, then <b>VAT</b>, then <b>basic</b> (oldest bill first). Any bill already open with dues is settled from it straight away.</p>
+    <div class="row2c"><div><label>Distributor *</label><select id="ma-party" onchange="mmcAdvInfo()">${dists.map(p=>`<option value="${p.id}"${p.id===sel?' selected':''}>${esc(p.name)} (${esc(p.code)})</option>`).join('')}</select></div>
+      <div><label>Advance amount ₹ *</label><input type="number" id="ma-amt" min="0" step="any" placeholder="0.00" oninput="mmcAdvInfo()"></div></div>
+    <div id="ma-info" style="font-size:12px;background:#faf6ea;border-radius:8px;padding:8px 10px;margin:8px 0;"></div>
+    <div class="row2c"><div><label>Received on *</label><input type="date" id="ma-date" value="${today}"></div>
+      <div><label>Paid by *</label><select id="ma-via" onchange="mmcAdvVia()"><option value="NEFT">NEFT</option><option value="RTGS">RTGS</option><option value="UPI">UPI</option><option value="CHEQUE">Cheque</option><option value="CASH">Cash</option><option value="OTHER">Other</option></select></div></div>
+    <div class="row2c" style="margin-top:6px;"><div><label id="ma-ref-lbl">UTR no. *</label><input type="text" id="ma-ref"></div>
+      <div id="ma-cdate-wrap" style="visibility:hidden;"><label>Cheque date</label><input type="date" id="ma-cdate" value="${today}"></div></div>
+    <div class="row2c" style="margin-top:6px;"><div><label>Bank (drawn on / paid from)</label><input type="text" id="ma-bank" placeholder="e.g. HDFC Bank, Nashik"></div>
+      <div><label>Remarks</label><input type="text" id="ma-note" placeholder="Any note"></div></div>
+    <button class="btn gold sm" id="ma-save" style="margin-top:10px;" onclick="mmcAdvSave()">Save advance</button>
+    <div id="ma-msg" style="font-size:12px;margin-top:6px;"></div>`);
+  const box = document.querySelector('#appr-modal > div'); if (box) box.style.maxWidth = '680px';
+  mmcAdvInfo();
+}
+function mmcAdvVia(){
+  const v = $('ma-via').value;
+  $('ma-ref-lbl').textContent = v==='CHEQUE' ? 'Cheque no. *' : v==='CASH' ? 'Receipt no. (optional)' : v==='UPI' ? 'UPI ref no. *' : v==='OTHER' ? 'Reference no. *' : 'UTR no. *';
+  $('ma-cdate-wrap').style.visibility = v==='CHEQUE' ? 'visible' : 'hidden';
+}
+function mmcAdvInfo(){
+  const pid = $('ma-party').value, amt = Number($('ma-amt').value)||0;
+  const bills = (window.__mmcAllRows || []).filter(a=>a.o.party_id===pid).sort((x,y)=>String(x.sale).localeCompare(String(y.sale)));
+  const levy = bills.reduce((s,a)=>s+a.levyLeft,0), vat = bills.reduce((s,a)=>s+Math.max(0,a.vatLeft),0), basic = bills.reduce((s,a)=>s+Math.max(0,a.basicLeft),0);
+  const have = ((window.__mmcAdvBy||{})[pid]||{}).bal || 0;
+  let left = amt, use = [];
+  [['excise duty & vend fee shortfall', levy], ['VAT due', vat], ['basic due', basic]].forEach(([k,v])=>{ const t = Math.min(left, v); if (t > 0.005){ use.push(`₹ ${inr(t)} to ${k}`); left -= t; } });
+  $('ma-info').innerHTML = `${have>0.005?'Already lying with MMC as an advance: <b>₹ '+inr(have)+'</b>. ':''}Open dues of this distributor now: excise &amp; vend fee short ₹ ${inr(levy)} · VAT ₹ ${inr(vat)} · basic ₹ ${inr(basic)}.` +
+    (amt > 0 ? `<br>This advance of <b>₹ ${inr(amt)}</b> will be applied as: ${use.length ? use.join(', ') : 'nothing due now'}${left > 0.005 ? `; <b>₹ ${inr(left)}</b> stays with MMC for the next bill${use.length?'s':''}.` : '.'}` : '');
+}
+async function mmcAdvSave(){
+  const pid = $('ma-party').value, amt = Number($('ma-amt').value)||0, via = $('ma-via').value, ref = $('ma-ref').value.trim();
+  if (!(amt > 0)){ say('ma-msg','Enter the advance amount.',false); return; }
+  if (via !== 'CASH' && !ref){ say('ma-msg', via==='CHEQUE' ? 'Enter the cheque number.' : 'Enter the UTR / reference number.', false); return; }
+  $('ma-save').disabled = true;
+  const { data, error } = await db.schema('sales').rpc('record_distributor_advance', { p_party: pid, p_amount: amt, p_via: via, p_ref: ref||null, p_date: $('ma-date').value||null,
+    p_cheque_date: via==='CHEQUE' ? ($('ma-cdate').value||null) : null, p_bank: $('ma-bank').value.trim()||null, p_note: $('ma-note').value.trim()||null });
+  if ($('ma-save')) $('ma-save').disabled = false;
+  if (error){ say('ma-msg', error.message, false); return; }
+  apprModalClose();
+  await (window.__rcptRefresh || (()=>ratesTab('cm')))();
+  const lines = (data && data.lines) || [];
+  alert(`Advance ${data.adv_no} of ₹ ${inr(amt)} recorded.` + (lines.length ? '\nApplied now: ' + lines.map(l=>`${l.so_no} ${l.component==='EXCISE'?'excise & vend fee':l.component==='VAT'?'VAT':'basic'} ₹ ${inr(l.amount)}`).join(', ') + '.' : '') + `\nStill lying with MMC: ₹ ${inr(data.balance||0)}.`);
+}
+function mmcAdvList(){
+  const list = window.__mmcAdvAll || [];
+  const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+  apprModal('Advances from distributors held by MMC', `
+    <div class="table-scroll"><table><thead><tr><th>No.</th><th>Distributor</th><th>Received</th><th class="amount">Amount ₹</th><th class="amount">Applied ₹</th><th class="amount">Balance ₹</th><th>Applied to</th></tr></thead><tbody>
+    ${list.map(a=>`<tr><td><b>${esc(a.adv_no)}</b><br><span style="font-size:10.5px;color:#777">${esc(a.pay_via||'')}${a.ref_no?' · '+esc(a.ref_no):''}</span></td><td>${esc(a.party_name||'')}</td><td>${dmy(a.received_on)}</td><td class="amount">${inr(a.amount)}</td><td class="amount">${inr(a.applied)}</td><td class="amount" style="font-weight:700;color:${Number(a.balance)>0.005?'#1a7f37':'#777'}">${inr(a.balance)}</td>
+      <td style="font-size:11.5px;">${(a.adjustments||[]).map(j=>`${esc(j.so_no)} · ${j.component==='EXCISE'?'excise &amp; vend fee':j.component==='VAT'?'VAT':'basic'} ₹ ${inr(j.amount)} (${dmy(j.adjusted_on)})`).join('<br>') || '<span style="color:#999">not applied yet</span>'}</td></tr>`).join('') || '<tr><td colspan="7" style="color:#777">No advance recorded yet.</td></tr>'}
+    </tbody></table></div>`);
+  const box = document.querySelector('#appr-modal > div'); if (box) box.style.maxWidth = '900px';
 }
 function mmcRcptBill(){ return (window.__mmcAllRows || []).find(a=>a.o.id===$('mr-order').value); }
 function mmcRcptVia(){
@@ -9915,12 +10064,12 @@ async function acctTab(t){
       if (merr){ B.innerHTML = `<div class="msg err">Load failed: ${esc(merr.message)}</div>`; return; }
       const exRows = (mrows || []).filter(r=>r.kind==='DIST_EXCISE');           // excise account: paid by distributors straight to MMC
       const vtRows = (mrows || []).filter(r=>r.kind==='DIST_VAT');              // VAT account: VAT paid by distributors to MMC
-      const bsRows = (mrows || []).filter(r=>r.kind==='DIST_BASIC' || r.kind==='MMC_PAID_AURUM');   // basic account: distributors → MMC → Aurum
+      const bsRows = (mrows || []).filter(r=>['DIST_BASIC','MMC_PAID_AURUM','DIST_ADVANCE','ADV_APPLIED'].includes(r.kind));   // basic account: distributors → MMC → Aurum (v131: advances in when received, out when applied)
       const mm = (mrows || []).filter(r=>r.kind==='PAY_TO_MMC' || r.kind==='MMC_PAID_VENDOR');
-      let bsBal = 0; bsRows.forEach(r=>{ if (r.status !== 'REJECTED') bsBal += (r.kind==='DIST_BASIC' ? 1 : -1) * Number(r.amount); r._bal = bsBal; });
+      let bsBal = 0; bsRows.forEach(r=>{ if (r.status !== 'REJECTED') bsBal += ((r.kind==='DIST_BASIC'||r.kind==='DIST_ADVANCE') ? 1 : -1) * Number(r.amount); r._bal = bsBal; });
       const bsLive = bsRows.filter(r=>r.status!=='REJECTED');
-      const totDb = bsLive.filter(r=>r.kind==='DIST_BASIC').reduce((s,r)=>s+Number(r.amount),0);
-      const totPa = bsLive.filter(r=>r.kind==='MMC_PAID_AURUM').reduce((s,r)=>s+Number(r.amount),0);
+      const totDb = bsLive.filter(r=>r.kind==='DIST_BASIC'||r.kind==='DIST_ADVANCE').reduce((s,r)=>s+Number(r.amount),0);
+      const totPa = bsLive.filter(r=>r.kind==='MMC_PAID_AURUM'||r.kind==='ADV_APPLIED').reduce((s,r)=>s+Number(r.amount),0);
       const totEx = exRows.reduce((s,r)=>s+Number(r.amount),0);
       const totVt = vtRows.reduce((s,r)=>s+Number(r.amount),0);
       let bal = 0;
@@ -9970,9 +10119,9 @@ async function acctTab(t){
       <p style="font-size:11.5px;color:#777;margin:-4px 0 8px;">Basic receipts are recorded on the sales order (after cash discount); MMC's payments to Aurum from New Entry → “Receipt from MMC”. The balance is the net due from MMC — kept separate from every other MMC account.</p>
       <div class="table-scroll"><table><thead><tr><th>Date</th><th>No.</th><th>Entry</th><th>Order / bank</th><th>Reference</th><th class="amount">Basic received by MMC ₹</th><th class="amount">Paid by MMC to Aurum ₹</th><th class="amount">Net due from MMC ₹</th><th>Status</th><th></th></tr></thead><tbody>
       ${bsRows.map(r=>`<tr style="${r.status==='REJECTED'?'opacity:.5;text-decoration:line-through;':''}"><td>${r.txn_date}</td><td><b>${esc(r.txn_no)}</b></td><td>${mmcKindLabel(r.kind)}</td>` +
-        `<td>${r.kind==='DIST_BASIC' ? `<a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${r.order_id}')">${esc(r.so_no||'')}</a><br><span style="font-size:11px;color:#777">${esc(r.party_name||'')}</span>` : esc(r.bank_name||'Bank')+(r.entry_no?' · '+esc(r.entry_no):'')}</td>` +
+        `<td>${(r.kind==='DIST_BASIC'||r.kind==='ADV_APPLIED') && r.order_id ? `<a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${r.order_id}')">${esc(r.so_no||'')}</a><br><span style="font-size:11px;color:#777">${esc(r.party_name||'')}</span>` : r.kind==='DIST_ADVANCE' ? `<span style="font-size:12px;">${esc(r.party_name||'')}</span>` : esc(r.bank_name||'Bank')+(r.entry_no?' · '+esc(r.entry_no):'')}</td>` +
         `<td style="font-size:12px;">${esc(r.ref_no||'')}${r.narration?'<br><span style="color:#777">'+esc(r.narration)+'</span>':''}</td>` +
-        `<td class="amount" style="color:#0b57d0">${r.kind==='DIST_BASIC'?inr(r.amount):''}</td><td class="amount" style="color:#1a7f37">${r.kind==='MMC_PAID_AURUM'?inr(r.amount):''}</td>` +
+        `<td class="amount" style="color:#0b57d0">${(r.kind==='DIST_BASIC'||r.kind==='DIST_ADVANCE')?inr(r.amount):''}</td><td class="amount" style="color:#1a7f37">${(r.kind==='MMC_PAID_AURUM'||r.kind==='ADV_APPLIED')?inr(r.amount):''}</td>` +
         `<td class="amount" style="font-weight:600;color:${r._bal>0.005?'#b3261e':'#1a7f37'}">${inr(r._bal)}</td>` +
         `<td style="font-size:11.5px;">${r.status==='PENDING_APPROVAL'?'<span style="color:#b8860b">⏳ awaiting approval</span>':r.status==='REJECTED'?'<span style="color:#b3261e">rejected</span>':'<span style="color:#1a7f37">✔ posted</span>'}</td>` +
         `<td>${r.kind==='MMC_PAID_AURUM' && isDir() ? `<button class="mini" title="Take this line out of the MMC basic account — the bank entry ${esc(r.entry_no||'')} stays as it is" onclick="acMmcUnlink('${r.id}','${esc(r.txn_no)}')">⛓ Unlink</button>` : ''}</td></tr>`).join('')
