@@ -450,9 +450,9 @@
       <button class="chip" id="hg-marketing" onclick="hubGroup('marketing')">📣 Marketing</button>
     </div>
     <div class="subtabs hub-row" id="hr-team">
-      <button class="chip on" id="rp-today" onclick="reportsTab('today')">Today's report</button>
-      <button class="chip" id="rp-mine" onclick="reportsTab('mine')">My month</button>
-      <button class="chip hidden" id="rp-team" onclick="reportsTab('team')">Team — today &amp; this month</button>
+      <button class="chip on" id="rp-today" onclick="reportsTab('today')">📅 Today — team report</button>
+      <button class="chip" id="rp-mine" onclick="reportsTab('mine')">🗓 Month report</button>
+      <button class="chip hidden" id="rp-team" onclick="reportsTab('team')">👥 Team — consolidated</button>
     </div>
     <div class="subtabs hub-row hidden" id="hr-targets">
       <button class="chip hidden" id="rp-plan" onclick="reportsTab('plan')">🎯 FY target plan — districts &amp; salesmen</button>
@@ -797,7 +797,7 @@ const PERM_ACTIONS = ['view','add','edit','admin'];
 const SECTIONS = {
   party:    [['pm-d','Distributors list'],['pm-v','Vendors list'],['pm-r','Retailers list'],
              ['ot-apps','Distributor applications'],['ot-vendors','Register vendor'],['ot-retailers','Register retailer']],
-  reports:  [['rp-today','Today\'s report'],['rp-mine','My month'],['rp-team','Team'],['rp-plan','FY target plan'],['rp-targets','Monthly & quarterly targets'],
+  reports:  [['rp-today','Today — team report'],['rp-mine','Month report'],['rp-team','Team — consolidated'],['rp-plan','FY target plan'],['rp-targets','Monthly & quarterly targets'],
              ['fld-visits','Field visits'],['fld-salesmen','Salesmen'],['fld-creds','App credentials'],['fld-counter','Counter sales (CSM)']],
   salesrep: [['sr-dist','Distributor-wise (primary)'],['sr-ret','Retailer-wise (secondary)'],['sr-sch','Scheme master']],
   brand:    [],
@@ -7494,6 +7494,149 @@ async function openReports(){
   if ($('fld-counter')) $('fld-counter').classList.toggle('hidden', !canCsm);
   applyDirOnly();
 }
+/* ================= SALES TEAM — reports from the FieldVisit app (v133) =================
+   Today: every salesman's check-ins, outlets, orders and quantity for one day (date picker).
+   Month: the same for a month (dropdown of past months), salesman-wise with the day grid and day-wise detail.
+   Team: the consolidated roster — today, month-to-date, target vs achieved, links to visits and profile.
+   All of it is sales.field_month_report (check-in history + retail / distributor orders taken on the visit). */
+const ST = { cache:{} };
+async function stReport(month){
+  if (ST.cache[month]) return ST.cache[month];
+  const { data, error } = await db.schema('sales').rpc('field_month_report', { p_month: month, p_user: null });
+  if (error) throw error;
+  ST.cache[month] = data; return data;
+}
+function stMonthOptions(sel){
+  const out = []; const d = new Date(); d.setDate(1);
+  for (let i = 0; i < 18; i++){ const m = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); out.push(`<option value="${m}"${m===sel?' selected':''}>${d.toLocaleDateString('en-IN',{month:'long',year:'numeric'})}</option>`); d.setMonth(d.getMonth()-1); }
+  return out.join('');
+}
+function stQty(c, b){ c = Number(c||0); b = Number(b||0); if (!c && !b) return '—'; return (c ? (Math.round(c*100)/100).toLocaleString('en-IN') + ' cs' : '') + (c && b ? ' + ' : '') + (b ? b + ' btl' : ''); }
+function stDmy(d){ return d ? String(d).slice(0,10).split('-').reverse().join('/') : '—'; }
+function stTime(ts){ return ts ? new Date(ts).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) : '—'; }
+function stTile(l, v, sub, c){ return `<div class="card" style="flex:1;min-width:130px;text-align:center;padding:9px 10px;"><div style="font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${l}</div><div style="font-size:20px;font-weight:700;${c?'color:'+c:''}">${v}</div>${sub?`<div style="font-size:10.5px;color:#999">${sub}</div>`:''}</div>`; }
+function stLinks(uid, extra){
+  return `<div style="display:flex;gap:4px;flex-wrap:wrap;">${extra||''}<button class="mini" title="This salesman's field visits with selfie & GPS" onclick="window.__fldUser='${uid}';window.__fldDate='';window.__fvView='';hubGroup('field')">🤳 Visits</button>${isDir()?`<button class="mini" title="Salesman profile, territory & app login" onclick="hubGroup('field');setTimeout(()=>fieldTab('salesmen'),50)">👤 Profile</button>`:''}</div>`;
+}
+function stVisitRows(vs){
+  return `<div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><thead><tr><th style="width:8%">Time</th><th>Outlet</th><th style="width:16%">Place</th><th style="width:30%">Order taken</th><th>Notes</th></tr></thead><tbody>
+    ${vs.map(v=>`<tr><td>${stTime(v.visited_at)}</td>
+      <td><b>${esc(v.outlet||'—')}</b> <span style="font-size:10.5px;color:#999">${esc(v.code||'')}</span>${v.is_new?' <span style="background:#1a7f37;color:#fff;border-radius:4px;padding:0 5px;font-size:9.5px;font-weight:700;">NEW</span>':''}${v.kind==='DISTRIBUTOR'?' <span style="font-size:10px;color:#777">(distributor)</span>':''}</td>
+      <td style="font-size:11.5px;color:#555">${esc(v.place||'')}</td>
+      <td>${v.so_no?'🛒 <b>'+esc(v.so_no)+'</b> · '+(v.qty_text||(v.cases!=null?inr(v.cases)+' cases':''))+(v.ro_status?' <span style="font-size:10.5px;color:#777">· '+(v.ro_status==='PLACED'?'to be supplied':v.ro_status.toLowerCase())+'</span>':'')+(v.lines?'<br><span style="font-size:10.5px;color:#555">'+esc(v.lines)+'</span>':''):'<span style="color:#bbb">no order</span>'}</td>
+      <td style="font-size:11.5px;">${v.notes?esc(v.notes):'<span style="color:#bbb">—</span>'}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#777">No check-in.</td></tr>'}
+  </tbody></table></div>`;
+}
+// ---- Today (or any one day) ----
+async function stDay(){
+  const B = $('reports-body'); B.innerHTML = '<p style="color:#777">Loading the day…</p>';
+  const day = window.__stDay || todayISO(); window.__stDay = day; const month = day.slice(0,7);
+  let R; try { R = await stReport(month); } catch(e){ B.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  const sms = (R.salesmen||[]).filter(x=>x.is_active || (R.visits||[]).some(v=>v.user_id===x.id && v.visit_date===day));
+  const vis = (R.visits||[]).filter(v=>v.visit_date===day);
+  const per = sms.map(x=>{ const vs = vis.filter(v=>v.user_id===x.id).sort((a,b)=>String(a.visited_at).localeCompare(String(b.visited_at)));
+    const outlets = new Set(vs.map(v=>v.code||v.outlet)).size, orders = vs.filter(v=>v.so_no).length;
+    const cases = vs.reduce((a,v)=>a+Number(v.cases||0),0), btl = vs.reduce((a,v)=>a+Number(v.bottles||0),0);
+    return { x, vs, outlets, orders, cases, btl, first: vs[0]?.visited_at, last: vs[vs.length-1]?.visited_at }; }).sort((a,b)=>b.vs.length-a.vs.length || String(a.x.full_name).localeCompare(String(b.x.full_name)));
+  const active = per.filter(p=>p.vs.length), silent = per.filter(p=>!p.vs.length);
+  const isToday = day === todayISO();
+  B.innerHTML = `
+  <div class="card" style="margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
+    <div><label>Day</label><input type="date" value="${day}" max="${todayISO()}" onchange="window.__stDay=this.value||todayISO();stDay()"></div>
+    <div style="display:flex;gap:6px;"><button class="btn ghost sm" onclick="window.__stDay=addDaysStr('${day}',-1);stDay()">‹ Previous day</button>${isToday?'':`<button class="btn ghost sm" onclick="window.__stDay=addDaysStr('${day}',1);stDay()">Next day ›</button> <button class="btn ghost sm" onclick="window.__stDay='';stDay()">Today</button>`}</div>
+    <div style="flex:1"></div>
+    <div style="font-size:12px;color:#777;">Filed by the salesmen from the <b>Aurum FieldVisit</b> app — selfie + GPS check-in at each outlet, with the order taken there. Nothing is typed in here.</div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+    ${stTile('Check-ins', vis.length, stDmy(day))}${stTile('Outlets visited', new Set(vis.map(v=>v.code||v.outlet)).size, 'distinct outlets')}${stTile('Orders submitted', vis.filter(v=>v.so_no).length, 'from the visits')}${stTile('Quantity ordered', stQty(vis.reduce((a,v)=>a+Number(v.cases||0),0), vis.reduce((a,v)=>a+Number(v.bottles||0),0)), 'cases + loose bottles')}${stTile('Salesmen on the field', active.length + (silent.length?' <span style="font-size:12px;color:#b3261e;font-weight:600">· '+silent.length+' silent</span>':''), 'of '+per.length+' field logins', active.length?'#1a7f37':'#b3261e')}
+  </div>
+  <h4 class="sec">Salesman-wise — ${new Date(day+'T00:00:00').toLocaleDateString('en-IN',{weekday:'long',day:'2-digit',month:'long',year:'numeric'})}</h4>
+  <div class="table-scroll"><table class="mkt-fit"><thead><tr><th>Salesman</th><th>Status</th><th class="amount">Check-ins</th><th class="amount">Outlets</th><th class="amount">Orders</th><th class="amount">Quantity</th><th>On the field</th><th></th></tr></thead><tbody>
+    ${per.map(p=>`<tr${p.vs.length?'':' style="background:#fdf6f5"'}><td><b>${esc(p.x.full_name)}</b>${p.x.lead_name?'<br><span style="font-size:10.5px;color:#777">under '+esc(p.x.lead_name)+'</span>':''}</td>
+      <td>${p.vs.length?'<span style="color:#1a7f37;font-weight:600">✔ reported</span>':'<span style="color:#b3261e;font-weight:600">✖ no check-in'+(isToday?' yet':'')+'</span>'}</td>
+      <td class="amount" style="font-weight:700">${p.vs.length||'—'}</td><td class="amount">${p.outlets||'—'}</td><td class="amount">${p.orders||'—'}</td><td class="amount">${stQty(p.cases, p.btl)}</td>
+      <td style="font-size:11.5px;white-space:nowrap;">${p.first?stTime(p.first)+' → '+stTime(p.last):'—'}</td>
+      <td>${stLinks(p.x.id, p.vs.length?`<button class="mini" onclick="const r=$('st-d-${p.x.id}');r.classList.toggle('hidden')">📋 Visits (${p.vs.length})</button>`:'')}</td></tr>
+      ${p.vs.length?`<tr id="st-d-${p.x.id}" class="hidden"><td colspan="8" style="background:#fbf9f3;padding:8px 12px;">${stVisitRows(p.vs)}</td></tr>`:''}`).join('') || '<tr><td colspan="8" style="color:#777">No field salesmen found.</td></tr>'}
+    ${per.length>1?`<tr style="font-weight:700;background:#faf6ea"><td>Total</td><td>${active.length} of ${per.length} reported</td><td class="amount">${vis.length}</td><td class="amount">${new Set(vis.map(v=>v.code||v.outlet)).size}</td><td class="amount">${vis.filter(v=>v.so_no).length}</td><td class="amount">${stQty(vis.reduce((a,v)=>a+Number(v.cases||0),0), vis.reduce((a,v)=>a+Number(v.bottles||0),0))}</td><td></td><td></td></tr>`:''}
+  </tbody></table></div>
+  <p style="font-size:11px;color:#999;margin-top:6px;">Orders = retailer orders (and distributor orders) submitted from the app during the visit; quantity in cases and loose bottles as entered by the salesman. Selfies and GPS are kept 45 days; the counts stay permanently.</p>`;
+}
+// ---- Month (this month, or any past month) ----
+async function stMonth(){
+  const B = $('reports-body'); B.innerHTML = '<p style="color:#777">Building the month…</p>';
+  const m = window.__stMonth || monthLabelJS(); window.__stMonth = m;
+  let R; try { R = await stReport(m); } catch(e){ B.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  window.__fvR = R;
+  const all = (R.salesmen||[]), today = todayISO(), inMonth = today.slice(0,7) === m;
+  const dFrom = new Date(R.date_from + 'T00:00:00'), nDays = new Date(dFrom.getFullYear(), dFrom.getMonth()+1, 0).getDate();
+  const daysSoFar = inMonth ? Number(today.slice(8,10)) : nDays;
+  const dayKey = d => m + '-' + String(d).padStart(2,'0'), isSun = d => new Date(dFrom.getFullYear(), dFrom.getMonth(), d).getDay() === 0;
+  const tot = k => all.reduce((a,x)=>a+Number(x[k]||0),0);
+  const rows = all.slice().sort((a,b)=>Number(b.visits)-Number(a.visits) || String(a.full_name).localeCompare(String(b.full_name)));
+  const active = rows.filter(x=>Number(x.visits)>0).length, silent = rows.filter(x=>Number(x.visits)===0 && x.is_active).length;
+  const pct = (a,b) => b ? Math.round(100*a/b) + '%' : '—';
+  B.innerHTML = `
+  <div class="card" style="margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
+    <div><label>Month</label><select onchange="window.__stMonth=this.value;stMonth()">${stMonthOptions(m)}</select></div>
+    <div style="flex:1"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;"><button class="btn ghost sm" onclick="window.__fvMonth='${m}';fvMonthCsv()">⬇ Download (CSV / Excel)</button><button class="btn ghost sm" onclick="window.__fvMonth='${m}';fvMonthPrint()">🖨 Print / save PDF</button></div>
+  </div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+    ${stTile('Check-ins', tot('visits'), ptMonthName(m))}${stTile('Outlets covered', tot('outlets'), tot('new_outlets')+' first-time outlets')}${stTile('Orders submitted', tot('with_order'), pct(tot('with_order'), tot('visits'))+' of check-ins')}${stTile('Quantity ordered', stQty(tot('order_cases'), tot('order_bottles')), 'cases + loose bottles')}${stTile('Salesmen active', active + (silent?' <span style="font-size:12px;color:#b3261e;font-weight:600">· '+silent+' silent</span>':''), 'of '+rows.length+' field logins', active?'#1a7f37':'#b3261e')}
+  </div>
+  <h4 class="sec">Salesman-wise — ${ptMonthName(m)}</h4>
+  <div class="table-scroll"><table class="mkt-fit" id="fvm-table"><thead><tr><th>Salesman</th><th class="amount">Check-ins</th><th class="amount">Days active</th><th class="amount">Avg / day</th><th class="amount">Outlets</th><th class="amount">New outlets</th><th class="amount">Retail · Dist.</th><th class="amount">Orders</th><th class="amount">Quantity</th><th></th></tr></thead><tbody>
+    ${rows.map(x=>{ const v=Number(x.visits), d=Number(x.days_active); return `<tr${x.is_active?'':' style="opacity:.55"'}${v===0?' class="fvm-silent" style="background:#fdf6f5"':''}><td><b>${esc(x.full_name)}</b>${x.is_active?'':' <span style="font-size:10px;color:#999">(disabled)</span>'}${x.lead_name?'<br><span style="font-size:10.5px;color:#777">under '+esc(x.lead_name)+'</span>':''}</td>
+      <td class="amount" style="font-weight:700;${v===0?'color:#b3261e':''}">${v}</td><td class="amount">${d}<span style="font-size:10px;color:#999"> / ${daysSoFar}</span></td><td class="amount">${d?(v/d).toFixed(1):'—'}</td>
+      <td class="amount">${x.outlets}</td><td class="amount" style="color:#1a7f37">${Number(x.new_outlets)||'—'}</td><td class="amount">${x.retail_visits} · ${x.dist_visits}</td>
+      <td class="amount">${x.with_order}${v?' <span style="font-size:10px;color:#999">('+pct(Number(x.with_order),v)+')</span>':''}</td><td class="amount">${stQty(x.order_cases, x.order_bottles)}</td>
+      <td>${stLinks(x.id, v?`<button class="mini" onclick="fvMonthDetail('${x.id}')">📋 Day-wise</button>`:'')}</td></tr>`; }).join('') || '<tr><td colspan="10" style="color:#777">No field salesmen found.</td></tr>'}
+    ${rows.length>1?`<tr style="font-weight:700;background:#faf6ea"><td>Total</td><td class="amount">${tot('visits')}</td><td class="amount">—</td><td class="amount">—</td><td class="amount">${tot('outlets')}</td><td class="amount">${tot('new_outlets')}</td><td class="amount">${tot('retail_visits')} · ${tot('dist_visits')}</td><td class="amount">${tot('with_order')}</td><td class="amount">${stQty(tot('order_cases'), tot('order_bottles'))}</td><td></td></tr>`:''}
+  </tbody></table></div>
+  <h4 class="sec" style="margin-top:16px;">Day-wise grid — check-ins per day</h4>
+  <div class="table-scroll"><table style="font-size:11.5px;" id="fvm-grid"><thead><tr><th style="min-width:140px;">Salesman</th>${Array.from({length:nDays},(_,i)=>i+1).map(d=>`<th class="amount" style="padding:4px 3px;${isSun(d)?'background:#f3e9e9;':''}${dayKey(d)===today?'outline:2px solid #c9a227;':''}">${d}</th>`).join('')}<th class="amount">Total</th></tr></thead><tbody>
+    ${rows.filter(x=>Number(x.visits)>0 || x.is_active).map(x=>`<tr><td><b>${esc(x.full_name)}</b></td>${Array.from({length:nDays},(_,i)=>i+1).map(d=>{ const n=(x.by_day||{})[dayKey(d)]||0; const future = dayKey(d) > today; return `<td class="amount" style="padding:4px 3px;cursor:${n?'pointer':'default'};${isSun(d)?'background:#f3e9e9;':''}${n?'background:#e6f4ea;font-weight:600;':''}" ${n?`onclick="window.__stDay='${dayKey(d)}';reportsTab('today')" title="Open this day"`:''}>${n||(future||isSun(d)?'':'·')}</td>`; }).join('')}<td class="amount" style="font-weight:700">${x.visits}</td></tr>`).join('')}
+  </tbody></table></div>
+  <p style="font-size:11px;color:#999;margin-top:4px;">Pink = Sunday · green = days with check-ins (click a day to open it) · "·" = a working day with no check-in.</p>
+  <div id="fvm-detail"></div>`;
+}
+// ---- Team — consolidated: today, month-to-date, target vs achieved, links ----
+async function stTeam(){
+  const B = $('reports-body'); B.innerHTML = '<p style="color:#777">Loading the team…</p>';
+  const m = monthLabelJS(), today = todayISO();
+  let R, tp = [];
+  try { R = await stReport(m); } catch(e){ B.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  try { const { data } = await db.schema('sales').from('v_target_progress').select('*').eq('period', m); tp = data || []; } catch(e){}
+  const tgtBy = {}; tp.forEach(p=>{ tgtBy[p.user_id] = p; });
+  const vis = (R.visits||[]);
+  const rows = (R.salesmen||[]).filter(x=>x.is_active || Number(x.visits)>0).map(x=>{
+    const tv = vis.filter(v=>v.user_id===x.id && v.visit_date===today); const t = tgtBy[x.id];
+    const lastV = vis.filter(v=>v.user_id===x.id).sort((a,b)=>String(b.visited_at).localeCompare(String(a.visited_at)))[0];
+    return { x, today: tv.length, todayOrders: tv.filter(v=>v.so_no).length, t, last: lastV ? lastV.visited_at : null }; })
+    .sort((a,b)=>Number(b.x.visits)-Number(a.x.visits) || String(a.x.full_name).localeCompare(String(b.x.full_name)));
+  const tot = k => rows.reduce((a,r)=>a+Number(r.x[k]||0),0);
+  const onField = rows.filter(r=>r.today).length;
+  const tgtSum = rows.reduce((a,r)=>a+Number(r.t?.target_cases||0),0), achSum = rows.reduce((a,r)=>a+Number(r.t?.achieved_cases||0),0);
+  const bar = (a,b) => { const p = b ? Math.min(100, Math.round(100*a/b)) : 0; return `<div style="background:#eee;border-radius:6px;height:8px;width:110px;overflow:hidden;"><div style="width:${p}%;height:100%;background:${p>=100?'#1a7f37':p>=60?'#c9a227':'#b3261e'};"></div></div><span style="font-size:10.5px;color:#555">${b?p+'%':'no target'}</span>`; };
+  B.innerHTML = `
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+    ${stTile('On the field today', onField + ' <span style="font-size:12px;color:#777;font-weight:400">of ' + rows.length + '</span>', stDmy(today), onField?'#1a7f37':'#b3261e')}${stTile('Check-ins · ' + ptMonthName(m), tot('visits'), tot('days_active') ? 'across ' + tot('outlets') + ' outlets' : '')}${stTile('Orders submitted', tot('with_order'), 'from the visits')}${stTile('Quantity ordered', stQty(tot('order_cases'), tot('order_bottles')), 'cases + loose bottles')}${stTile('Team target · ' + ptMonthName(m), tgtSum ? Number(achSum).toLocaleString('en-IN') + ' <span style="font-size:12px;color:#777;font-weight:400">/ ' + Number(tgtSum).toLocaleString('en-IN') + '</span>' : '—', tgtSum ? Math.round(100*achSum/tgtSum) + '% achieved (cases, order book)' : 'set in the Targets group')}
+  </div>
+  <h4 class="sec">Team — ${ptMonthName(m)} to date</h4>
+  <div class="table-scroll"><table class="mkt-fit"><thead><tr><th>Salesman</th><th>Today</th><th class="amount">Check-ins</th><th class="amount">Outlets</th><th class="amount">Orders</th><th class="amount">Quantity</th><th>Target · achieved (cases)</th><th>Last active</th><th></th></tr></thead><tbody>
+    ${rows.map(r=>{ const x = r.x; return `<tr${x.is_active?'':' style="opacity:.55"'}><td><b>${esc(x.full_name)}</b>${x.lead_name?'<br><span style="font-size:10.5px;color:#777">under '+esc(x.lead_name)+'</span>':''}${x.phone?'<br><span style="font-size:10.5px;color:#777">'+esc(x.phone)+'</span>':''}</td>
+      <td style="white-space:nowrap;">${r.today?'<span style="color:#1a7f37;font-weight:600">✔ '+r.today+' check-in'+(r.today===1?'':'s')+'</span>'+(r.todayOrders?'<br><span style="font-size:10.5px;color:#555">'+r.todayOrders+' order'+(r.todayOrders===1?'':'s')+'</span>':''):'<span style="color:#b3261e;font-weight:600">✖ not yet</span>'}</td>
+      <td class="amount" style="font-weight:700;${Number(x.visits)?'':'color:#b3261e'}">${x.visits}<br><span style="font-size:10px;color:#999;font-weight:400">${x.days_active} day${Number(x.days_active)===1?'':'s'}</span></td>
+      <td class="amount">${x.outlets}${Number(x.new_outlets)?'<br><span style="font-size:10px;color:#1a7f37">'+x.new_outlets+' new</span>':''}</td>
+      <td class="amount">${x.with_order}</td><td class="amount">${stQty(x.order_cases, x.order_bottles)}</td>
+      <td>${r.t ? '<b>'+Number(r.t.achieved_cases).toLocaleString('en-IN')+'</b> / '+Number(r.t.target_cases).toLocaleString('en-IN')+'<br>'+bar(Number(r.t.achieved_cases), Number(r.t.target_cases)) : '<span style="color:#999;font-size:11.5px">no target this month</span>'}</td>
+      <td style="font-size:11.5px;white-space:nowrap;">${r.last ? stDmy(String(r.last).slice(0,10)) + ' ' + stTime(r.last) : '<span style="color:#b3261e">never this month</span>'}</td>
+      <td>${stLinks(x.id, `<button class="mini" onclick="window.__stDay='${today}';reportsTab('today');setTimeout(()=>{const r=$('st-d-${x.id}');if(r)r.classList.remove('hidden');},400)">📅 Today</button><button class="mini" onclick="window.__stMonth='${m}';reportsTab('mine');setTimeout(()=>fvMonthDetail('${x.id}'),400)">🗓 Month</button>`)}</td></tr>`; }).join('') || '<tr><td colspan="9" style="color:#777">No field salesmen found.</td></tr>'}
+    ${rows.length>1?`<tr style="font-weight:700;background:#faf6ea"><td>Team</td><td>${onField} of ${rows.length}</td><td class="amount">${tot('visits')}</td><td class="amount">${tot('outlets')}</td><td class="amount">${tot('with_order')}</td><td class="amount">${stQty(tot('order_cases'), tot('order_bottles'))}</td><td>${tgtSum?Number(achSum).toLocaleString('en-IN')+' / '+Number(tgtSum).toLocaleString('en-IN'):'—'}</td><td></td><td></td></tr>`:''}
+  </tbody></table></div>
+  <p style="font-size:11px;color:#999;margin-top:6px;">Check-ins, outlets, orders and quantity come from the FieldVisit app; target and achieved cases from the Targets group and the order book. 🤳 Visits opens the salesman's selfie &amp; GPS trail in Field &amp; counter; 👤 Profile opens his record and app login.</p>`;
+}
 /* ================= SALES & MARKETING HUB (v132) =================
    One module for the sales function. Six groups, each with its own row of tabs:
    Sales team (daily / monthly reports) · Targets (FY plan + monthly) · Field & counter (FieldVisit app, CSM)
@@ -7517,6 +7660,7 @@ function hubGroupsAllowed(){
   return out;
 }
 async function openHub(group){
+  ST.cache = {};   // fresh field figures each time the hub is opened
   if (!window.__hubPrepped){ await openReports(); window.__hubPrepped = true; }   // team tree, tab rights
   const allowed = hubGroupsAllowed();
   HUB_GROUPS.forEach(g => { const c = $('hg-'+g); if (c) c.classList.toggle('hidden', !allowed.includes(g)); });
@@ -7572,7 +7716,7 @@ async function hubStrip(){
     el.innerHTML =
       tile('targets', (own?'My cases':'Cases booked') + ' · ' + monName, pri ? Number(pri.cases).toLocaleString('en-IN') + (pri.tgt ? ` <span style="font-size:12px;font-weight:400;color:#777">/ ${Number(pri.tgt).toLocaleString('en-IN')} target</span>` : '') : '—', pri ? (pri.tgt ? Math.round(pri.cases/pri.tgt*100) + '% of target · ' : '') + pri.bills + ' bill' + (pri.bills===1?'':'s') + ' from the order book' : 'order book', '#1c2455') +
       tile('reports', 'Secondary sales · ' + monName, sec != null ? Number(sec).toLocaleString('en-IN') + ' <span style="font-size:12px;font-weight:400;color:#777">cases</span>' : '—', 'distributor → retailer bills', '#0b57d0') +
-      tile('field', 'Field visits today', fv ? String(fv.n) : '—', fv ? (fv.who + ' salesm' + (fv.who===1?'an':'en') + ' · ' + dmy(today)) : 'FieldVisit app', '#1a7f37') +
+      tile('team', 'Field visits today', fv ? String(fv.n) : '—', fv ? (fv.who + ' salesm' + (fv.who===1?'an':'en') + ' · ' + dmy(today)) : 'FieldVisit app', '#1a7f37') +
       tile('schemes', 'Schemes running', nsch != null ? String(nsch) : '—', 'retailer schemes announced', '#c9a227') +
       tile('marketing', 'Marketing budget · ' + monName, mk ? '₹ ' + inr(Math.max(0, mk.budget - mk.spent)) + ' <span style="font-size:12px;font-weight:400;color:#777">left</span>' : '—', mk ? '₹ ' + inr(mk.spent) + ' used of ₹ ' + inr(mk.budget) : '', '#b26a00');
   } catch(e){ el.innerHTML = ''; }
@@ -7587,6 +7731,10 @@ async function reportsTab(t){
   const S = db.schema('sales');
 
   if (t === 'plan'){ await plOpen(); return; }
+  // v133: the sales team's reports come from the Aurum FieldVisit app only (check-ins + orders) — nothing is typed into the ERP
+  if (t === 'today'){ await stDay(); return; }
+  if (t === 'mine'){ await stMonth(); return; }
+  if (t === 'team'){ await stTeam(); return; }
 
   if (t === 'today'){
     const { data: rows, error } = await S.from('v_activity_reports').select('*').eq('user_id', me.id).eq('report_date', todayISO());
@@ -16137,7 +16285,7 @@ async function fieldLoadVisits(){
   let html=`<div class="card" style="margin-bottom:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;">
      <div><label>Date</label><input type="date" id="fld-date" value="${day}" onchange="window.__fldDate=this.value||''; fieldLoadVisits();"></div>
      <div><label>Salesman</label><select id="fld-user" onchange="window.__fldUser=this.value||''; fieldLoadVisits();"><option value="">All salesmen</option>${smOpts}</select></div>
-     <div><button class="btn ghost sm" onclick="window.__fvView='month';fieldLoadVisits()" title="Salesman-wise, month-wise visit report (kept permanently, even after selfies are cleared)">📅 Monthly report — salesman-wise</button></div>
+     <div><button class="btn ghost sm" onclick="hubGroup('team');setTimeout(()=>reportsTab('mine'),50)" title="Salesman-wise month report — in the Sales team group">🗓 Month report — salesman-wise</button></div>
      <div style="flex:1"></div>
      <div style="text-align:right;font-size:13px;color:#555;line-height:1.5;">Showing <b>${shown.length}</b> visit(s)<br><b>${withOrders}</b> with an order${day?'':' · latest 500'}</div>
   </div>`;
