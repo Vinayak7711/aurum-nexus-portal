@@ -566,7 +566,7 @@
   <section id="view-findash" class="hidden">
     <div class="crumb" onclick="if(window.FD&&FD.dirty&&!confirm('You have unsaved changes. Leave without saving?'))return;show('home')">&larr; Back to Home</div>
     <div class="welcome"><h2>Financial Dashboard</h2>
-      <p>The company's financial model, quarter-wise — commission income on manufacturers' bills, shareholders, interest-free loans to manufacturers, and the Profit &amp; Loss, Balance Sheet and Cash Flow statements that follow from them. Director and people given access in the Control Panel.</p></div>
+      <p>The company's financial model, quarter-wise — commission income on manufacturers' bills, shareholders, interest-free loans to manufacturers, the Profit &amp; Loss, Balance Sheet and Cash Flow statements that follow from them — and the actual cost of production, brand-, SKU- and batch-wise, from the production report, blends, RM store, purchases and Accounting. Director and people given access in the Control Panel.</p></div>
     <div id="fd-head"></div>
     <div class="subtabs">
       <button class="chip on" id="fd-ov" onclick="fdTab('ov')">Overview</button>
@@ -577,6 +577,7 @@
       <button class="chip" id="fd-pl" onclick="fdTab('pl')">P&amp;L</button>
       <button class="chip" id="fd-bs" onclick="fdTab('bs')">Balance Sheet</button>
       <button class="chip" id="fd-cf" onclick="fdTab('cf')">Cash Flow</button>
+      <button class="chip" id="fd-cop" onclick="fdTab('cop')">Cost of production</button>
     </div>
     <div id="fd-body"></div>
   </section>
@@ -781,7 +782,7 @@ const MODULES = [
   {key:'purchase',ico:'🧺', name:'Purchases & RM Store', desc:'Vendor POs, material requests, store stock', live:true, open:()=>openPurchase()},
   {key:'mail',    ico:'📬', name:'Department Mail',  desc:'Read, reply & send from your dept inbox',  live:true, open:()=>openMail()},
   {key:'acct',    ico:'🏦', name:'Accounting',       desc:'Banks, ledger, salary, advances, assets', live:true, finOnly:true, open:()=>openAcct()},
-  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders & manufacturer loans — quarter-wise', live:true, dirOnly:true, open:()=>openFinDash()},
+  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders, manufacturer loans — and the actual cost of production, brand- and SKU-wise', live:true, dirOnly:true, open:()=>openFinDash()},
   {key:'petty',   ico:'💵', name:'Petty Cash',       desc:'Cash box — day-to-day cash expenses & approvals', live:true, pettyOnly:true, noCard:true, open:()=>openPetty()},
   {key:'tasks',   ico:'✅', name:'Tasks',            desc:'Delegation & follow-up, duties, lapses', live:true,  open:()=>openTasks()},
   {key:'calendar',ico:'📅', name:'Calendar',         desc:'Events + task, renewal & PO dates',      live:true,  open:()=>openCalendar()},
@@ -820,7 +821,7 @@ const SECTIONS = {
              ['ac-adv','Advances'],['ac-assets','Assets']],
   rates:    [['rt-out','Outstanding'],['rt-cm','MMC accounts'],['rt-led','Distributor ledger']],
   findash:  [['fd-ov','Overview'],['fd-asm','Assumptions'],['fd-com','Revenue (commission & sales)'],['fd-sh','Shareholders'],['fd-ln','Manufacturer loans'],
-             ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow']],
+             ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow'],['fd-cop','Cost of production']],
 };
 // view id -> module key, so sections can be applied whenever a screen opens
 const VIEW_MOD = { parties:'party', mfg:'mfg',
@@ -2638,6 +2639,216 @@ function fdHeader(){
   fdSaveBar();
 }
 const fdFLabel = fdFYLabel;
+/* ===== Cost of production — Financial Dashboard tab.   v136
+   Actual spend per brand / SKU / batch, month-wise: blend materials (ENA, malt, flavours, caramel… at the latest PO landed rate, blend losses loaded on the usable litres),
+   packing materials recorded on each batch (bottles, caps, labels, cartons at the latest PO landed rate), production-dept expenses from Accounting spread over the month's cases,
+   and a bottling charge per case kept here. Data: mfg.cost_of_production(p_from, p_to). */
+FD.cop = { fy: null, from: null, to: null, view: 'brand', month: '', raw: null, R: null, open: {} };
+const copN = v => (v == null || isNaN(v)) ? '—' : Math.round(Number(v)).toLocaleString('en-IN');
+const copD = v => (v == null || isNaN(v)) ? '—' : Number(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const copMonLabel = m => { if (!m) return ''; const [y, mm] = String(m).slice(0,7).split('-'); return ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(mm)-1] + ' ' + y; };
+function copMonthEnd(ym){ const [y, m] = ym.split('-').map(Number); return calFmt(new Date(y, m, 0)); }
+function copFyMonths(fy){ const y = fdFYStart(fy); const out = []; for (let i = 0; i < 12; i++){ const d = new Date(y, 3 + i, 1); out.push(d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0')); } return out; }
+async function fdCop(){
+  const B = $('fd-body'); const y = fdFYStart(FD.fy);
+  if (FD.cop.fy !== FD.fy || !FD.cop.from){ FD.cop.fy = FD.fy; const ms = copFyMonths(FD.fy); FD.cop.from = ms[0]; const now = calFmt(new Date()).slice(0,7); FD.cop.to = ms.includes(now) ? now : ms[11]; FD.cop.month = ''; }
+  B.innerHTML = '<p style="font-size:13px;color:#777">Working out the actual cost of production from the production report, blends, RM store and Accounting…</p>';
+  try { await loadMasters(); } catch(e){}
+  const { data, error } = await db.schema('mfg').rpc('cost_of_production', { p_from: FD.cop.from + '-01', p_to: copMonthEnd(FD.cop.to) });
+  if (error){ B.innerHTML = `<div class="msg err">Could not work out the cost of production: ${esc(error.message)}</div>`; return; }
+  FD.cop.raw = data; FD.cop.R = copCompute(data); copRender();
+}
+function copChargeFor(charges, brandId, date){
+  const ok = charges.filter(c => String(c.effective_from) <= String(date));
+  const own = ok.filter(c => c.brand_id && c.brand_id === brandId).sort((a,b)=>String(b.effective_from).localeCompare(String(a.effective_from)))[0];
+  const gen = ok.filter(c => !c.brand_id).sort((a,b)=>String(b.effective_from).localeCompare(String(a.effective_from)))[0];
+  return own || gen || null;
+}
+function copCompute(d){
+  const blends = {};
+  for (const b of (d.blends||[])){
+    const lines = (b.lines||[]).map(l => ({ ...l, qty: Number(l.qty||0), rate: l.rate == null ? null : Number(l.rate), amount: Number(l.qty||0) * Number(l.rate||0), priced: l.rate != null }));
+    const matCost = lines.reduce((s,l)=>s+l.amount,0); const litres = Number(b.litres||0), lost = Number(b.lost_litres||0), drawn = Number(b.drawn_litres||0);
+    const usable = Math.max(litres - lost, 0); const cpl = usable > 0 ? matCost / usable : 0;
+    blends[b.id] = { ...b, lines, matCost, litres, lost, drawn, usable, cpl, lossCost: lost * (litres > 0 ? matCost / litres : 0), unpriced: lines.filter(l=>!l.priced).length };
+  }
+  const oh = {}, ohLines = {};
+  for (const o of (d.overheads||[])){ const m = String(o.month_start).slice(0,7); oh[m] = (oh[m]||0) + Number(o.amount||0); (ohLines[m] ??= []).push(o); }
+  const mc = {}; for (const m of (d.month_cases||[])) mc[String(m.month_start).slice(0,7)] = Number(m.cases||0);
+  const charges = d.charges || [];
+  const batches = (d.batches||[]).map(b => {
+    const month = String(b.production_date).slice(0,7); const cases = Number(b.cases||0), upc = Number(b.units_per_case||0);
+    const lines = (b.lines||[]).map(l => ({ ...l, qty: Number(l.qty||0), rate: l.rate == null ? null : Number(l.rate), amount: Number(l.qty||0) * Number(l.rate||0), priced: l.rate != null }));
+    const bl = b.blend_id ? blends[b.blend_id] : null;
+    const blendL = Number(b.blend_litres||0); const blendCost = bl ? blendL * bl.cpl : 0;
+    const packCost = lines.reduce((s,l)=>s+l.amount,0);
+    const ohRate = mc[month] > 0 ? (oh[month]||0) / mc[month] : 0; const ohCost = ohRate * cases;
+    const ch = copChargeFor(charges, b.brand_id, b.production_date); const chRate = ch ? Number(ch.per_case||0) : 0; const chCost = chRate * cases;
+    const total = blendCost + packCost + ohCost + chCost;
+    return { ...b, month, cases, upc, lines, bl, blendL, blendCost, packCost, ohRate, ohCost, chRate, chCost, total, perCase: cases > 0 ? total / cases : 0, perBottle: cases > 0 && upc > 0 ? total / cases / upc : 0,
+             declBottle: b.mfg_cost_declared == null ? null : Number(b.mfg_cost_declared), basicCase: b.basic_price_case == null ? null : Number(b.basic_price_case), unpriced: lines.filter(l=>!l.priced).length + (bl ? bl.unpriced : 0), noBlend: !bl && blendL > 0 };
+  });
+  const agg = (key, b) => { const g = key; g.cases += b.cases; g.bottles += b.cases * b.upc; g.blend += b.blendCost; g.pack += b.packCost; g.oh += b.ohCost; g.ch += b.chCost; g.total += b.total; g.batches++; g.unpriced += b.unpriced; return g; };
+  const mk = (extra) => ({ cases:0, bottles:0, blend:0, pack:0, oh:0, ch:0, total:0, batches:0, unpriced:0, ...extra });
+  const byMB = {}, byBrand = {}, bySku = {}, byMonth = {};
+  for (const b of batches){
+    agg(byMB[b.month + '|' + (b.brand||'')] ??= mk({ month: b.month, brand: b.brand||'—', brand_id: b.brand_id }), b);
+    agg(byBrand[b.brand||''] ??= mk({ brand: b.brand||'—', brand_id: b.brand_id }), b);
+    agg(byMonth[b.month] ??= mk({ month: b.month }), b);
+    const sk = bySku[b.sku_id] ??= mk({ sku_id: b.sku_id, sku_code: b.sku_code, brand: b.brand||'—', size_ml: b.size_ml, upc: b.upc, declBottle: b.declBottle, basicCase: b.basicCase, months: {} });
+    agg(sk, b); agg(sk.months[b.month] ??= mk({ month: b.month }), b);
+  }
+  const fin = g => { g.perCase = g.cases > 0 ? g.total / g.cases : 0; g.perBottle = g.bottles > 0 ? g.total / g.bottles : 0; return g; };
+  Object.values(byMB).forEach(fin); Object.values(byBrand).forEach(fin); Object.values(byMonth).forEach(fin); Object.values(bySku).forEach(s => { fin(s); Object.values(s.months).forEach(fin); });
+  const tot = fin(batches.reduce((g,b)=>agg(g,b), mk({})));
+  const months = Object.keys(byMonth).sort();
+  return { blends, batches, byMB, byBrand, bySku, byMonth, tot, months, oh, ohLines, mc, charges, unpricedItems: d.unpriced || [] };
+}
+function copRender(){
+  const B = $('fd-body'); const R = FD.cop.R; if (!R){ B.innerHTML = ''; return; }
+  const ms = copFyMonths(FD.fy); const ed = fdCan('edit');
+  const monthSel = (id, val) => `<select id="${id}" onchange="copRange()" style="min-width:110px;">${ms.map(m=>`<option value="${m}" ${m===val?'selected':''}>${copMonLabel(m)}</option>`).join('')}</select>`;
+  const tile = (lbl, val, sub, color) => `<div class="card" style="flex:1;min-width:150px;padding:12px 14px;"><div style="font-size:12px;color:#777">${lbl}</div><div style="font-size:20px;font-weight:700;${color?'color:'+color:''}">${val}</div>${sub?`<div style="font-size:11px;color:#777;margin-top:3px;">${sub}</div>`:''}</div>`;
+  const T = R.tot, pct = v => T.total > 0 ? (v / T.total * 100).toFixed(0) + '%' : '—';
+  const views = [['brand','🏷 Brand-wise (month by month)'],['sku','📦 SKU-wise'],['batch','🧾 Batch-wise'],['blend','🧪 Blends'],['inputs','⚙️ Rates, overheads & bottling charge']];
+  const warn = [];
+  if (R.unpricedItems.length) warn.push(`<b>${R.unpricedItems.length} material${R.unpricedItems.length===1?' has':'s have'} no purchase order yet</b>, so their cost is counted as ₹ 0: ${R.unpricedItems.map(x=>esc(x.code)).join(', ')} — raise or price the PO in Purchase and this tab picks it up.`);
+  const nb = R.batches.filter(b=>b.noBlend).length; if (nb) warn.push(`${nb} batch${nb===1?'':'es'} drew blend from a tank with no blend recorded before that date — blend cost taken as ₹ 0 for ${nb===1?'it':'them'}. Record the blend under Manufacturing → Blend-wise production.`);
+  if (!R.charges.length) warn.push(`No bottling charge per case is set yet — add it under <a href="#" onclick="event.preventDefault();copView('inputs')">Rates, overheads &amp; bottling charge</a> if MMC charges you per case.`);
+  B.innerHTML = `
+    <div style="display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:10px;">
+      <div><label style="font-size:12px;">From month</label>${monthSel('cop-from', FD.cop.from)}</div>
+      <div><label style="font-size:12px;">To month</label>${monthSel('cop-to', FD.cop.to)}</div>
+      <div style="font-size:12px;color:#777;padding-bottom:8px;">Actual spend on what was produced in these months — materials at the <b>latest PO landed rate</b> (basic + GST + transport share), blend losses loaded on the blend, production-dept expenses spread over the month's cases.</div>
+      <div style="margin-left:auto;padding-bottom:2px;"><button class="mini" onclick="copCsv()">⬇ CSV</button> <button class="mini" onclick="fdCop()">↻ Refresh</button></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      ${tile('Cases produced', copN(T.cases), copN(T.bottles) + ' bottles · ' + T.batches + ' batch' + (T.batches===1?'':'es'))}
+      ${tile('Cost of production', '₹ ' + copN(T.total), 'blend ' + pct(T.blend) + ' · packing ' + pct(T.pack) + ' · overheads ' + pct(T.oh) + ' · bottling ' + pct(T.ch))}
+      ${tile('Per case', '₹ ' + copD(T.perCase), 'per bottle ₹ ' + copD(T.perBottle), '#1a4d8f')}
+      ${tile('Blend (liquid) cost', '₹ ' + copN(T.blend), '₹ ' + copD(T.cases ? T.blend / T.cases : 0) + ' per case')}
+      ${tile('Packing materials', '₹ ' + copN(T.pack), '₹ ' + copD(T.cases ? T.pack / T.cases : 0) + ' per case')}
+      ${tile('Overheads + bottling', '₹ ' + copN(T.oh + T.ch), '₹ ' + copD(T.cases ? (T.oh + T.ch) / T.cases : 0) + ' per case')}
+    </div>
+    ${warn.length ? `<div class="msg" style="background:#fff8e6;border:1px solid #f0d9a0;font-size:12px;">${warn.map(w=>'⚠ '+w).join('<br>')}</div>` : ''}
+    <div class="subtabs" style="margin:8px 0 10px;">${views.map(([k,l])=>`<button class="chip ${FD.cop.view===k?'on':''}" onclick="copView('${k}')">${l}</button>`).join('')}</div>
+    <div id="cop-view"></div>`;
+  copViewRender();
+}
+function copRange(){ const f = $('cop-from').value, t = $('cop-to').value; FD.cop.from = f <= t ? f : t; FD.cop.to = f <= t ? t : f; FD.cop.month = ''; fdCop(); }
+function copView(v){ FD.cop.view = v; copRender(); }
+function copTblHead(cols){ return `<colgroup>${cols.map(c=>`<col style="width:${c[1]}%">`).join('')}</colgroup><thead><tr>${cols.map(c=>`<th${c[2]?' class="amount"':''}>${c[0]}</th>`).join('')}</tr></thead>`; }
+function copCompRow(g, firstCells, extra){
+  return `<tr>${firstCells}<td class="amount">${copN(g.cases)}</td><td class="amount">${copN(g.blend)}</td><td class="amount">${copN(g.pack)}</td><td class="amount">${copN(g.oh)}</td><td class="amount">${copN(g.ch)}</td><td class="amount" style="font-weight:700">${copN(g.total)}</td><td class="amount" style="font-weight:700;color:#1a4d8f">${copD(g.perCase)}</td><td class="amount">${copD(g.perBottle)}</td>${extra||''}</tr>`;
+}
+function copViewRender(){
+  const R = FD.cop.R, V = $('cop-view'), v = FD.cop.view, ed = fdCan('edit');
+  const costCols = [['Cases',7,1],['Blend ₹',9,1],['Packing ₹',9,1],['Overheads ₹',9,1],['Bottling ₹',9,1],['Total ₹',10,1],['₹ / case',8,1],['₹ / bottle',8,1]];
+  if (v === 'brand'){
+    const rows = Object.values(R.byMB).sort((a,b)=>a.month.localeCompare(b.month) || a.brand.localeCompare(b.brand));
+    const brands = Object.values(R.byBrand).sort((a,b)=>b.total-a.total);
+    V.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;"><h4 class="sec" style="margin:0 0 8px;">Brand-wise, month by month</h4>
+      <div class="table-scroll"><table class="mkt-fit">${copTblHead([['Month',10],['Brand',21],...costCols])}<tbody>
+      ${R.months.map(m => { const mr = rows.filter(r=>r.month===m); const mt = R.byMonth[m]; return mr.map(r => copCompRow(r, `<td>${copMonLabel(m)}</td><td><b>${esc(r.brand)}</b><br><span style="font-size:10.5px;color:#777">${r.batches} batch${r.batches===1?'':'es'}${r.unpriced?' · <span style="color:#b3261e">'+r.unpriced+' unpriced line'+(r.unpriced===1?'':'s')+'</span>':''}</span></td>`)).join('') +
+        (mr.length > 1 ? copCompRow(mt, `<td colspan="2" style="color:#555">${copMonLabel(m)} — all brands</td>`).replace('<tr>','<tr style="background:#f7f5ef;font-weight:600;">') : ''); }).join('') || '<tr><td colspan="10" style="color:#777">No production recorded in these months.</td></tr>'}
+      ${R.batches.length ? copCompRow(R.tot, '<td colspan="2">Total</td>').replace('<tr>','<tr style="background:#faf6ea;font-weight:700;">') : ''}</tbody></table></div></div>
+      <div class="card" style="padding:12px 14px;"><h4 class="sec" style="margin:0 0 8px;">Brand totals for the period</h4>
+      <div class="table-scroll"><table class="mkt-fit">${copTblHead([['Brand',22],['Share of cost',9],...costCols])}<tbody>
+      ${brands.map(r => copCompRow(r, `<td><b>${esc(r.brand)}</b></td><td>${R.tot.total>0?(r.total/R.tot.total*100).toFixed(1)+'%':'—'}</td>`)).join('')}
+      ${brands.length ? copCompRow(R.tot, '<td>Total</td><td>100%</td>').replace('<tr>','<tr style="background:#faf6ea;font-weight:700;">') : ''}</tbody></table></div></div>`;
+    return;
+  }
+  if (v === 'sku'){
+    const m = FD.cop.month; const skus = Object.values(R.bySku).map(s => m ? (s.months[m] ? { ...s, ...s.months[m] } : null) : s).filter(Boolean).sort((a,b)=>a.brand.localeCompare(b.brand) || a.size_ml - b.size_ml);
+    const tot = skus.reduce((g,s)=>{ g.cases+=s.cases; g.bottles+=s.bottles; g.blend+=s.blend; g.pack+=s.pack; g.oh+=s.oh; g.ch+=s.ch; g.total+=s.total; return g; }, { cases:0,bottles:0,blend:0,pack:0,oh:0,ch:0,total:0 }); tot.perCase = tot.cases?tot.total/tot.cases:0; tot.perBottle = tot.bottles?tot.total/tot.bottles:0;
+    const per = (s,k) => s.cases ? s[k]/s.cases : 0;
+    V.innerHTML = `<div class="card" style="padding:12px 14px;"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;"><h4 class="sec" style="margin:0;">SKU-wise cost per case &amp; per bottle</h4>
+      <select onchange="FD.cop.month=this.value;copViewRender()" style="margin-left:auto;"><option value="">All months in the period</option>${R.months.map(x=>`<option value="${x}" ${x===m?'selected':''}>${copMonLabel(x)}</option>`).join('')}</select></div>
+      <div class="table-scroll"><table class="mkt-fit">${copTblHead([['Brand · SKU',17],['Cases',6,1],['Blend ₹/case',8,1],['Packing ₹/case',8,1],['Overheads ₹/case',8,1],['Bottling ₹/case',8,1],['Actual ₹/case',8,1],['Actual ₹/bottle',8,1],['Declared mfg cost ₹/bottle',9,1],['Basic price ₹/case',9,1],['Basic − actual ₹/case',11,1]])}<tbody>
+      ${skus.map(s => { const mg = s.basicCase == null ? null : s.basicCase - s.perCase; return `<tr><td><b>${esc(s.brand)}</b><br><span style="font-size:11px;">${esc(s.sku_code)} · ${s.size_ml} ml × ${s.upc}</span>${s.unpriced?'<br><span style="font-size:10.5px;color:#b3261e">'+s.unpriced+' unpriced line'+(s.unpriced===1?'':'s')+'</span>':''}</td><td class="amount">${copN(s.cases)}</td><td class="amount">${copD(per(s,'blend'))}</td><td class="amount">${copD(per(s,'pack'))}</td><td class="amount">${copD(per(s,'oh'))}</td><td class="amount">${copD(per(s,'ch'))}</td><td class="amount" style="font-weight:700;color:#1a4d8f">${copD(s.perCase)}</td><td class="amount" style="font-weight:700">${copD(s.perBottle)}</td><td class="amount" style="color:${s.declBottle!=null && s.perBottle > s.declBottle ? '#b3261e' : '#555'}">${s.declBottle==null?'—':copD(s.declBottle)}</td><td class="amount">${s.basicCase==null?'—':copD(s.basicCase)}</td><td class="amount" style="font-weight:600;color:${mg==null?'#555':(mg<0?'#b3261e':'#1a7f37')}">${mg==null?'—':copD(mg)}${mg!=null && s.basicCase ? '<br><span style="font-size:10px;font-weight:400;color:#777">'+(mg/s.basicCase*100).toFixed(1)+'% of basic</span>' : ''}</td></tr>`; }).join('') || '<tr><td colspan="11" style="color:#777">No production in this period.</td></tr>'}
+      ${skus.length ? `<tr style="background:#faf6ea;font-weight:700;"><td>Total</td><td class="amount">${copN(tot.cases)}</td><td class="amount">${copD(tot.cases?tot.blend/tot.cases:0)}</td><td class="amount">${copD(tot.cases?tot.pack/tot.cases:0)}</td><td class="amount">${copD(tot.cases?tot.oh/tot.cases:0)}</td><td class="amount">${copD(tot.cases?tot.ch/tot.cases:0)}</td><td class="amount">${copD(tot.perCase)}</td><td class="amount">${copD(tot.perBottle)}</td><td colspan="3"></td></tr>` : ''}</tbody></table></div>
+      <p style="font-size:11.5px;color:#777;margin:6px 0 0;">Declared mfg cost and basic price come from the SKU master (Brands &amp; SKUs). Basic − actual is what is left per case before excise, vend fees, VAT and commission.</p></div>`;
+    return;
+  }
+  if (v === 'batch'){
+    const rows = R.batches.slice().sort((a,b)=>String(b.production_date).localeCompare(String(a.production_date)) || String(b.batch_no).localeCompare(String(a.batch_no)));
+    const lineRows = b => `<tr id="cop-bl-${b.id}" class="${FD.cop.open[b.id]?'':'hidden'}"><td colspan="12" style="background:#fbfaf6;padding:8px 12px;">
+        <table class="mkt-fit" style="font-size:11px;"><colgroup><col style="width:34%"><col style="width:12%"><col style="width:10%"><col style="width:12%"><col style="width:12%"><col style="width:20%"></colgroup><thead><tr><th>Material</th><th class="amount">Qty</th><th>Unit</th><th class="amount">Rate ₹</th><th class="amount">Amount ₹</th><th>Rate from</th></tr></thead><tbody>
+        ${b.bl ? `<tr><td><b>Blend</b> — ${esc(b.bl.blend_no)} · ${esc(b.bl.blend_name||'')} (${esc(tankLabel(b.blend_tank))})</td><td class="amount">${copD(b.blendL)}</td><td>L</td><td class="amount">${copD(b.bl.cpl)}</td><td class="amount">${copN(b.blendCost)}</td><td>blend materials ÷ usable litres (losses loaded)</td></tr>` : (b.blendL > 0 ? `<tr><td style="color:#b3261e"><b>Blend</b> — no blend recorded in ${esc(tankLabel(b.blend_tank))} before ${stDmy(b.production_date)}</td><td class="amount">${copD(b.blendL)}</td><td>L</td><td class="amount">—</td><td class="amount">0</td><td></td></tr>` : '')}
+        ${b.lines.map(l => `<tr><td>${esc(l.code)}${l.name && l.name !== l.code ? ' <span style="color:#777">' + esc(l.name) + '</span>' : ''}</td><td class="amount">${copD(l.qty)}</td><td>${esc(l.unit||'')}</td><td class="amount" ${l.priced?'':'style="color:#b3261e"'}>${l.priced?copD(l.rate):'no PO'}</td><td class="amount">${copN(l.amount)}</td><td style="font-size:10.5px;color:#777">${l.priced ? esc(l.po_no||'') + ' · ' + stDmy(l.order_date) : ''}</td></tr>`).join('')}
+        <tr><td><b>Overheads</b> — production-dept expenses of ${copMonLabel(b.month)} ÷ ${copN(R.mc[b.month]||0)} cases made that month</td><td class="amount">${copN(b.cases)}</td><td>cases</td><td class="amount">${copD(b.ohRate)}</td><td class="amount">${copN(b.ohCost)}</td><td>Accounting → expenses, dept “Production / MMC”</td></tr>
+        <tr><td><b>Bottling charge</b></td><td class="amount">${copN(b.cases)}</td><td>cases</td><td class="amount">${copD(b.chRate)}</td><td class="amount">${copN(b.chCost)}</td><td>${b.chRate ? 'set in this tab' : 'none set'}</td></tr>
+        <tr style="font-weight:700;background:#faf6ea;"><td>Total</td><td></td><td></td><td></td><td class="amount">${copN(b.total)}</td><td>₹ ${copD(b.perCase)} / case · ₹ ${copD(b.perBottle)} / bottle</td></tr></tbody></table></td></tr>`;
+    V.innerHTML = `<div class="card" style="padding:12px 14px;"><h4 class="sec" style="margin:0 0 8px;">Batch-wise — click a batch for its materials</h4>
+      <div class="table-scroll"><table class="mkt-fit">${copTblHead([['Date',8],['Batch',16],['Brand · SKU',15],['Cases',6,1],['Blend',10],['Blend ₹',8,1],['Packing ₹',8,1],['Overheads ₹',7,1],['Bottling ₹',7,1],['Total ₹',8,1],['₹ / case',7,1],['₹ / bottle',7,1]])}<tbody>
+      ${rows.map(b => `<tr style="cursor:pointer" onclick="copToggle('${b.id}')"><td>${stDmy(b.production_date)}</td><td><b>${esc(b.product_batch_no||'—')}</b><br><span style="font-size:10.5px;color:#777">${esc(b.batch_no||'')} · ${esc(b.qc_status||'')}${b.unpriced?' · <span style="color:#b3261e">'+b.unpriced+' unpriced</span>':''}</span></td><td>${esc(b.brand||'—')}<br><span style="font-size:10.5px;">${esc(b.sku_code)} · ${b.size_ml} ml</span></td><td class="amount">${copN(b.cases)}</td><td style="font-size:11px;">${b.blendL > 0 ? copD(b.blendL) + ' L · ' + esc(tankLabel(b.blend_tank)) + (b.bl ? '<br><span style="color:#777">' + esc(b.bl.blend_no) + '</span>' : '<br><span style="color:#b3261e">no blend found</span>') : '—'}</td><td class="amount">${copN(b.blendCost)}</td><td class="amount">${copN(b.packCost)}</td><td class="amount">${copN(b.ohCost)}</td><td class="amount">${copN(b.chCost)}</td><td class="amount" style="font-weight:700">${copN(b.total)}</td><td class="amount" style="font-weight:700;color:#1a4d8f">${copD(b.perCase)}</td><td class="amount">${copD(b.perBottle)}</td></tr>${lineRows(b)}`).join('') || '<tr><td colspan="12" style="color:#777">No production in this period.</td></tr>'}
+      </tbody></table></div></div>`;
+    return;
+  }
+  if (v === 'blend'){
+    const bl = Object.values(R.blends).sort((a,b)=>String(b.blend_date).localeCompare(String(a.blend_date)));
+    V.innerHTML = `<div class="card" style="padding:12px 14px;"><h4 class="sec" style="margin:0 0 8px;">Blends the production drew from — cost per litre</h4>
+      <div class="table-scroll"><table class="mkt-fit">${copTblHead([['Blend',14],['Tank',8],['Materials that went in',32],['Litres',8,1],['Lost L',7,1],['Drawn L',8,1],['Materials ₹',10,1],['₹ / usable L',8,1],['Loss ₹',5,1]])}<tbody>
+      ${bl.map(b => `<tr><td><b>${esc(b.blend_no)}</b><br><span style="font-size:10.5px;color:#777">${stDmy(b.blend_date)} · ${esc(b.blend_name||'')}${b.win_to ? '<br>until ' + stDmy(b.win_to) : '<br>in use'}</span></td><td>${esc(tankLabel(b.tank))}</td><td style="font-size:11px;">${b.lines.map(l => esc(l.code) + ' ' + copD(l.qty) + ' ' + esc(l.unit||'') + ' × ' + (l.priced ? '₹' + copD(l.rate) : '<span style="color:#b3261e">no PO</span>') + ' = ₹' + copN(l.amount) + (l.mmc_lends ? ' <span style="color:#777">(MMC lends · at own PO rate)</span>' : '')).join('<br>') || '—'}</td><td class="amount">${copD(b.litres)}</td><td class="amount" style="color:${b.lost?'#b3261e':'#555'}">${copD(b.lost)}</td><td class="amount">${copD(b.drawn)}</td><td class="amount">${copN(b.matCost)}</td><td class="amount" style="font-weight:700;color:#1a4d8f">${copD(b.cpl)}</td><td class="amount">${copN(b.lossCost)}</td></tr>`).join('') || '<tr><td colspan="9" style="color:#777">No blends behind this production.</td></tr>'}
+      </tbody></table></div><p style="font-size:11.5px;color:#777;margin:6px 0 0;">₹ per usable litre = materials ÷ (litres blended − litres lost), so the cost of blend losses sits on the cases bottled from that blend. Water is not costed. ENA lent by MMC is valued at your own latest ENA purchase rate until MMC bills it.</p></div>`;
+    return;
+  }
+  if (v === 'inputs'){
+    const items = {}; R.batches.forEach(b => b.lines.forEach(l => { const k = l.rm_item_id; items[k] ??= { ...l, qty: 0, amount: 0, kind: 'Packing' }; items[k].qty += l.qty; items[k].amount += l.amount; }));
+    Object.values(R.blends).forEach(bl => bl.lines.forEach(l => { const k = l.rm_item_id; items[k] ??= { ...l, qty: 0, amount: 0, kind: 'Blend' }; items[k].qty += l.qty; items[k].amount += l.amount; }));
+    const it = Object.values(items).sort((a,b)=>a.kind.localeCompare(b.kind) || String(a.code).localeCompare(String(b.code)));
+    const brands = (M.brands||[]).filter(b => b.is_active !== false).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
+    V.innerHTML = `<div class="card" style="padding:12px 14px;margin-bottom:10px;"><h4 class="sec" style="margin:0 0 6px;">Bottling charge per case ${ed ? '' : '<span style="font-size:11px;color:#777;font-weight:400">(view only)</span>'}</h4>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;">What MMC (or any bottler) charges you per case over and above materials. A brand-specific charge overrides the general one; the latest <i>effective from</i> on or before the production date applies.</p>
+      <div class="table-scroll"><table class="mkt-fit">${copTblHead([['Brand',28],['₹ per case',14,1],['Effective from',16],['Note',32],['',10]])}<tbody>
+      ${R.charges.map(c => `<tr><td>${c.brand_id ? '<b>' + esc(c.brand||'') + '</b>' : 'All brands (general)'}</td><td class="amount">${copD(c.per_case)}</td><td>${stDmy(c.effective_from)}</td><td style="font-size:11.5px;">${esc(c.note||'')}</td><td>${ed ? `<button class="mini" style="color:#c0392b;border-color:#c0392b;" onclick="copChargeDel('${c.id}')">Remove</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" style="color:#777">No bottling charge set — the cost above is materials + overheads only.</td></tr>'}
+      ${ed ? `<tr style="background:#f7f5ef;"><td><select id="cop-ch-brand" style="width:100%;"><option value="">All brands (general)</option>${brands.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('')}</select></td><td><input type="number" id="cop-ch-rate" step="0.01" min="0" placeholder="₹ / case" style="width:100%;"></td><td><input type="date" id="cop-ch-from" value="${fdFYStart(FD.fy)}-04-01" style="width:100%;"></td><td><input type="text" id="cop-ch-note" placeholder="e.g. MMC bottling charge" style="width:100%;"></td><td><button class="mini" onclick="copChargeAdd()">➕ Add</button></td></tr>` : ''}
+      </tbody></table></div><div id="cop-ch-msg" style="font-size:12px;margin-top:4px;"></div></div>
+      <div class="card" style="padding:12px 14px;margin-bottom:10px;"><h4 class="sec" style="margin:0 0 6px;">Production-dept overheads from Accounting, month-wise</h4>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;">Expenses and salary slips tagged to the department <b>Production / MMC</b>, spread over every case produced in that month (QC passed or pending). Tag more expenses to that department in Accounting and they flow in here.</p>
+      <div class="table-scroll"><table class="mkt-fit">${copTblHead([['Month',14],['Heads',44],['Overheads ₹',14,1],['Cases made',14,1],['₹ per case',14,1]])}<tbody>
+      ${copFyMonths(FD.fy).filter(m => m >= FD.cop.from && m <= FD.cop.to).map(m => `<tr><td>${copMonLabel(m)}</td><td style="font-size:11.5px;">${(R.ohLines[m]||[]).map(o => esc(o.category) + ' ₹' + copN(o.amount) + ' (' + o.n + ')').join(' · ') || '<span style="color:#777">none tagged</span>'}</td><td class="amount">${copN(R.oh[m]||0)}</td><td class="amount">${copN(R.mc[m]||0)}</td><td class="amount" style="font-weight:600">${R.mc[m] ? copD((R.oh[m]||0)/R.mc[m]) : (R.oh[m] ? '<span style="color:#b3261e">no production</span>' : '—')}</td></tr>`).join('')}
+      </tbody></table></div></div>
+      <div class="card" style="padding:12px 14px;"><h4 class="sec" style="margin:0 0 6px;">Material rates used — latest purchase order, landed</h4>
+      <p style="font-size:12px;color:#666;margin:0 0 8px;">Rate = (line amount + GST + the PO's transport share) ÷ quantity on the most recent PO for that item (any status after approval). Qty and amount are what this period's production consumed.</p>
+      <div class="table-scroll"><table class="mkt-fit">${copTblHead([['Used in',9],['Material',33],['Unit',7],['Latest PO',16],['Rate ₹',10,1],['Consumed',11,1],['Amount ₹',14,1]])}<tbody>
+      ${it.map(l => `<tr><td>${l.kind}</td><td>${esc(l.code)}${l.name && l.name !== l.code ? '<br><span style="font-size:10.5px;color:#777">' + esc(l.name) + '</span>' : ''}</td><td>${esc(l.unit||'')}</td><td style="font-size:11px;">${l.priced ? esc(l.po_no||'') + '<br><span style="color:#777">' + stDmy(l.order_date) + '</span>' : '<span style="color:#b3261e">no priced PO</span>'}</td><td class="amount">${l.priced?copD(l.rate):'—'}</td><td class="amount">${copD(l.qty)}</td><td class="amount">${copN(l.amount)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:#777">Nothing consumed in this period.</td></tr>'}
+      </tbody></table></div></div>`;
+    return;
+  }
+}
+function copToggle(id){ FD.cop.open[id] = !FD.cop.open[id]; const r = $('cop-bl-' + id); if (r) r.classList.toggle('hidden', !FD.cop.open[id]); }
+async function copChargeAdd(){
+  const brand = $('cop-ch-brand').value || null, rate = Number($('cop-ch-rate').value), from = $('cop-ch-from').value, note = $('cop-ch-note').value.trim();
+  const m = $('cop-ch-msg');
+  if (!(rate >= 0) || !from){ m.innerHTML = '<span style="color:#b3261e">Type the ₹ per case and the date it applies from.</span>'; return; }
+  const { error } = await db.schema('mfg').from('cop_charges').insert({ brand_id: brand, per_case: rate, effective_from: from, note: note || null });
+  if (error){ m.innerHTML = '<span style="color:#b3261e">' + esc(error.message) + '</span>'; return; }
+  await fdCop();
+}
+async function copChargeDel(id){
+  if (!confirm('Remove this bottling charge?')) return;
+  const { error } = await db.schema('mfg').from('cop_charges').delete().eq('id', id);
+  if (error){ alert(error.message); return; }
+  await fdCop();
+}
+function copCsv(){
+  const R = FD.cop.R; if (!R) return;
+  const out = [['Cost of production', fdFYLabel(FD.fy), copMonLabel(FD.cop.from) + ' to ' + copMonLabel(FD.cop.to)], []];
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  out.push(['BRAND-WISE, MONTH BY MONTH']); out.push(['Month','Brand','Batches','Cases','Bottles','Blend ₹','Packing ₹','Overheads ₹','Bottling ₹','Total ₹','₹ per case','₹ per bottle']);
+  Object.values(R.byMB).sort((a,b)=>a.month.localeCompare(b.month) || a.brand.localeCompare(b.brand)).forEach(r => out.push([copMonLabel(r.month), r.brand, r.batches, r.cases, r.bottles, r.blend.toFixed(2), r.pack.toFixed(2), r.oh.toFixed(2), r.ch.toFixed(2), r.total.toFixed(2), r.perCase.toFixed(2), r.perBottle.toFixed(2)]));
+  out.push([]); out.push(['SKU-WISE (whole period)']); out.push(['Brand','SKU','Size ml','Bottles per case','Cases','Blend ₹/case','Packing ₹/case','Overheads ₹/case','Bottling ₹/case','Actual ₹/case','Actual ₹/bottle','Declared mfg cost ₹/bottle','Basic price ₹/case','Basic − actual ₹/case']);
+  Object.values(R.bySku).sort((a,b)=>a.brand.localeCompare(b.brand) || a.size_ml - b.size_ml).forEach(s => { const pc = k => s.cases ? (s[k]/s.cases).toFixed(2) : ''; out.push([s.brand, s.sku_code, s.size_ml, s.upc, s.cases, pc('blend'), pc('pack'), pc('oh'), pc('ch'), s.perCase.toFixed(2), s.perBottle.toFixed(2), s.declBottle==null?'':s.declBottle, s.basicCase==null?'':s.basicCase, s.basicCase==null?'':(s.basicCase - s.perCase).toFixed(2)]); });
+  out.push([]); out.push(['BATCH-WISE']); out.push(['Date','Product batch','Batch no','Brand','SKU','Cases','QC','Blend','Blend litres','Blend ₹','Packing ₹','Overheads ₹','Bottling ₹','Total ₹','₹ per case','₹ per bottle','Material','Qty','Unit','Rate ₹','Amount ₹','Rate from PO']);
+  R.batches.forEach(b => { const head = [stDmy(b.production_date), b.product_batch_no||'', b.batch_no||'', b.brand||'', b.sku_code, b.cases, b.qc_status||'', b.bl ? b.bl.blend_no : '', b.blendL, b.blendCost.toFixed(2), b.packCost.toFixed(2), b.ohCost.toFixed(2), b.chCost.toFixed(2), b.total.toFixed(2), b.perCase.toFixed(2), b.perBottle.toFixed(2)];
+    out.push([...head]); b.lines.forEach(l => out.push([...head.map(()=>''), l.code, l.qty, l.unit||'', l.priced ? l.rate : 'no PO', l.amount.toFixed(2), l.po_no||''])); });
+  out.push([]); out.push(['BLENDS']); out.push(['Blend no','Date','Tank','Blend','Litres','Lost litres','Drawn litres','Materials ₹','₹ per usable litre','Material','Qty','Unit','Rate ₹','Amount ₹']);
+  Object.values(R.blends).forEach(b => { const head = [b.blend_no, stDmy(b.blend_date), tankLabel(b.tank), b.blend_name||'', b.litres, b.lost, b.drawn, b.matCost.toFixed(2), b.cpl.toFixed(4)]; out.push(head); b.lines.forEach(l => out.push([...head.map(()=>''), l.code, l.qty, l.unit||'', l.priced ? l.rate : 'no PO', l.amount.toFixed(2)])); });
+  const blob = new Blob(['﻿' + out.map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cost-of-production-' + FD.cop.from + '-to-' + FD.cop.to + '.csv'; a.click();
+}
+
 function fdSaveBar(){
   const el = $('fd-savebar'); if (!el) return;
   el.innerHTML = fdCan('edit') ? `${FD.dirty ? '<span style="font-size:12px;color:#b8860b;margin-right:8px;">● Unsaved changes</span>' : ''}<button class="btn gold sm" onclick="fdSave()" ${FD.dirty?'':'disabled'}>💾 Save</button>` : '';
@@ -2772,8 +2983,9 @@ function fdMmcAddRow(){
 
 function fdTab(t, keep){
   FD.tab = t;
-  ['ov','asm','com','sh','ln','pl','bs','cf'].forEach(k => { const c = $('fd-'+k); if (c) c.classList.toggle('on', k===t); });
+  ['ov','asm','com','sh','ln','pl','bs','cf','cop'].forEach(k => { const c = $('fd-'+k); if (c) c.classList.toggle('on', k===t); });
   const B = $('fd-body'); if (!FD.data){ B.innerHTML = ''; return; }
+  if (t === 'cop'){ fdCop(); return; }   // v136: cost of production — its own loader
   const R = fdCompute(FD.data); FD.R = R;
   const D = FD.data, ed = fdCan('edit');
   const qh = FD_Q.map(q=>`<th class="amount">${q}</th>`).join('');
