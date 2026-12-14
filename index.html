@@ -16895,7 +16895,7 @@ function ctWaNum(c){
   return { num:null, assumed:false };
 }
 // v140: open the WhatsApp app on this computer directly (whatsapp://) so the text lands in the typing box every time; or WhatsApp Web, as chosen
-function ctWaMode(){ try { return localStorage.getItem('ct-wa-mode') || 'app'; } catch(e){ return 'app'; } }
+function ctWaMode(){ try { return localStorage.getItem('ct-wa-mode') || 'web'; } catch(e){ return 'web'; } }
 function ctWaSetMode(m){ try { localStorage.setItem('ct-wa-mode', m); } catch(e){} if (CB.camp) ctCampOpen(CB.camp.id); else ctTable(); }
 function ctWaLink(num, text){
   const q = 'phone=' + num + (text ? '&text=' + encodeURIComponent(text) : '');
@@ -16905,7 +16905,7 @@ function ctWaLink(num, text){
   return 'whatsapp://send?' + q;
 }
 function ctWaModeChips(){ const m = ctWaMode(); const c = (k,l,t) => `<button class="chip ${m===k?'on':''}" style="font-size:11px;padding:3px 9px;" onclick="ctWaSetMode('${k}')" title="${t}">${l}</button>`;
-  return `<span style="font-size:11.5px;color:#555;">Open in:</span> ${c('app','WhatsApp app','The WhatsApp app installed on this computer / phone')} ${c('web','WhatsApp Web','web.whatsapp.com in this browser')} ${c('wame','wa.me link','WhatsApp’s own link page (asks which to use)')}`; }
+  return `<span style="font-size:11.5px;color:#555;">Open in:</span> ${c('web','WhatsApp Web','web.whatsapp.com in this browser — fills the text reliably')} ${c('app','WhatsApp app','The WhatsApp app on this computer / phone (the Mac app sometimes drops the text — then paste it with ⌘V)')} ${c('wame','wa.me link','WhatsApp’s own link page (asks which to use)')}`; }
 function ctShape(x){   // one shape for ERP people and own contacts
   const own = x.__own; const c = own ? { key:'OWN:'+x.id, source:'OWN', source_id:x.id, name:x.full_name, company:x.company, designation:x.designation, phone:x.phone, phone2:x.phone2, whatsapp:x.whatsapp, email:x.email, email2:x.email2, address:x.address, city:x.city,
     birthday:x.birthday, anniversary:x.anniversary, notes:x.notes, tags:x.tags||[], group_name:x.group_name, category:x.category, is_private:x.is_private, created_by:x.created_by, own:x }
@@ -17166,16 +17166,20 @@ async function ctCampOpen(id){
     <div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin-top:8px;">
       <div><label>Message</label><pre id="wcp-msg" style="white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#fbfaf6;border:1px solid #eee;border-radius:8px;padding:8px;margin:0;">${esc(c.message||'')}</pre>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button class="mini" onclick="ctCopy(CB.camp.message)">📋 Copy message</button><button class="mini" onclick="ctCopy(CB.camp.recipients.filter(r=>!CB.sends[r.key]).map(r=>'+'+r.number).join('\\n'))">📋 Copy numbers not yet sent</button><button class="mini" onclick="ctVcf(CB.camp.recipients.map(r=>({ name:r.name, waNum:r.number, phone:'', source:r.source, license_cat:r.cat })), 'message')">⬇ Contacts file (.vcf) for a Broadcast list</button>${canShare && img ? '<button class="mini" onclick="ctCampShare()">📤 Share picture + text (phone)</button>' : ''}</div></div>
-      <div>${img ? `<label>Picture to attach</label><a href="${img}" target="_blank" rel="noopener"><img src="${img}" style="max-width:100%;max-height:200px;border-radius:8px;border:1px solid #eee;"></a><div style="margin-top:4px;"><a class="mini" style="display:inline-block;text-decoration:none;" href="${img}" download="${esc(c.image_name||'picture')}" target="_blank" rel="noopener">⬇ Download picture</a> <span style="font-size:11px;color:#777">then drag or attach it in WhatsApp</span></div>` : '<span style="font-size:12px;color:#777">No picture with this message.</span>'}</div>
+      <div>${img ? `<label>Picture to attach</label><a href="${img}" target="_blank" rel="noopener"><img src="${img}" style="max-width:100%;max-height:200px;border-radius:8px;border:1px solid #eee;"></a><div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;"><button class="mini" id="wcp-copypic" onclick="ctCopyPic()" style="font-weight:700;">🖼 Copy picture</button><a class="mini" style="display:inline-block;text-decoration:none;" href="${img}" download="${esc(c.image_name||'picture')}" target="_blank" rel="noopener">⬇ Download</a></div><div style="font-size:11px;color:#777;margin-top:3px;">Copy, then in the WhatsApp chat press <b>⌘V</b> (Mac) / <b>Ctrl+V</b> — the picture appears ready to send.</div>` : '<span style="font-size:12px;color:#777">No picture with this message.</span>'}</div>
     </div>
     <div class="msg" style="background:#f3f8ff;border:1px solid #c7dcf5;font-size:12px;margin:10px 0;">
-      <b>How to send</b> · WhatsApp does not let any website press its send button — only you can, in your own WhatsApp. So: press <b>Send</b> on a row → your WhatsApp opens that chat with the message <b>already typed</b> → attach the picture if any → press ➤ in WhatsApp → come back and press Send on the next row (or “Send to the next one”). Each row is ticked and you can stop and continue any day (Messages sent → Continue). If the text does not appear in WhatsApp's typing box, switch “Open in” above to WhatsApp Web.
+      <b>Sending, 3 steps per person</b> — WhatsApp lets only you press its ➤, never a website.<br>
+      <b>1.</b> Press <b>Send</b> on a row: WhatsApp Web opens that chat with the message typed in (the text is also copied — if the box is empty, press ⌘V / Ctrl+V).<br>
+      <b>2.</b> ${c.image_path ? 'Press <b>🖼 Copy picture</b> above, then ⌘V / Ctrl+V in the chat — the picture appears with the text as its caption.' : 'No picture with this message.'}<br>
+      <b>3.</b> Press ➤ in WhatsApp, come back here, press Send on the next row (or “Send to the next one”). Rows are ticked; stop and continue any day from Messages sent.<br>
+      <span style="color:#777">Everyone at once instead: the <b>Broadcast list</b> on your phone (download the contacts file above, save, make the list in WhatsApp, send once).</span>
       <b>All at once:</b> WhatsApp allows a <b>Broadcast list</b> only on the phone — download the contacts file above, save the contacts on your phone, make the Broadcast list in WhatsApp, then send the message and picture once (only people who have saved your number receive a broadcast; 256 per list).
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12px;">${ctWaModeChips()}<span style="color:#aaa">|</span><label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="wcp-hide" style="width:auto;" onchange="ctCampOpen('${id}')" ${window.__wcHide?'checked':''}> hide the ones already sent</label>
       <button class="mini" onclick="ctCampNext()">▶ Send to the next one</button><span style="color:#777">(opens WhatsApp for the first unsent recipient)</span></div>
     <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:4%"><col style="width:36%"><col style="width:20%"><col style="width:22%"><col style="width:18%"></colgroup><thead><tr><th>#</th><th>Recipient</th><th>WhatsApp</th><th>Status</th><th></th></tr></thead><tbody>
-    ${R.map((r,i) => { const ok = sent[r.key]; if (ok && window.__wcHide) return ''; return `<tr style="${ok?'opacity:.65;':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:12px;">+${r.number}${r.assumed?'<br><span style="font-size:10px;color:#999">assumed from phone</span>':''}</td><td style="font-size:12px;">${ok ? '<span style="color:#1a7f37">✔ sent ' + stDmy(String(ok).slice(0,10)) + '</span>' : '<span style="color:#b3261e">not yet</span>'}</td><td style="white-space:nowrap;"><a class="btn gold sm" style="text-decoration:none;display:inline-block;padding:4px 10px;" href="${ctWaLink(r.number, ctCampText(c, r))}" ${ctWaMode()==='app'?'':'target="_blank" rel="noopener"'} onclick="ctMarkSent('${id}','${r.key}')">💬 ${ok?'Send again':'Send'}</a> ${ok?`<button class="mini" onclick="ctUnmark('${id}','${r.key}')" title="Undo the tick">↶</button>`:`<button class="mini" onclick="ctMarkSent('${id}','${r.key}',true)" title="Tick as sent without opening WhatsApp">✔</button>`}</td></tr>`; }).join('')}
+    ${R.map((r,i) => { const ok = sent[r.key]; if (ok && window.__wcHide) return ''; return `<tr style="${ok?'opacity:.65;':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:12px;">+${r.number}${r.assumed?'<br><span style="font-size:10px;color:#999">assumed from phone</span>':''}</td><td style="font-size:12px;">${ok ? '<span style="color:#1a7f37">✔ sent ' + stDmy(String(ok).slice(0,10)) + '</span>' : '<span style="color:#b3261e">not yet</span>'}</td><td style="white-space:nowrap;"><a class="btn gold sm" style="text-decoration:none;display:inline-block;padding:4px 10px;" href="${ctWaLink(r.number, ctCampText(c, r))}" ${ctWaMode()==='app'?'':'target="_blank" rel="noopener"'} onclick="ctCopyText(ctCampText(CB.camp, CB.camp.recipients[${i}]));ctMarkSent('${id}','${r.key}')">💬 ${ok?'Send again':'Send'}</a> ${ok?`<button class="mini" onclick="ctUnmark('${id}','${r.key}')" title="Undo the tick">↶</button>`:`<button class="mini" onclick="ctMarkSent('${id}','${r.key}',true)" title="Tick as sent without opening WhatsApp">✔</button>`}</td></tr>`; }).join('')}
     </tbody></table></div>
     <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn ghost sm" onclick="ctCamps()">← All messages</button><button class="btn ghost sm" onclick="$('ct-camp').innerHTML=''">Close</button></div></div>`;
   F.scrollIntoView({behavior:'smooth'});
@@ -17187,7 +17191,21 @@ async function ctMarkSent(cid, key, refresh){
   if (refresh) ctCampOpen(cid); else setTimeout(() => ctCampOpen(cid), 800);
 }
 async function ctUnmark(cid, key){ window.__wcHide = $('wcp-hide') ? $('wcp-hide').checked : window.__wcHide; await db.schema('app').from('wa_sends').delete().eq('campaign_id', cid).eq('contact_key', key); ctCampOpen(cid); }
-function ctCampNext(){ const c = CB.camp; if (!c) return; const r = (c.recipients||[]).find(x=>!CB.sends[x.key]); if (!r){ alert('Everyone on this list has been sent to.'); return; } const u = ctWaLink(r.number, ctCampText(c, r)); if (ctWaMode()==='app') location.href = u; else window.open(u, '_blank', 'noopener'); ctMarkSent(c.id, r.key); }
+function ctCampNext(){ const c = CB.camp; if (!c) return; const r = (c.recipients||[]).find(x=>!CB.sends[x.key]); if (!r){ alert('Everyone on this list has been sent to.'); return; } const u = ctWaLink(r.number, ctCampText(c, r)); ctCopyText(ctCampText(c, r)); if (ctWaMode()==='app') location.href = u; else window.open(u, '_blank', 'noopener'); ctMarkSent(c.id, r.key); }
+function ctCopyText(t){ try { navigator.clipboard.writeText(t||''); } catch(e){} }
+// the picture → clipboard as PNG, so ⌘V / Ctrl+V in the WhatsApp chat pastes it (a PDF cannot be pasted — it is downloaded instead)
+async function ctCopyPic(){
+  const c = CB.camp; if (!c || !c.image_path) return; const btn = $('wcp-copypic'); if (btn) btn.textContent = '…';
+  try {
+    const { data: u } = await db.storage.from('contact-media').createSignedUrl(c.image_path, 600);
+    const blob = await fetch(u.signedUrl).then(r=>r.blob());
+    if (!/^image\//.test(blob.type)){ const a = document.createElement('a'); a.href = u.signedUrl; a.download = c.image_name || 'file'; a.click(); if (btn) btn.textContent = '⬇ downloaded — attach it in WhatsApp'; return; }
+    const img = await createImageBitmap(blob); const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; cv.getContext('2d').drawImage(img, 0, 0);
+    const png = await new Promise(res => cv.toBlob(res, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    if (btn) btn.textContent = '✔ picture copied — press ⌘V / Ctrl+V in the WhatsApp chat';
+  } catch(e){ if (btn) btn.textContent = '🖼 Copy picture'; alert('Could not copy the picture here (' + (e.message||e) + '). Use ⬇ Download picture and attach it in WhatsApp.'); }
+}
 async function ctCampShare(){
   const c = CB.camp; if (!c || !c.image_path) return;
   try { const { data: u } = await db.storage.from('contact-media').createSignedUrl(c.image_path, 600); const blob = await fetch(u.signedUrl).then(r=>r.blob());
