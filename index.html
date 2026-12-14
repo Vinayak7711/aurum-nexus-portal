@@ -16968,7 +16968,7 @@ function ctTable(){
       ${CB.sel.size ? `<button class="mini" onclick="ctCampStart(true)">💬 WhatsApp message to the ${CB.sel.size} selected…</button> <button class="mini" onclick="CB.sel=new Set();ctTable()">clear</button>` : ''}
     </div>
     <style>.ct-tbl td{vertical-align:top;} .ct-tbl th{font-size:10.5px;}</style>
-    <div class="table-scroll"><table class="mkt-fit ct-tbl"><colgroup><col style="width:3%"><col style="width:22%"><col style="width:11%"><col style="width:10%"><col style="width:14%"><col style="width:16%"><col style="width:10%"><col style="width:7%"><col style="width:7%"></colgroup>
+    <div class="table-scroll"><table class="mkt-fit ct-tbl"><colgroup><col style="width:3%"><col style="width:22%"><col style="width:10%"><col style="width:14%"><col style="width:13%"><col style="width:15%"><col style="width:10%"><col style="width:7%"><col style="width:6%"></colgroup>
     <thead><tr><th></th><th>Name</th><th>Phone</th><th>WhatsApp</th><th>Email</th><th>Address</th><th>Group / tags</th><th>Dates</th><th></th></tr></thead><tbody>
     ${shown.map(c=>`<tr${CB.sel.has(c.key)?' style="background:#f7f5ef;"':''}>
       <td><input type="checkbox" style="width:auto;margin:0;" ${CB.sel.has(c.key)?'checked':''} onchange="ctSel('${c.key}',this.checked)"></td>
