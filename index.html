@@ -4854,7 +4854,11 @@ async function distLoadRows(){
     return r;
   });
   window.__mmcAllRows = rows;
-  return { rows, PT, today };
+  // v138: advances lying with MMC (money paid before a bill), per distributor — shown in Outstanding and in the Distributor ledger
+  let advAll = []; try { const { data: av } = await S.from('v_distributor_advances').select('id, adv_no, party_id, party_name, party_code, amount, applied, balance, received_on, pay_via, ref_no, cheque_date, bank_name, remarks, adjustments').order('received_on'); advAll = av || []; } catch(e){}
+  const advBy = {}; advAll.forEach(a=>{ const g = advBy[a.party_id] = advBy[a.party_id] || { recv:0, applied:0, bal:0, list:[] }; g.recv += Number(a.amount||0); g.applied += Number(a.applied||0); g.bal += Number(a.balance||0); g.list.push(a); });
+  window.__distAdvBy = advBy; window.__distAdvAll = advAll;
+  return { rows, PT, today, advBy, advAll };
 }
 /* ============ DISTRIBUTOR LEDGER (MMC Accounts & Distributor Outstanding → Distributor ledger) ============
    One running account per distributor: every approved bill (basic, VAT, excise + vend fee) as a debit and
@@ -4887,6 +4891,9 @@ async function distLedger(B){
     (P[r.party_id] = P[r.party_id] || { pid:r.party_id, party: pm ? { name: pm.name, code: pm.code } : { name:'?' }, list:[], credit:0 }).credit += c > 0.004 ? c : 0; });
   // v129: every active distributor from Party Master is on the list, even with no bills yet
   (M.parties||[]).filter(p => (p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && p.is_active).forEach(pm=>{ P[pm.id] = P[pm.id] || { pid:pm.id, party:{ name:pm.name, code:pm.code }, list:[], credit:0 }; });
+  // v138: advances lying with MMC
+  const ADV = window.__distAdvBy || {};
+  Object.entries(ADV).forEach(([pid, a]) => { if (!P[pid]){ const pm = (M.parties||[]).find(x=>x.id===pid); P[pid] = { pid, party: pm ? { name: pm.name, code: pm.code } : { name: a.list[0]?.party_name||'?', code: a.list[0]?.party_code||'' }, list:[], credit:0 }; } P[pid].adv = a; });
   const parts = Object.values(P).sort((x,y)=>String(x.party?.name).localeCompare(String(y.party?.name)));
   if (ledParty && !P[ledParty]) ledParty = '';
   const sumL = (list, k) => list.reduce((t,a)=>t+Number(a[k]||0),0);
@@ -4898,13 +4905,16 @@ async function distLedger(B){
       <div><label>Distributor</label><select onchange="ledParty=this.value;ratesTab('led')"><option value="">— all distributors (summary) —</option>${parts.map(g=>`<option value="${g.pid}"${ledParty===g.pid?' selected':''}>${esc(g.party?.name||'')} (${esc(g.party?.code||'')})</option>`).join('')}</select></div>
       <div></div></div></div>`;
   if (!ledParty){
-    const G = parts.filter(g=>g.list.length || g.credit > 0.004).map(g=>Object.assign({ g }, pSum(g)));   // summary: distributors with bills or credits; the picker above lists all
+    const G = parts.filter(g=>g.list.length || g.credit > 0.004 || (g.adv && g.adv.recv > 0.004)).map(g=>Object.assign({ g, advBal: g.adv ? g.adv.bal : 0, advRecv: g.adv ? g.adv.recv : 0 }, pSum(g)));   // summary: distributors with bills, credits or an advance; the picker above lists all
+    G.forEach(x => { x.net = x.out - x.advBal; });
     const tot = k => G.reduce((t,x)=>t+x[k],0);
-    B.innerHTML = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Each distributor's running account: bills (basic, VAT, excise + vend fee) against what was paid to MMC and what was <b>deducted</b> — cash discount, other discount, scheme on the bill, and <b>scheme reimbursements adjusted against the basic</b>. Choose a distributor to see the full ledger.</p>${sel}
-      <div class="table-scroll"><table><thead><tr><th>Distributor</th><th class="amount">Bills</th><th class="amount">Billed ₹</th><th class="amount">Paid to MMC ₹</th><th class="amount">Deductions ₹</th><th class="amount">of which scheme reimb. ₹</th><th class="amount">Outstanding ₹</th><th class="amount">Overdue ₹</th><th class="amount">Scheme credit not yet adjusted ₹</th></tr></thead><tbody>
-      ${G.map(x=>`<tr style="cursor:pointer" onclick="ledParty='${x.g.pid}';ratesTab('led')"><td><b>${esc(x.g.party?.name||'')}</b> <span style="color:#999;font-size:11px;">${esc(x.g.party?.code||'')}</span></td><td class="amount">${x.g.list.length}</td><td class="amount">${inr(x.billed)}</td><td class="amount" style="color:#0b57d0">${inr(x.paid)}</td><td class="amount" style="color:#7a5c10">${inr(x.ded)}</td><td class="amount">${inr(x.schReimb)}</td><td class="amount" style="font-weight:700;color:${x.out>0.005?'#b3261e':'#1a7f37'}">${inr(x.out)}</td><td class="amount" style="color:${x.over>0.005?'#b3261e':'#777'}">${inr(x.over)}</td><td class="amount">${x.g.credit>0.005?inr(x.g.credit):'—'}</td></tr>`).join('') || '<tr><td colspan="9" style="color:#777">No approved bills yet.</td></tr>'}
-      ${G.length?`<tr style="font-weight:700;background:#faf6ea;"><td>Total</td><td class="amount">${G.reduce((t,x)=>t+x.g.list.length,0)}</td><td class="amount">${inr(tot('billed'))}</td><td class="amount">${inr(tot('paid'))}</td><td class="amount">${inr(tot('ded'))}</td><td class="amount">${inr(tot('schReimb'))}</td><td class="amount">${inr(tot('out'))}</td><td class="amount">${inr(tot('over'))}</td><td class="amount">${inr(G.reduce((t,x)=>t+x.g.credit,0))}</td></tr>`:''}
-      </tbody></table></div>`;
+    B.innerHTML = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Each distributor's running account: bills (basic, VAT, excise + vend fee) against what was paid to MMC, what was <b>deducted</b> — cash discount, other discount, scheme on the bill, <b>scheme reimbursements adjusted against the basic</b> — and any <b>advance lying with MMC</b> (paid before a bill; adjusted excise → VAT → basic when a bill is approved). Choose a distributor to see the full ledger.</p>${sel}
+      <style>.led-sum th.amount{white-space:normal;font-size:10.5px;}</style>
+      <div class="table-scroll"><table class="mkt-fit led-sum"><colgroup><col style="width:16%"><col style="width:5%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:9%"></colgroup><thead><tr><th>Distributor</th><th class="amount">Bills</th><th class="amount">Billed ₹</th><th class="amount">Paid to MMC ₹</th><th class="amount">Deductions ₹</th><th class="amount">of which scheme reimb. ₹</th><th class="amount">Outstanding on bills ₹</th><th class="amount">Overdue ₹</th><th class="amount">Scheme credit not yet adjusted ₹</th><th class="amount">Advance lying with MMC ₹</th><th class="amount">Net position ₹</th></tr></thead><tbody>
+      ${G.map(x=>`<tr style="cursor:pointer" onclick="ledParty='${x.g.pid}';ratesTab('led')"><td><b>${esc(x.g.party?.name||'')}</b> <span style="color:#999;font-size:11px;">${esc(x.g.party?.code||'')}</span>${x.advRecv>0.004?`<br><span style="font-size:10.5px;color:#1a7f37">advance ₹ ${inr(x.advRecv)} received · ₹ ${inr(x.advRecv-x.advBal)} adjusted</span>`:''}</td><td class="amount">${x.g.list.length}</td><td class="amount">${inr(x.billed)}</td><td class="amount" style="color:#0b57d0">${inr(x.paid)}</td><td class="amount" style="color:#7a5c10">${inr(x.ded)}</td><td class="amount">${inr(x.schReimb)}</td><td class="amount" style="font-weight:700;color:${x.out>0.005?'#b3261e':'#1a7f37'}">${inr(x.out)}</td><td class="amount" style="color:${x.over>0.005?'#b3261e':'#777'}">${inr(x.over)}</td><td class="amount">${x.g.credit>0.005?inr(x.g.credit):'—'}</td><td class="amount" style="color:${x.advBal>0.005?'#1a7f37':'#777'};font-weight:${x.advBal>0.005?'700':'400'}">${x.advBal>0.005?inr(x.advBal):'—'}</td><td class="amount" style="font-weight:700;color:${x.net>0.005?'#b3261e':(x.net<-0.005?'#1a7f37':'#555')}">${x.net<-0.005 ? '(' + inr(-x.net) + ') credit' : inr(x.net)}</td></tr>`).join('') || '<tr><td colspan="11" style="color:#777">No approved bills or advances yet.</td></tr>'}
+      ${G.length?`<tr style="font-weight:700;background:#faf6ea;"><td>Total</td><td class="amount">${G.reduce((t,x)=>t+x.g.list.length,0)}</td><td class="amount">${inr(tot('billed'))}</td><td class="amount">${inr(tot('paid'))}</td><td class="amount">${inr(tot('ded'))}</td><td class="amount">${inr(tot('schReimb'))}</td><td class="amount">${inr(tot('out'))}</td><td class="amount">${inr(tot('over'))}</td><td class="amount">${inr(G.reduce((t,x)=>t+x.g.credit,0))}</td><td class="amount">${inr(tot('advBal'))}</td><td class="amount">${tot('net')<-0.005 ? '(' + inr(-tot('net')) + ') credit' : inr(tot('net'))}</td></tr>`:''}
+      </tbody></table></div>
+      <p style="font-size:11px;color:#777;margin:6px 0 0;">Net position = outstanding on bills − advance lying with MMC. A figure in brackets is a credit balance: the distributor has paid MMC more than it has been billed so far.</p>`;
     return;
   }
   const g = P[ledParty], sm = pSum(g);
@@ -4940,12 +4950,19 @@ async function distLedger(B){
     const left = Number(c.amount) - Number(c.adjusted_amount||0);
     E.push({ date:String(c.decided_at||c.cn_date).slice(0,10), ord:2, so:'', type:'Credit', mode:'MKT_CREDIT_PENDING', part:`Marketing credit note — <b>${esc(c.cn_no)}</b> ${esc(mktCatLbl(c.category))}${c.retailer_name?' · voucher to '+esc(c.retailer_name):''} · approved, not yet adjusted<br><span style="font-size:10.5px;color:#777">credit note ₹ ${inr(c.amount)}${Number(c.adjusted_amount)>0.004?' · adjusted so far ₹ '+inr(c.adjusted_amount):''} — it is deducted from the basic of the next bill</span>`, dr:{ b:0, v:0, l:0, t:0 }, cr:{ b:left, v:0, l:0, t:0 } });
   });
+  // v138: advances lying with MMC — received = credit (money in before any bill); each adjustment moves it out of the advance into the bill it settled (the matching payment on that bill is the credit there)
+  ((g.adv && g.adv.list) || []).forEach(a=>{
+    const inst = [a.pay_via, a.ref_no, a.cheque_date?'dt '+a.cheque_date:'', a.bank_name].filter(Boolean).map(esc).join(' · ');
+    E.push({ date:String(a.received_on).slice(0,10), ord:0, so:'', type:'Advance', mode:'DIST_ADVANCE', part:`Advance paid to MMC before a bill — <b>${esc(a.adv_no)}</b>${inst?` <span style="font-size:10.5px;color:#777">· ${inst}</span>`:''}${a.remarks?`<br><span style="font-size:10.5px;color:#777">${esc(a.remarks)}</span>`:''}<br><span style="font-size:10.5px;color:#777">adjusted so far ₹ ${inr(a.applied)} · lying with MMC ₹ ${inr(a.balance)}</span>`, dr:{ b:0, v:0, l:0, t:0, a:0 }, cr:{ b:0, v:0, l:0, t:0, a:Number(a.amount)||0 } });
+    (a.adjustments||[]).forEach(j=>{ const comp = j.component==='EXCISE' ? 'excise duty &amp; vend fee' : j.component==='VAT' ? 'VAT' : 'basic';
+      E.push({ date:String(j.adjusted_on).slice(0,10), ord:1, so:j.so_no||'', oid:j.order_id, type:'Advance', mode:'ADV_APPLIED', part:`Advance <b>${esc(a.adv_no)}</b> adjusted against the ${comp} of bill ${esc(j.so_no||'')}`, dr:{ b:0, v:0, l:0, t:0, a:Number(j.amount)||0 }, cr:{ b:0, v:0, l:0, t:0, a:0 } }); });
+  });
   (reimb||[]).filter(r=>r.party_id===ledParty && Number(r.amount) - Number(r.adjusted_amount||0) > 0.004).forEach(r=>{
     const sc = schBy[r.scheme_id] || {}, c = Number(r.amount) - Number(r.adjusted_amount||0);
     E.push({ date:r.reimb_date, ord:2, so:'', type:'Credit', mode:'SCHEME_CREDIT', part:`Scheme reimbursement — <b>${esc(sc.code||'')} ${esc(sc.name||'')}</b> · credit not yet adjusted (no basic outstanding when marked)<br><span style="font-size:10.5px;color:#777">reimbursement ₹ ${inr(r.amount)}${Number(r.adjusted_amount)>0.004?' · adjusted so far ₹ '+inr(r.adjusted_amount):''} — it is deducted on the first bill of the next month</span>`, dr:{ b:0, v:0, l:0, t:0 }, cr:{ b:c, v:0, l:0, t:0 } });
   });
   E.sort((x,y)=> x.date===y.date ? (x.ord-y.ord || String(x.so).localeCompare(String(y.so))) : String(x.date).localeCompare(String(y.date)));
-  const pick = o => ledComp==='b' ? o.b : ledComp==='v' ? o.v : ledComp==='l' ? o.l : ledComp==='t' ? (o.t||0) : o.b + o.v + o.l + (o.t||0);
+  const pick = o => ledComp==='b' ? o.b : ledComp==='v' ? o.v : ledComp==='l' ? o.l : ledComp==='t' ? (o.t||0) : ledComp==='a' ? (o.a||0) : o.b + o.v + o.l + (o.t||0) + (o.a||0);
   let bal = 0; const L = [];
   E.forEach(e=>{ const d = pick(e.dr), c = pick(e.cr); if (d <= 0.004 && c <= 0.004) return; bal += d - c; L.push(Object.assign({}, e, { d, c, bal })); });
   window.__ledRows = L; window.__ledName = g.party?.name || '';
@@ -4955,12 +4972,13 @@ async function distLedger(B){
   const dLbl = { CASH_DISC:'Cash discount', OTHER_DISC:'Other discount', SCHEME:'Scheme on bill', SCHEME_REIMB:'Scheme reimbursement', MKT_CREDIT:'Marketing credit note' };
   const mktPend = cns.filter(c=>c.party_id===ledParty && c.status==='APPROVED' && Number(c.amount)-Number(c.adjusted_amount||0) > 0.004).reduce((t,c)=>t+Number(c.amount)-Number(c.adjusted_amount||0),0);
   const chip = (k, l) => `<button class="chip${ledComp===k?' on':''}" onclick="ledComp='${k}';ratesTab('led')">${l}</button>`;
-  const typeCol = t => t==='Bill' ? '#333' : t==='Deduction' || t==='Credit' ? '#7a5c10' : '#0b57d0';
-  B.innerHTML = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Running account of the distributor: every approved bill is a <b>debit</b>; money paid to MMC and every <b>deduction</b> (cash discount, other discount, scheme on the bill, scheme reimbursement adjusted against the basic) is a <b>credit</b>.</p>${sel}
+  const typeCol = t => t==='Bill' ? '#333' : t==='Deduction' || t==='Credit' ? '#7a5c10' : t==='Advance' ? '#1a7f37' : '#0b57d0';
+  const advBal = g.adv ? g.adv.bal : 0, advRecv = g.adv ? g.adv.recv : 0;
+  B.innerHTML = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Running account of the distributor: every approved bill is a <b>debit</b>; money paid to MMC, every <b>deduction</b> (cash discount, other discount, scheme on the bill, scheme reimbursement adjusted against the basic) and any <b>advance</b> paid to MMC before a bill is a <b>credit</b>. When an advance is adjusted against a bill it moves from the advance to that bill (excise → VAT → basic).</p>${sel}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-      ${tile('Billed (basic + VAT + excise &amp; vend fee)', sm.billed)}${tile('Paid to MMC / Aurum', sm.paid, '#0b57d0')}${tile('Deductions', sm.ded, '#7a5c10', Object.entries(dedBy).filter(([k,v])=>v>0.004).map(([k,v])=>(dLbl[k]||k)+' ₹ '+inr(v)).join(' · '))}${tile('Outstanding', sm.out, sm.out>0.005?'#b3261e':'#1a7f37', 'basic ₹ '+inr(Math.max(0,sm.basicLeft))+(sm.over>0.005?' · overdue ₹ '+inr(sm.over):''))}${g.credit>0.005?tile('Scheme credit not yet adjusted', g.credit, '#7a5c10', 'adjusted against the next bills'):''}
+      ${tile('Billed (basic + VAT + excise &amp; vend fee)', sm.billed)}${tile('Paid to MMC / Aurum', sm.paid, '#0b57d0')}${advRecv>0.004 ? tile('Advance lying with MMC', advBal, '#1a7f37', 'received ₹ '+inr(advRecv)+' · adjusted ₹ '+inr(advRecv-advBal)) : ''}${tile('Deductions', sm.ded, '#7a5c10', Object.entries(dedBy).filter(([k,v])=>v>0.004).map(([k,v])=>(dLbl[k]||k)+' ₹ '+inr(v)).join(' · '))}${tile('Outstanding on bills', sm.out, sm.out>0.005?'#b3261e':'#1a7f37', 'basic ₹ '+inr(Math.max(0,sm.basicLeft))+(sm.over>0.005?' · overdue ₹ '+inr(sm.over):'')+(advBal>0.004?' · net of advance ₹ '+inr(sm.out-advBal):''))}${g.credit>0.005?tile('Scheme credit not yet adjusted', g.credit, '#7a5c10', 'adjusted against the next bills'):''}
     </div>
-    <div style="margin:0 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${chip('all','All')}${chip('b','Basic')}${chip('v','VAT')}${chip('l','Excise &amp; vend fee')}${chip('t','TCS')}
+    <div style="margin:0 0 8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">${chip('all','All')}${chip('b','Basic')}${chip('v','VAT')}${chip('l','Excise &amp; vend fee')}${chip('t','TCS')}${advRecv>0.004?chip('a','Advance'):''}
       <span style="flex:1"></span><button class="btn ghost sm" onclick="ledCsv()">⬇ Download (CSV / Excel)</button> <button class="btn ghost sm" onclick="ledPrint()">🖨 Print / save PDF</button>
       ${(canMark && g.credit>0.005 && sm.basicLeft>0.005)?`<button class="btn gold sm" onclick="ledApplyCredit('${g.pid}')">Adjust scheme credit against open bills</button>`:''}
       ${(mktPend>0.005 && sm.basicLeft>0.005 && (isDir()||inAccountsJS()))?`<button class="btn gold sm" onclick="ledApplyMkt('${g.pid}')">Adjust marketing credit notes (₹ ${inr(mktPend)}) against open bills</button>`:''}</div>
@@ -4998,7 +5016,7 @@ function ledCsv(){
 function ledPrint(){
   const L = window.__ledRows || []; if (!L.length){ alert('Nothing to print.'); return; }
   const DR = L.reduce((t,e)=>t+e.d,0), CR = L.reduce((t,e)=>t+e.c,0);
-  const body = `<h1>AURUM SPIRITS INDIA LIMITED</h1><h2>Distributor ledger — ${esc(window.__ledName||'')}${ledComp!=='all'?' · '+({b:'Basic',v:'VAT',l:'Excise & vend fee'})[ledComp]:''}</h2>
+  const body = `<h1>AURUM SPIRITS INDIA LIMITED</h1><h2>Distributor ledger — ${esc(window.__ledName||'')}${ledComp!=='all'?' · '+({b:'Basic',v:'VAT',l:'Excise & vend fee',t:'TCS',a:'Advance'})[ledComp]:''}</h2>
     <table><thead><tr><th>Date</th><th>Bill</th><th>Particulars</th><th>Type</th><th class="amount">Debit ₹</th><th class="amount">Credit ₹</th><th class="amount">Balance ₹</th></tr></thead><tbody>
     ${L.map(e=>`<tr><td>${e.date||''}</td><td>${esc(e.so||'')}</td><td>${esc(ledPlain(e.part))}</td><td>${e.type}</td><td class="amount">${e.d>0.004?inr(e.d):''}</td><td class="amount">${e.c>0.004?inr(e.c):''}</td><td class="amount">${inr(e.bal)}</td></tr>`).join('')}
     <tr class="tot"><td colspan="4">Total · closing balance</td><td class="amount">${inr(DR)}</td><td class="amount">${inr(CR)}</td><td class="amount">${inr(DR-CR)}</td></tr></tbody></table>
@@ -5042,6 +5060,7 @@ function recvDraw(){
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
       ${tile('Total outstanding from distributors', tot, red(tot))}${tile('Overdue (past its due date)', totOver, totOver>0.005?'#b3261e':'#777')}
       ${tile('Distributors with dues', Object.keys(byP).length, '', '', false)}${tile('Next payment due', nextDate ? '₹ '+inr(nextAmt) : '—', '#0b57d0', nextDate ? 'on '+nextDate : 'nothing upcoming', false)}
+      ${(() => { const A = window.__distAdvBy || {}; const bal = Object.values(A).reduce((t,a)=>t+a.bal,0), n = Object.values(A).filter(a=>a.bal>0.004).length; return bal > 0.004 ? tile('Advances lying with MMC', bal, '#1a7f37', n + ' distributor' + (n===1?'':'s') + ' · adjusted excise → VAT → basic on the next bill') : ''; })()}
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
       ${tile('Basic outstanding', bOut, red(bOut), 'overdue ₹ '+inr(bOver))}${tile('VAT outstanding', vOut, red(vOut), 'overdue ₹ '+inr(vOver))}${tile('Excise &amp; vend fee unpaid', lOut, red(lOut), 'overdue ₹ '+inr(lOver))}${tile('TCS '+(window.__payTerms?.tcsRate ?? 2)+'% outstanding', tOut, red(tOut), 'overdue ₹ '+inr(tOver)+' · due by the '+(window.__payTerms?.tcsDay ?? 5)+'th of the next month')}
@@ -5067,7 +5086,7 @@ function recvDraw(){
     const cd = Number(g.party?.credit_days)>0 ? Number(g.party.credit_days) : (window.__payTerms?.credit||30);
     const isOpen = recvOpen === k;
     html += `<tr${over > 0.005 ? ' style="background:#fdf6ee;"' : ''}>
-      <td><b>${esc(g.party?.name||'')}</b> <span style="color:#999;font-size:11px;">${esc(g.party?.code||'')}</span><br><span style="font-size:10.5px;color:#777">${cd} days credit</span></td>
+      <td><b>${esc(g.party?.name||'')}</b> <span style="color:#999;font-size:11px;">${esc(g.party?.code||'')}</span><br><span style="font-size:10.5px;color:#777">${cd} days credit</span>${(window.__distAdvBy||{})[k] && window.__distAdvBy[k].bal > 0.004 ? `<br><span style="font-size:10.5px;color:#1a7f37">advance with MMC ₹ ${inr(window.__distAdvBy[k].bal)}</span>` : ''}</td>
       <td class="amount">${g.list.length}</td><td class="amount">${inr(s('Basic'))}</td><td class="amount">${inr(s('VAT'))}</td><td class="amount">${inr(s('Excise & vend fee'))}</td><td class="amount">${inr(s('TCS'))}</td>
       <td class="amount"><b>${inr(out)}</b></td>
       <td class="amount" style="color:${over>0.005?'#b3261e':'#777'};font-weight:${over>0.005?'700':'400'}">${inr(over)}</td>
@@ -5090,6 +5109,12 @@ function recvDraw(){
     }
   }
   html += `</tbody></table></div>`;
+  // v138: advances lying with MMC from distributors with no open bill — they are not "outstanding", but the money is sitting there
+  { const A = window.__distAdvBy || {}; const idle = Object.entries(A).filter(([pid,a]) => a.bal > 0.004 && !byP[pid]);
+    if (idle.length) html += `<h4 class="sec" style="margin-top:14px;">Advances lying with MMC — nothing to adjust them against yet</h4>
+      <div class="table-scroll"><table><thead><tr><th>Distributor</th><th>Advance</th><th>Received on</th><th>How</th><th class="amount">Received ₹</th><th class="amount">Adjusted ₹</th><th class="amount">Lying with MMC ₹</th><th></th></tr></thead><tbody>
+      ${idle.map(([pid,a]) => a.list.map(x => `<tr><td><b>${esc(x.party_name||'')}</b> <span style="color:#999;font-size:11px;">${esc(x.party_code||'')}</span></td><td>${esc(x.adv_no)}${x.remarks?'<br><span style="font-size:10.5px;color:#777">'+esc(x.remarks)+'</span>':''}</td><td>${stDmy(x.received_on)}</td><td style="font-size:12px;">${[x.pay_via, x.ref_no, x.bank_name].filter(Boolean).map(esc).join(' · ')||'—'}</td><td class="amount">${inr(x.amount)}</td><td class="amount">${inr(x.applied)}</td><td class="amount" style="font-weight:700;color:#1a7f37">${inr(x.balance)}</td><td style="white-space:nowrap;"><button class="mini" onclick="ledParty='${pid}';ratesTab('led')">Ledger</button> <button class="mini" onclick="ratesTab('cm')">MMC accounts</button></td></tr>`).join('')).join('')}
+      </tbody></table></div><p style="font-size:11px;color:#777;margin:4px 0 0;">When this distributor's next order is approved, the advance is adjusted automatically — excise duty &amp; vend fee first, then VAT, then basic — and the adjustment shows on the bill, in the ledger and in MMC accounts.</p>`; }
   // payment schedule — when each amount falls due
   const sched = recvView === 'over' ? dues.filter(d=>d.late > 0) : recvView === 'next30' ? dues.filter(d=>d.late <= 0 && d.late >= -30) : dues;
   sched.sort((x,y)=>x.due.localeCompare(y.due) || String(x.r.o.party?.name).localeCompare(String(y.r.o.party?.name)));
