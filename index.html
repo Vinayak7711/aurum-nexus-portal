@@ -524,7 +524,7 @@
   <section id="view-contacts" class="hidden">
     <div class="crumb" onclick="show('home')">&larr; Back to Home</div>
     <div class="welcome"><h2>Contact Book</h2>
-      <p>Everyone in one place — vendors, distributors, employees and your personal contacts. Add details, sort them into groups, and never miss a birthday or anniversary.</p></div>
+      <p>Everyone in one place — retailers as the salesmen record them, vendors, distributors, employees and your own contacts, live from the ERP. Filter by group and licence, tag them, send a WhatsApp message or picture to a whole group from your own WhatsApp, and never miss a birthday or anniversary.</p></div>
     <div id="contacts-body"></div>
   </section>
   <section id="view-docs" class="hidden">
@@ -791,7 +791,7 @@ const MODULES = [
   {key:'notif',   ico:'🔔', name:'Notification Centre', desc:'Tasks, emails, to-dos & approvals',  live:true,  open:()=>openNotifCentre()},
   {key:'comp',    ico:'📜', name:'License & Renewal',desc:'Licences, permits, registrations, expiries', live:true,  open:()=>openComp()},
   {key:'docs',    ico:'🗂️', name:'Documents',        desc:'Agreements & important papers — upload, scan, print', live:true, docsOnly:true, open:()=>openDocs()},
-  {key:'contacts',ico:'📇', name:'Contact Book',     desc:'Vendors, distributors, staff & personal contacts — with birthday reminders', live:true, open:()=>openContacts()},
+  {key:'contacts',ico:'📇', name:'Contact Book',     desc:'Live from the ERP — retailers, vendors, distributors & staff, plus your own contacts; WhatsApp messages to groups, birthday reminders', live:true, open:()=>openContacts()},
   {key:'control', ico:'⚙️', name:'Control Panel',    desc:'Users, roles, permissions & Recently deleted',             live:true,  dirOnly:true, open:()=>openAdmin()},
 ];
 const PERM_ACTIONS = ['view','add','edit','admin'];
@@ -16865,9 +16865,15 @@ function mailToast(fresh){
   // stays on screen until clicked or dismissed — so it is never missed
 }
 
-/* ---------------- Contact Book ---------------- */
+/* ---------------- Contact Book ----------------
+   v139: live from the ERP — retailers (what the salesmen record in the FieldVisit app), vendors, distributors and employees always show the
+   latest record; birthdays, anniversaries, notes and tags live in the book; phone / WhatsApp edits write back to the ERP record.
+   WhatsApp: click-to-chat per contact, and campaigns — compose once (text + picture), send to each recipient from your own WhatsApp,
+   tick-off as you go, export the group as a contacts file for a Broadcast list on the phone. */
 let ctAll = [], ctQ = '', ctCat = 'ALL', ctGrp = 'ALL';
-async function openContacts(){ ctQ=''; ctCat='ALL'; ctGrp='ALL'; await ctList(); show('contacts'); }
+const CB = { data:null, list:[], src:'ALL', lic:'', dist:'', sm:'', area:'', tag:'', sel:new Set(), camps:[], camp:null, sends:{} };
+const CB_SRC = { ALL:'All', VENDOR:'🏭 Vendors', DISTRIBUTOR:'🚚 Distributors', RETAILER:'🏪 Retailers', EMPLOYEE:'👥 Employees', OWN:'🏠 Own contacts' };
+async function openContacts(){ CB.src='ALL'; ctQ=''; CB.lic=''; CB.dist=''; CB.sm=''; CB.area=''; CB.tag=''; CB.sel=new Set(); CB.camp=null; await ctList(); show('contacts'); }
 function ctDays(d){
   if (!d) return null;
   const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -16877,96 +16883,183 @@ function ctDays(d){
   return Math.round((next - today)/86400000);
 }
 function ctFmtD(d){ return d ? new Date(d+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short'}) : ''; }
+// WhatsApp number: the recorded WhatsApp number, else the first Indian mobile found in the phone field(s) — as +91…
+function ctWaNum(c){
+  const pick = s => { const digits = String(s||'').replace(/\D/g,''); if (!digits) return null;
+    if (digits.length === 10 && /^[6-9]/.test(digits)) return '91' + digits;
+    if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) return digits;
+    if (digits.length === 11 && digits.startsWith('0') && /^[6-9]/.test(digits.slice(1))) return '91' + digits.slice(1);
+    const m = String(s||'').replace(/[^\d\/,; ]/g,' ').match(/(?:^|\D)([6-9]\d{9})(?!\d)/); return m ? '91' + m[1] : null; };
+  const w = pick(c.whatsapp); if (w) return { num:w, assumed:false };
+  const p = pick(c.phone) || pick(c.phone2); if (p) return { num:p, assumed:true };
+  return { num:null, assumed:false };
+}
+function ctWaLink(num, text){ return 'https://wa.me/' + num + (text ? '?text=' + encodeURIComponent(text) : ''); }
+function ctShape(x){   // one shape for ERP people and own contacts
+  const own = x.__own; const c = own ? { key:'OWN:'+x.id, source:'OWN', source_id:x.id, name:x.full_name, company:x.company, designation:x.designation, phone:x.phone, phone2:x.phone2, whatsapp:x.whatsapp, email:x.email, email2:x.email2, address:x.address, city:x.city,
+    birthday:x.birthday, anniversary:x.anniversary, notes:x.notes, tags:x.tags||[], group_name:x.group_name, category:x.category, is_private:x.is_private, created_by:x.created_by, own:x }
+    : Object.assign({}, x, { tags: x.tags || [] });
+  const w = ctWaNum(c); c.waNum = w.num; c.waAssumed = w.assumed; return c;
+}
 async function ctList(){
   const B = $('contacts-body'); B.innerHTML = '<p style="color:#555">Loading…</p>';
-  const { data, error } = await db.schema('app').from('contacts').select('*').order('full_name');
+  const { data, error } = await db.schema('app').rpc('contact_book');
   if (error){ B.innerHTML = `<div class="msg err">Load failed: ${esc(error.message)}</div>`; return; }
-  ctAll = data || [];
+  CB.data = data; CB.list = [...(data.erp||[]).map(ctShape), ...(data.own||[]).map(o => ctShape(Object.assign({ __own:true }, o)))];
+  ctAll = CB.list;
   const upcoming = [];
-  ctAll.forEach(c=>{
-    const b = ctDays(c.birthday), a = ctDays(c.anniversary);
+  CB.list.forEach(c=>{ const b = ctDays(c.birthday), a = ctDays(c.anniversary);
     if (b!=null && b<=30) upcoming.push({c, isB:true, days:b, date:c.birthday});
-    if (a!=null && a<=30) upcoming.push({c, isB:false, days:a, date:c.anniversary});
-  });
+    if (a!=null && a<=30) upcoming.push({c, isB:false, days:a, date:c.anniversary}); });
   upcoming.sort((x,y)=>x.days-y.days);
+  try { const { data: cs } = await db.schema('app').from('wa_campaigns').select('id, title, message, image_path, image_name, audience, recipients, created_by, created_at').order('created_at', { ascending:false }).limit(50); CB.camps = cs || []; } catch(e){ CB.camps = []; }
   B.innerHTML = `
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0;">
-      <button class="btn gold sm" onclick="ctForm()">＋ Add contact</button>
-      ${isDir()?`<button class="btn ghost sm" onclick="ctImport()" title="Pull the vendors, distributors and staff already in the ERP into the contact book">⇩ Import from ERP</button>`:''}
-      <input id="ct-q" placeholder="🔍 Search name, company, phone, email, city…" value="${esc(ctQ)}" style="flex:1;min-width:220px;max-width:360px;" oninput="ctQ=this.value;ctTable()">
+      <button class="btn gold sm" onclick="ctForm()">＋ Add own contact</button>
+      <button class="btn ghost sm" onclick="ctCampStart()" title="Compose a WhatsApp message (and picture) for the contacts selected or shown">💬 WhatsApp message to many…</button>
+      <button class="btn ghost sm" onclick="ctCamps()" title="Earlier messages — resume where you stopped">📋 Messages sent (${CB.camps.length})</button>
+      <button class="btn ghost sm" onclick="ctVcf()" title="Download the contacts shown as a .vcf file to save them on your phone (for a WhatsApp Broadcast list)">⬇ Contacts file (.vcf)</button>
+      <input id="ct-q" placeholder="🔍 Search name, shop, phone, email, area, district, salesman…" value="${esc(ctQ)}" style="flex:1;min-width:220px;max-width:360px;" oninput="ctQ=this.value;ctTable()">
     </div>
+    <p style="font-size:11.5px;color:#777;margin:0 0 6px;">Retailers, vendors, distributors and employees are read <b>live from the ERP</b> — whatever a salesman records or changes in the FieldVisit app is here the moment you open this page. The book keeps birthdays, anniversaries, notes and tags for them.</p>
     ${upcoming.length?`<div class="card" style="margin:8px 0;padding:12px;background:#fffdf4;border:1px solid #e9d9a8;">
       <b style="font-size:13px;">📅 Coming up in the next 30 days</b>
       <div style="display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;">
-      ${upcoming.map(u=>`<span style="font-size:12.5px;">${u.isB?'🎂':'💍'} <b>${esc(u.c.full_name)}</b> — ${ctFmtD(u.date)} ${u.days===0?'<span style="color:#b3261e;font-weight:700;">(today!)</span>':u.days===1?'(tomorrow)':'(in '+u.days+' days)'}</span>`).join('')}
+      ${upcoming.map(u=>`<span style="font-size:12.5px;">${u.isB?'🎂':'💍'} <b>${esc(u.c.name)}</b> — ${ctFmtD(u.date)} ${u.days===0?'<span style="color:#b3261e;font-weight:700;">(today!)</span>':u.days===1?'(tomorrow)':'(in '+u.days+' days)'}</span>`).join('')}
       </div></div>`:''}
     <div id="ct-form"></div>
+    <div id="ct-camp"></div>
     <div id="ct-table"></div>`;
   ctTable();
 }
-function ctSetGrp(i){ const g = (window.__ctGroups||[])[i]; ctGrp = ctGrp===g ? 'ALL' : g; ctTable(); }
+function ctFiltered(){
+  const q = (ctQ||'').toLowerCase().trim();
+  return CB.list.filter(c =>
+    (CB.src==='ALL' || c.source===CB.src) &&
+    (!CB.lic || (c.source!=='RETAILER') || (c.license_cat||'Other')===CB.lic) &&
+    (!CB.dist || c.distributor===CB.dist) && (!CB.sm || c.salesman===CB.sm) && (!CB.area || c.district===CB.area) &&
+    (!CB.tag || (c.tags||[]).includes(CB.tag) || c.group_name===CB.tag) &&
+    (!q || [c.name,c.company,c.designation,c.phone,c.phone2,c.whatsapp,c.email,c.address,c.city,c.district,c.area,c.license_cat,c.license_no,c.salesman,c.distributor,c.group_name,(c.tags||[]).join(' '),c.notes,c.code].join(' ').toLowerCase().includes(q)));
+}
+function ctSetSrc(s){ CB.src = s; CB.lic=''; CB.dist=''; CB.sm=''; CB.area=''; ctTable(); }
 function ctTable(){
   const T = $('ct-table'); if (!T) return;
-  const groups = [...new Set(ctAll.map(c=>c.group_name).filter(Boolean))].sort();
-  window.__ctGroups = groups;
-  const q = (ctQ||'').toLowerCase().trim();
-  const shown = ctAll.filter(c=>
-    (ctCat==='ALL' || c.category===ctCat) &&
-    (ctGrp==='ALL' || (c.group_name||'')===ctGrp) &&
-    (!q || [c.full_name,c.company,c.designation,c.phone,c.phone2,c.email,c.email2,c.address,c.city,c.group_name,c.notes].join(' ').toLowerCase().includes(q)));
+  const L = CB.list, shown = ctFiltered();
+  const cnt = s => L.filter(c=>s==='ALL'||c.source===s).length;
+  const tags = [...new Set(L.flatMap(c => [...(c.tags||[]), c.group_name].filter(Boolean)))].sort(); window.__ctTags = tags;
+  const ret = L.filter(c=>c.source==='RETAILER');
+  const lics = [...new Set(ret.map(c=>c.license_cat||'Other'))].sort(); window.__ctLics = ['',...lics]; const dists = [...new Set(ret.map(c=>c.distributor).filter(Boolean))].sort(), sms = [...new Set(ret.map(c=>c.salesman).filter(Boolean))].sort(), areas = [...new Set(ret.map(c=>c.district).filter(Boolean))].sort();
+  const sel = x => `<select onchange="CB.${x.k}=this.value;ctTable()" style="padding:5px 6px;font-size:12px;"><option value="">${x.l}</option>${x.o.map(v=>`<option value="${esc(v)}" ${CB[x.k]===v?'selected':''}>${esc(v)}</option>`).join('')}</select>`;
+  const waCount = shown.filter(c=>c.waNum).length;
+  const pill = (t, bg) => `<span style="background:${bg||'#1a1a2e'};color:#fff;border-radius:9px;padding:1px 8px;font-size:10.5px;white-space:nowrap;">${t}</span>`;
+  const licPill = c => c.license_cat ? pill(esc(c.license_cat), /FL-2/.test(c.license_cat) ? '#1a5fb4' : /FL-3/.test(c.license_cat) ? '#7a5c10' : '#555') : '';
+  const srcPill = c => ({ RETAILER:'🏪 Retailer', VENDOR:'🏭 Vendor', DISTRIBUTOR:'🚚 Distributor', EMPLOYEE:'👥 Employee', OWN: c.category==='PERSONAL' ? '🏠 Personal' : '💼 Own' })[c.source] || c.source;
   T.innerHTML = `
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;">
-      ${['ALL','BUSINESS','PERSONAL'].map(c=>`<button class="chip ${ctCat===c?'on':''}" onclick="ctCat='${c}';ctTable()">${c==='ALL'?'All ('+ctAll.length+')':c==='BUSINESS'?'💼 Business':'🏠 Personal'}</button>`).join('')}
-      ${groups.map((g,i)=>`<button class="chip ${ctGrp===g?'on':''}" onclick="ctSetGrp(${i})" title="Group filter">🔖 ${esc(g)} (${ctAll.filter(c=>c.group_name===g).length})</button>`).join('')}
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0;align-items:center;">
+      ${Object.keys(CB_SRC).map(s=>`<button class="chip ${CB.src===s?'on':''}" onclick="ctSetSrc('${s}')">${CB_SRC[s]} (${cnt(s)})</button>`).join('')}
+      ${tags.length ? '<span style="color:#aaa;margin:0 4px;">|</span>' + tags.map((g,i)=>`<button class="chip ${CB.tag===g?'on':''}" onclick="ctSetTag(${i})" title="Tag / group">🔖 ${esc(g)}</button>`).join('') : ''}
     </div>
-    <div class="table-scroll"><table><thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>Address</th><th>Group</th><th>Dates</th><th></th></tr></thead><tbody>
-    ${shown.map(c=>`<tr>
-      <td><b>${esc(c.full_name)}</b>${c.is_private?' <span title="Private — only you (and the Director) can see this">🔒</span>':''}${c.company&&c.company!==c.full_name?'<br><span style="font-size:11.5px;color:#555">'+esc(c.company)+(c.designation?' · '+esc(c.designation):'')+'</span>':(c.designation?'<br><span style="font-size:11.5px;color:#555">'+esc(c.designation)+'</span>':'')}${c.notes?'<br><span style="font-size:11px;color:#777">'+esc(c.notes.slice(0,60))+'</span>':''}</td>
-      <td style="font-size:12.5px;white-space:nowrap;">${c.phone?'<a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':'—'}${c.phone2?'<br><a href="tel:'+esc(c.phone2)+'">'+esc(c.phone2)+'</a>':''}</td>
-      <td style="font-size:12.5px;">${c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>':'—'}${c.email2?'<br><a href="mailto:'+esc(c.email2)+'">'+esc(c.email2)+'</a>':''}</td>
-      <td style="font-size:12px;max-width:190px;">${esc(c.address||'')}${c.city?(c.address?', ':'')+esc(c.city):''}</td>
-      <td style="font-size:12px;">${c.group_name?'<span style="background:#1a1a2e;color:#fff;border-radius:9px;padding:1px 8px;font-size:11px;white-space:nowrap;">'+esc(c.group_name)+'</span><br>':''}<span style="color:#555;">${c.category==='PERSONAL'?'🏠 Personal':'💼 Business'}</span></td>
-      <td style="font-size:12px;white-space:nowrap;">${c.birthday?'🎂 '+ctFmtD(c.birthday)+'<br>':''}${c.anniversary?'💍 '+ctFmtD(c.anniversary):''}</td>
-      <td style="white-space:nowrap;">${(isDir()||c.created_by===me.id)?`<button class="mini" onclick="ctForm('${c.id}')">✏️ Edit</button> <button class="mini" style="color:#b3261e;" onclick="ctDel('${c.id}')" title="Delete this contact">🗑</button>`:''}</td></tr>`).join('')
-      || `<tr><td colspan="7" style="color:#555">${ctAll.length?'No contacts match this search or filter.':'No contacts yet — add your first one'+(isDir()?', or press “⇩ Import from ERP”.':'.')}</td></tr>`}
+    ${CB.src==='RETAILER' ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px;align-items:center;font-size:12px;">
+      <span style="color:#555;">Licence:</span>${['',...lics].map((l,i)=>`<button class="chip ${CB.lic===l?'on':''}" onclick="CB.lic=(window.__ctLics||[])[${i}]||'';ctTable()">${l ? esc(l) : 'All'} (${l ? ret.filter(c=>(c.license_cat||'Other')===l).length : ret.length})</button>`).join('')}
+      ${sel({k:'area', l:'— all districts —', o:areas})} ${sel({k:'sm', l:'— all salesmen —', o:sms})} ${sel({k:'dist', l:'— all distributors —', o:dists})}</div>` : ''}
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:0 0 6px;font-size:12px;color:#555;">
+      <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" style="width:auto;" onchange="ctSelAll(this.checked)" ${shown.length && shown.every(c=>CB.sel.has(c.key))?'checked':''}> select all shown</label>
+      <span>${CB.sel.size} selected · ${shown.length} shown · ${waCount} with a WhatsApp number</span>
+      ${CB.sel.size ? `<button class="mini" onclick="ctCampStart(true)">💬 WhatsApp message to the ${CB.sel.size} selected…</button> <button class="mini" onclick="CB.sel=new Set();ctTable()">clear</button>` : ''}
+    </div>
+    <style>.ct-tbl td{vertical-align:top;} .ct-tbl th{font-size:10.5px;}</style>
+    <div class="table-scroll"><table class="mkt-fit ct-tbl"><colgroup><col style="width:3%"><col style="width:22%"><col style="width:11%"><col style="width:10%"><col style="width:14%"><col style="width:16%"><col style="width:10%"><col style="width:7%"><col style="width:7%"></colgroup>
+    <thead><tr><th></th><th>Name</th><th>Phone</th><th>WhatsApp</th><th>Email</th><th>Address</th><th>Group / tags</th><th>Dates</th><th></th></tr></thead><tbody>
+    ${shown.map(c=>`<tr${CB.sel.has(c.key)?' style="background:#f7f5ef;"':''}>
+      <td><input type="checkbox" style="width:auto;margin:0;" ${CB.sel.has(c.key)?'checked':''} onchange="ctSel('${c.key}',this.checked)"></td>
+      <td><b>${esc(c.name)}</b>${c.is_private?' <span title="Private — only you (and the Director) can see this">🔒</span>':''}${c.status && c.status!=='ACTIVE' ? ' <span style="color:#b3261e;font-size:10.5px;">('+esc(c.status.toLowerCase())+')</span>' : ''}
+        ${c.designation ? '<br><span style="font-size:11.5px;color:#555">'+esc(c.designation)+'</span>' : ''}${c.company && c.company!==c.name ? '<br><span style="font-size:11.5px;color:#555">'+esc(c.company)+'</span>' : ''}
+        ${c.source==='RETAILER' ? '<br>'+licPill(c)+(c.license_no?' <span style="font-size:10.5px;color:#777">Lic '+esc(c.license_no)+'</span>':'')+'<br><span style="font-size:10.5px;color:#777">'+[c.area,c.district].filter(Boolean).map(esc).join(', ')+(c.salesman?' · 🧑‍💼 '+esc(c.salesman):'')+(c.distributor?' · 🚚 '+esc(c.distributor):'')+'</span>' : ''}
+        ${c.source==='VENDOR' && c.license_no ? '<br><span style="font-size:10.5px;color:#777">GSTIN '+esc(c.license_no)+'</span>' : ''}${c.source==='OWN' && c.notes ? '<br><span style="font-size:10.5px;color:#777">'+esc(c.notes)+'</span>' : ''}</td>
+      <td style="font-size:12.5px;">${c.phone?'<a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':'—'}${c.phone2?'<br><a href="tel:'+esc(c.phone2)+'">'+esc(c.phone2)+'</a>':''}</td>
+      <td style="font-size:12px;">${c.waNum ? `<a href="${ctWaLink(c.waNum)}" target="_blank" rel="noopener" title="Open a WhatsApp chat with +${c.waNum}" style="text-decoration:none;color:#128c7e;font-weight:600;">💬 +${c.waNum.slice(0,2)} ${c.waNum.slice(2)}</a>${c.waAssumed?'<br><span style="font-size:10px;color:#999" title="No WhatsApp number recorded — the phone number is used">assumed from phone</span>':''}` : '<span style="color:#aaa">—</span>'}</td>
+      <td style="font-size:12px;overflow-wrap:anywhere;">${c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>':'—'}${c.email2?'<br><a href="mailto:'+esc(c.email2)+'">'+esc(c.email2)+'</a>':''}</td>
+      <td style="font-size:11.5px;">${esc(c.address||'')}${c.city?(c.address?', ':'')+esc(c.city):''}</td>
+      <td style="font-size:11.5px;">${pill(srcPill(c), '#444')}${(c.tags||[]).map(t=>' '+pill('🔖 '+esc(t))).join('')}${c.group_name?' '+pill('🔖 '+esc(c.group_name)):''}</td>
+      <td style="font-size:11.5px;white-space:nowrap;">${c.birthday?'🎂 '+ctFmtD(c.birthday)+'<br>':''}${c.anniversary?'💍 '+ctFmtD(c.anniversary):''}</td>
+      <td style="white-space:nowrap;"><button class="mini" onclick="ctForm('${c.key}')">✏️</button>${c.source==='OWN' && (isDir()||c.created_by===me.id) ? ` <button class="mini" style="color:#b3261e;" onclick="ctDel('${c.source_id}')" title="Delete this contact">🗑</button>` : ''}</td></tr>`).join('')
+      || `<tr><td colspan="9" style="color:#555">No contacts match this search or filter.</td></tr>`}
     </tbody></table></div>
-    <p style="font-size:11.5px;color:#666;margin-top:6px;">${shown.length} of ${ctAll.length} contact${ctAll.length===1?'':'s'} shown · 🔒 private contacts are visible only to whoever added them (and the Director).</p>`;
+    <p style="font-size:11.5px;color:#666;margin-top:6px;">${shown.length} of ${L.length} shown · 💬 opens a WhatsApp chat in your WhatsApp app / WhatsApp Web · “assumed from phone” = no WhatsApp number recorded, the mobile number is used · 🔒 private own contacts are visible only to whoever added them (and the Director).</p>`;
 }
-function ctForm(id){
-  const c = id ? ctAll.find(x=>x.id===id) : null;
-  const groups = [...new Set(ctAll.map(x=>x.group_name).filter(Boolean))].sort();
-  const F = $('ct-form');
+function ctSetTag(i){ const g = (window.__ctTags||[])[i]; CB.tag = CB.tag===g ? '' : g; ctTable(); }
+function ctSel(k, on){ if (on) CB.sel.add(k); else CB.sel.delete(k); ctTable(); }
+function ctSelAll(on){ ctFiltered().forEach(c => on ? CB.sel.add(c.key) : CB.sel.delete(c.key)); ctTable(); }
+function ctForm(key){
+  const c = key ? CB.list.find(x=>x.key===key) : null;
+  const tags = [...new Set(CB.list.flatMap(x => [...(x.tags||[]), x.group_name].filter(Boolean)))].sort();
+  const F = $('ct-form'); const erp = c && c.source !== 'OWN';
+  const dl = `<datalist id="cf-groups">${tags.map(g=>`<option value="${esc(g)}">`).join('')}</datalist>`;
+  if (erp){
+    const canM = !!(CB.data && CB.data.can_edit_masters) || (c.source==='RETAILER' && c.salesman_id===me.id) || (c.source==='EMPLOYEE' && c.source_id===me.id);
+    const srcName = { RETAILER:'retailer (recorded by the salesman in the FieldVisit app)', VENDOR:'vendor (Party Master → Vendors)', DISTRIBUTOR:'distributor (Party Master)', EMPLOYEE:'employee (Control Panel)' }[c.source];
+    F.innerHTML = `<div class="card" style="margin:10px 0;max-width:760px;">
+      <h3 style="font-size:15px;">✏️ ${esc(c.name)} <span style="font-size:11.5px;color:#777;font-weight:400;">· ${srcName}</span></h3>
+      <p style="font-size:12px;color:#666;margin:4px 0 8px;">Phone, WhatsApp, address and contact person are the <b>ERP record</b> — saving here updates it${canM ? '' : ' <span style="color:#b3261e">(you do not have rights to change them; the rest is saved in the book)</span>'}. Birthday, anniversary, tags and notes live only in the Contact Book.</p>
+      <div class="row2c"><div><label>Contact person / designation</label><input id="cf-desig" maxlength="80" value="${esc(c.designation||'')}" ${canM?'':'disabled'}></div>
+      <div><label>Phone</label><input id="cf-phone" maxlength="40" value="${esc(c.phone||'')}" ${canM?'':'disabled'}></div></div>
+      <div class="row2c"><div><label>WhatsApp number ${c.waAssumed?'<span style="color:#999;font-weight:400">(none recorded — phone is used)</span>':''}</label><input id="cf-wa" maxlength="20" value="${esc(c.whatsapp||'')}" placeholder="10-digit mobile" ${canM ? '' : (c.wa_from_book || !c.whatsapp ? '' : 'disabled')}></div>
+      <div><label>Email</label><input id="cf-email" maxlength="120" value="${esc(c.email||'')}" ${canM && c.source!=='RETAILER' && c.source!=='EMPLOYEE' ? '' : 'disabled'}></div></div>
+      <label>Address</label><input id="cf-addr" maxlength="240" value="${esc(c.address||'')}" ${canM && c.source!=='EMPLOYEE' ? '' : 'disabled'}>
+      <div class="row2c"><div><label>Tags / groups — comma-separated (e.g. Mumbai bars, Diwali list)</label><input id="cf-tags" maxlength="200" list="cf-groups" value="${esc((c.tags||[]).join(', '))}">${dl}</div>
+      <div><label>Notes</label><input id="cf-notes" maxlength="240" value="${esc(c.notes||'')}"></div></div>
+      <div class="row2c"><div><label>🎂 Birthday</label><input type="date" id="cf-bday" value="${c.birthday||''}"></div><div><label>💍 Anniversary</label><input type="date" id="cf-anniv" value="${c.anniversary||''}"></div></div>
+      <div style="display:flex;gap:8px;margin-top:12px;"><button class="btn gold sm" onclick="ctSaveErp('${c.key}')">Save</button><button class="btn ghost sm" onclick="$('ct-form').innerHTML=''">Cancel</button></div><div id="cf-msg"></div></div>`;
+    F.scrollIntoView({behavior:'smooth'}); return;
+  }
+  const o = c ? c.own : null;
   F.innerHTML = `<div class="card" style="margin:10px 0;max-width:720px;">
-    <h3 style="font-size:15px;">${c?'Edit contact — '+esc(c.full_name):'New contact'}</h3>
-    <div class="row2c"><div><label>Full name *</label><input id="cf-name" maxlength="120" value="${esc(c?c.full_name:'')}"></div>
-    <div><label>Company / firm</label><input id="cf-company" maxlength="120" value="${esc(c?c.company||'':'')}"></div></div>
-    <div class="row2c"><div><label>Designation / role</label><input id="cf-desig" maxlength="80" value="${esc(c?c.designation||'':'')}"></div>
-    <div><label>Category</label><select id="cf-cat"><option value="BUSINESS" ${(!c||c.category==='BUSINESS')?'selected':''}>💼 Business</option><option value="PERSONAL" ${c&&c.category==='PERSONAL'?'selected':''}>🏠 Personal</option></select></div></div>
-    <div class="row2c"><div><label>Phone</label><input id="cf-phone" maxlength="30" value="${esc(c?c.phone||'':'')}"></div>
-    <div><label>Phone 2</label><input id="cf-phone2" maxlength="30" value="${esc(c?c.phone2||'':'')}"></div></div>
-    <div class="row2c"><div><label>Email</label><input id="cf-email" maxlength="120" value="${esc(c?c.email||'':'')}"></div>
-    <div><label>Email 2</label><input id="cf-email2" maxlength="120" value="${esc(c?c.email2||'':'')}"></div></div>
-    <label>Address</label><input id="cf-addr" maxlength="240" value="${esc(c?c.address||'':'')}">
-    <div class="row2c"><div><label>City</label><input id="cf-city" maxlength="60" value="${esc(c?c.city||'':'')}"></div>
-    <div><label>Group — type your own or pick (Vendors, Distributors, Employees, Family…)</label><input id="cf-group" maxlength="40" list="cf-groups" value="${esc(c?c.group_name||'':'')}"><datalist id="cf-groups">${groups.map(g=>`<option value="${esc(g)}">`).join('')}</datalist></div></div>
-    <div class="row2c"><div><label>🎂 Birthday — shows in the reminder panel</label><input type="date" id="cf-bday" value="${c&&c.birthday?c.birthday:''}"></div>
-    <div><label>💍 Anniversary</label><input type="date" id="cf-anniv" value="${c&&c.anniversary?c.anniversary:''}"></div></div>
-    <label>Notes</label><input id="cf-notes" maxlength="240" value="${esc(c?c.notes||'':'')}">
-    <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;"><input type="checkbox" id="cf-priv" ${c&&c.is_private?'checked':''} style="width:auto;"> 🔒 Private — only I can see this contact</label>
+    <h3 style="font-size:15px;">${o?'Edit contact — '+esc(o.full_name):'New contact (your own — not in the ERP masters)'}</h3>
+    <div class="row2c"><div><label>Full name *</label><input id="cf-name" maxlength="120" value="${esc(o?o.full_name:'')}"></div>
+    <div><label>Company / firm</label><input id="cf-company" maxlength="120" value="${esc(o?o.company||'':'')}"></div></div>
+    <div class="row2c"><div><label>Designation / role</label><input id="cf-desig" maxlength="80" value="${esc(o?o.designation||'':'')}"></div>
+    <div><label>Category</label><select id="cf-cat"><option value="BUSINESS" ${(!o||o.category==='BUSINESS')?'selected':''}>💼 Business</option><option value="PERSONAL" ${o&&o.category==='PERSONAL'?'selected':''}>🏠 Personal</option></select></div></div>
+    <div class="row2c"><div><label>Phone</label><input id="cf-phone" maxlength="30" value="${esc(o?o.phone||'':'')}"></div>
+    <div><label>Phone 2</label><input id="cf-phone2" maxlength="30" value="${esc(o?o.phone2||'':'')}"></div></div>
+    <div class="row2c"><div><label>WhatsApp number (if different from the phone)</label><input id="cf-wa" maxlength="20" value="${esc(o?o.whatsapp||'':'')}"></div>
+    <div><label>Email</label><input id="cf-email" maxlength="120" value="${esc(o?o.email||'':'')}"></div></div>
+    <div class="row2c"><div><label>Email 2</label><input id="cf-email2" maxlength="120" value="${esc(o?o.email2||'':'')}"></div>
+    <div><label>City</label><input id="cf-city" maxlength="60" value="${esc(o?o.city||'':'')}"></div></div>
+    <label>Address</label><input id="cf-addr" maxlength="240" value="${esc(o?o.address||'':'')}">
+    <div class="row2c"><div><label>Tags / groups — comma-separated</label><input id="cf-tags" maxlength="200" list="cf-groups" value="${esc([...(o?.tags||[]), o?.group_name].filter(Boolean).join(', '))}">${dl}</div>
+    <div><label>Notes</label><input id="cf-notes" maxlength="240" value="${esc(o?o.notes||'':'')}"></div></div>
+    <div class="row2c"><div><label>🎂 Birthday — shows in the reminder panel</label><input type="date" id="cf-bday" value="${o&&o.birthday?o.birthday:''}"></div>
+    <div><label>💍 Anniversary</label><input type="date" id="cf-anniv" value="${o&&o.anniversary?o.anniversary:''}"></div></div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;"><input type="checkbox" id="cf-priv" ${o&&o.is_private?'checked':''} style="width:auto;"> 🔒 Private — only I can see this contact</label>
     <div style="display:flex;gap:8px;margin-top:12px;">
-      <button class="btn gold sm" onclick="ctSave('${id||''}')">${c?'Save changes':'Add to contact book'}</button>
+      <button class="btn gold sm" onclick="ctSave('${o?o.id:''}')">${o?'Save changes':'Add to contact book'}</button>
       <button class="btn ghost sm" onclick="$('ct-form').innerHTML=''">Cancel</button>
     </div><div id="cf-msg"></div></div>`;
   F.scrollIntoView({behavior:'smooth'});
 }
+const ctTagsOf = s => [...new Set(String(s||'').split(',').map(t=>t.trim()).filter(Boolean))];
+async function ctSaveErp(key){
+  const c = CB.list.find(x=>x.key===key); if (!c) return;
+  const g = id => { const el = $(id); return el && !el.disabled ? el.value.trim() : null; };
+  const extras = { birthday: $('cf-bday').value||null, anniversary: $('cf-anniv').value||null, notes: $('cf-notes').value.trim()||null, tags: ctTagsOf($('cf-tags').value) };
+  const master = {}; const d = g('cf-desig'), p = g('cf-phone'), w = g('cf-wa'), e = g('cf-email'), a = g('cf-addr');
+  if (d != null && d !== (c.designation||'')) master.designation = d; if (p != null && p !== (c.phone||'')) master.phone = p; if (e != null && e !== (c.email||'')) master.email = e; if (a != null && a !== (c.address||'')) master.address = a;
+  const canM = !!(CB.data && CB.data.can_edit_masters) || (c.source==='RETAILER' && c.salesman_id===me.id);
+  if (w != null){ if (canM && w) master.whatsapp = w; else if (w !== (c.whatsapp||'')) extras.whatsapp = w || null; }   // without master rights the WhatsApp number is kept in the book
+  if (!('whatsapp' in extras) && c.wa_from_book) extras.whatsapp = c.whatsapp;
+  const { error } = await db.schema('app').rpc('contact_save', { p_source: c.source, p_source_id: c.source_id, p_name: c.name, p_extras: extras, p_master: Object.keys(master).length ? master : null });
+  if (error){ say('cf-msg','Could not save: '+error.message, false); return; }
+  await ctList();
+}
 async function ctSave(id){
   const name = $('cf-name').value.trim();
   if (!name){ say('cf-msg','The name is required.', false); return; }
+  const tags = ctTagsOf($('cf-tags').value);
   const row = { full_name:name, company:$('cf-company').value.trim()||null, designation:$('cf-desig').value.trim()||null,
-    phone:$('cf-phone').value.trim()||null, phone2:$('cf-phone2').value.trim()||null,
+    phone:$('cf-phone').value.trim()||null, phone2:$('cf-phone2').value.trim()||null, whatsapp:$('cf-wa').value.trim()||null,
     email:$('cf-email').value.trim()||null, email2:$('cf-email2').value.trim()||null,
     address:$('cf-addr').value.trim()||null, city:$('cf-city').value.trim()||null,
-    category:$('cf-cat').value, group_name:$('cf-group').value.trim()||null,
+    category:$('cf-cat').value, group_name:null, tags: tags.length ? tags : null, source:'OWN',
     birthday:$('cf-bday').value||null, anniversary:$('cf-anniv').value||null,
     notes:$('cf-notes').value.trim()||null, is_private:$('cf-priv').checked, updated_at:new Date().toISOString() };
   const C = db.schema('app').from('contacts');
@@ -16975,31 +17068,122 @@ async function ctSave(id){
   await ctList();
 }
 async function ctDel(id){
-  const c = ctAll.find(x=>x.id===id);
-  if (!confirm('Delete '+(c?c.full_name:'this contact')+' from the contact book?')) return;
+  const c = CB.list.find(x=>x.source==='OWN' && x.source_id===id);
+  if (!confirm('Delete '+(c?c.name:'this contact')+' from the contact book?')) return;
   const { error } = await db.schema('app').from('contacts').delete().eq('id', id);
   if (error){ alert('Could not delete: '+error.message); return; }
   ctList();
 }
-async function ctImport(){
-  if (!confirm('Import all vendors, distributors and employees from the ERP into the contact book?\n\nNames already in the book are skipped, so it is safe to run this again any time.')) return;
-  const [vR, pR, uR] = await Promise.all([
-    db.schema('sales').from('vendors').select('*'),
-    db.schema('sales').from('parties').select('*').eq('party_type','DISTRIBUTOR'),
-    db.schema('adm').from('users').select('*').eq('is_active', true)
-  ]);
-  const have = new Set(ctAll.map(c=>c.full_name.trim().toLowerCase()));
-  const rows = [];
-  const push = (name, extra) => { const k=(name||'').trim().toLowerCase(); if(!k||have.has(k)) return; have.add(k); rows.push(Object.assign({ full_name:name.trim(), category:'BUSINESS' }, extra)); };
-  (vR.data||[]).forEach(v=>push(v.name, { company:v.name, phone:v.phone||null, email:v.email||null, designation:v.contact||null, group_name:'Vendors', notes:v.gstin?('GSTIN '+v.gstin):null }));
-  (pR.data||[]).forEach(p=>push(p.name, { company:p.name, phone:p.phone||p.contact_phone||null, email:p.email||null, city:p.city||null, group_name:'Distributors' }));
-  (uR.data||[]).forEach(u=>push(u.full_name, { designation:u.designation||null, email:u.email||null, group_name:'Employees' }));
-  if (!rows.length){ alert('Nothing new to import — everyone is already in the contact book.'); return; }
-  const { error } = await db.schema('app').from('contacts').insert(rows);
-  if (error){ alert('Import failed: '+error.message); return; }
-  alert(rows.length+' contact(s) imported from the ERP (vendors, distributors and employees). Open any of them with Edit to add addresses, birthdays and more.');
-  ctList();
+async function ctImport(){ alert('No import is needed any more — vendors, distributors, retailers and employees are read live from the ERP.'); }
+// ---- contacts file (.vcf) — save the group on the phone, then make a WhatsApp Broadcast list from it
+function ctVcf(list, label){
+  const L = list || ctFiltered().filter(c=>c.waNum || c.phone);
+  if (!L.length){ alert('No contacts with a phone number in this list.'); return; }
+  const prefix = prompt('Prefix to put before each name in the file (so they are easy to find on the phone, e.g. “AS ”). Leave blank for none.', 'AS ');
+  if (prefix === null) return;
+  const vc = L.map(c => { const tel = c.waNum ? '+' + c.waNum : String(c.phone||'').trim();
+    return ['BEGIN:VCARD','VERSION:3.0','N:;' + (prefix||'') + c.name.replace(/[;,]/g,' ') + ';;;','FN:' + (prefix||'') + c.name.replace(/[;,]/g,' '),
+      c.company ? 'ORG:' + c.company.replace(/[;,]/g,' ') : (c.source==='RETAILER' ? 'ORG:' + (c.license_cat||'Retailer') : ''),
+      'TEL;TYPE=CELL:' + tel, c.email ? 'EMAIL:' + c.email : '', (c.address||c.city) ? 'ADR;TYPE=WORK:;;' + [c.address,c.area,c.district||c.city].filter(Boolean).join(', ').replace(/[;]/g,' ') + ';;;;' : '',
+      'NOTE:Aurum ERP · ' + (c.source||'') + (c.salesman ? ' · salesman ' + c.salesman : ''), 'END:VCARD'].filter(Boolean).join('\r\n'); }).join('\r\n') + '\r\n';
+  const blob = new Blob([vc], { type:'text/vcard;charset=utf-8' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'aurum-contacts-' + (label || (CB.src==='ALL' ? 'all' : CB.src.toLowerCase()) + (CB.lic ? '-' + CB.lic.replace(/[^A-Za-z0-9]+/g,'-') : '')) + '-' + calFmt(new Date()) + '.vcf'; a.click();
+  setTimeout(() => alert(L.length + ' contacts in the file.\n\nOn the phone: open the file → Save all contacts → WhatsApp → ⋮ → New broadcast → pick these contacts → send your message and picture once to all.\n\nWhatsApp sends a broadcast only to people who have saved your number; a list can hold up to 256 contacts.'), 300);
 }
+// ---- WhatsApp message to many: compose once, send from your own WhatsApp one by one with a tick-off, or by Broadcast list on the phone
+function ctCampStart(selectedOnly){
+  const L = (selectedOnly || CB.sel.size) ? CB.list.filter(c=>CB.sel.has(c.key)) : ctFiltered();
+  const R = L.filter(c=>c.waNum); const skipped = L.length - R.length;
+  if (!R.length){ alert('None of these contacts has a WhatsApp or mobile number.'); return; }
+  const aud = (CB.sel.size ? CB.sel.size + ' selected' : (CB_SRC[CB.src] + (CB.lic ? ' · ' + CB.lic : '') + (CB.area ? ' · ' + CB.area : '') + (CB.sm ? ' · ' + CB.sm : '') + (CB.dist ? ' · ' + CB.dist : '') + (CB.tag ? ' · 🔖 ' + CB.tag : '') + (ctQ ? ' · “' + ctQ + '”' : ''))).replace(/^[^\w]+/,'');
+  const F = $('ct-camp'); $('ct-form').innerHTML = '';
+  F.innerHTML = `<div class="card" style="margin:10px 0;max-width:860px;border:1px solid #c9b57a;">
+    <h3 style="font-size:15px;margin:0 0 4px;">💬 WhatsApp message to ${R.length} contact${R.length===1?'':'s'} <span style="font-size:11.5px;color:#777;font-weight:400;">· ${esc(aud)}${skipped?' · '+skipped+' skipped (no number)':''}</span></h3>
+    <div class="row2c"><div><label>Title (for your records)</label><input id="wc-title" maxlength="80" placeholder="e.g. Diwali offer to FL-2 shops" value="${esc('Message ' + new Date().toLocaleDateString('en-IN'))}"></div>
+    <div><label>Picture / PDF to send with it (optional)</label><input type="file" id="wc-file" accept="image/jpeg,image/png,image/webp,application/pdf"></div></div>
+    <label>Message — <span style="font-weight:400;color:#777">write {name} where the shop / person's name should go; it is filled in for each recipient</span></label>
+    <textarea id="wc-msg" rows="6" style="width:100%;box-sizing:border-box;font-size:13px;" placeholder="Dear {name},&#10;Greetings from Aurum Spirits…"></textarea>
+    <div style="font-size:11.5px;color:#666;margin:6px 0;">Recipients: ${R.slice(0,12).map(c=>esc(c.name)).join(', ')}${R.length>12?' … and '+(R.length-12)+' more':''}</div>
+    <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;"><button class="btn gold sm" onclick="ctCampSave()">Save &amp; start sending</button><button class="btn ghost sm" onclick="$('ct-camp').innerHTML=''">Cancel</button></div><div id="wc-msg2" style="font-size:12px;"></div></div>`;
+  window.__wcRecip = R.map(c=>({ key:c.key, name:c.name, number:c.waNum, assumed:c.waAssumed, source:c.source, cat:c.license_cat||null }));
+  window.__wcAud = aud; F.scrollIntoView({behavior:'smooth'});
+}
+async function ctCampSave(){
+  const title = $('wc-title').value.trim() || 'Message', msg = $('wc-msg').value, f = $('wc-file').files[0]; const m = $('wc-msg2');
+  if (!msg.trim() && !f){ m.innerHTML = '<span style="color:#b3261e">Type a message or choose a picture.</span>'; return; }
+  m.textContent = 'Saving…';
+  const row = { title, message: msg, audience: window.__wcAud || null, recipients: window.__wcRecip || [] };
+  const ins = await db.schema('app').from('wa_campaigns').insert(row).select('id').single();
+  if (ins.error){ m.innerHTML = '<span style="color:#b3261e">' + esc(ins.error.message) + '</span>'; return; }
+  const id = ins.data.id;
+  if (f){
+    if (f.size > 10*1024*1024){ m.innerHTML = '<span style="color:#b3261e">The file is over 10 MB — WhatsApp pictures are best under 2 MB.</span>'; return; }
+    const path = 'campaigns/' + id + '/' + f.name.replace(/[^A-Za-z0-9._-]+/g,'_');
+    const up = await db.storage.from('contact-media').upload(path, f, { upsert:true });
+    if (up.error){ m.innerHTML = '<span style="color:#b3261e">Saved the message, but the picture could not be stored: ' + esc(up.error.message) + '</span>'; }
+    else await db.schema('app').from('wa_campaigns').update({ image_path: path, image_name: f.name }).eq('id', id);
+  }
+  await ctCampOpen(id);
+}
+async function ctCamps(){
+  const F = $('ct-camp'); $('ct-form').innerHTML = '';
+  const { data: cs } = await db.schema('app').from('wa_campaigns').select('*').order('created_at', { ascending:false }).limit(100); CB.camps = cs || [];
+  const ids = CB.camps.map(c=>c.id); let sends = [];
+  if (ids.length){ const { data: s } = await db.schema('app').from('wa_sends').select('campaign_id, contact_key').in('campaign_id', ids); sends = s || []; }
+  const done = {}; sends.forEach(s => done[s.campaign_id] = (done[s.campaign_id]||0) + 1);
+  F.innerHTML = `<div class="card" style="margin:10px 0;max-width:860px;"><h3 style="font-size:15px;margin:0 0 6px;">📋 WhatsApp messages</h3>
+    <div class="table-scroll"><table><thead><tr><th>Date</th><th>Title</th><th>To</th><th class="amount">Sent / total</th><th></th></tr></thead><tbody>
+    ${CB.camps.map(c => { const n = (c.recipients||[]).length, d = done[c.id]||0; return `<tr><td style="white-space:nowrap">${stDmy(String(c.created_at).slice(0,10))}</td><td><b>${esc(c.title)}</b>${c.image_name?' 🖼':''}<br><span style="font-size:11px;color:#777">${esc(String(c.message||'').slice(0,90))}${String(c.message||'').length>90?'…':''}</span></td><td style="font-size:12px;">${esc(c.audience||'')}</td><td class="amount" style="color:${d>=n?'#1a7f37':'#b3261e'};font-weight:700">${d} / ${n}</td><td style="white-space:nowrap"><button class="mini" onclick="ctCampOpen('${c.id}')">${d>=n?'Open':'▶ Continue'}</button> ${(isDir()||c.created_by===me.id)?`<button class="mini" style="color:#b3261e" onclick="ctCampDel('${c.id}')">🗑</button>`:''}</td></tr>`; }).join('') || '<tr><td colspan="5" style="color:#777">No messages yet — select contacts above and press “WhatsApp message to many…”.</td></tr>'}
+    </tbody></table></div><div style="margin-top:8px;"><button class="btn ghost sm" onclick="$('ct-camp').innerHTML=''">Close</button></div></div>`;
+  F.scrollIntoView({behavior:'smooth'});
+}
+async function ctCampDel(id){ if (!confirm('Delete this message and its sending record?')) return; const { error } = await db.schema('app').from('wa_campaigns').delete().eq('id', id); if (error){ alert(error.message); return; } ctCamps(); }
+function ctCampText(c, r){ return String(c.message||'').replace(/\{name\}/gi, r.name || '').replace(/\{shop\}/gi, r.name || ''); }
+async function ctCampOpen(id){
+  const F = $('ct-camp'); $('ct-form').innerHTML = ''; F.innerHTML = '<p style="color:#555">Loading…</p>';
+  const { data: c, error } = await db.schema('app').from('wa_campaigns').select('*').eq('id', id).single();
+  if (error || !c){ F.innerHTML = `<div class="msg err">${esc(error ? error.message : 'Not found')}</div>`; return; }
+  const { data: s } = await db.schema('app').from('wa_sends').select('contact_key, sent_at').eq('campaign_id', id);
+  const sent = {}; (s||[]).forEach(x => sent[x.contact_key] = x.sent_at); CB.camp = c; CB.sends = sent;
+  let img = null; if (c.image_path){ const { data: u } = await db.storage.from('contact-media').createSignedUrl(c.image_path, 3600); img = u ? u.signedUrl : null; }
+  const R = c.recipients || []; const done = R.filter(r=>sent[r.key]).length;
+  const canShare = !!(navigator.share && navigator.canShare);
+  F.innerHTML = `<div class="card" style="margin:10px 0;max-width:960px;border:1px solid #c9b57a;">
+    <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center;"><h3 style="font-size:15px;margin:0;">💬 ${esc(c.title)} <span style="font-size:11.5px;color:#777;font-weight:400;">· ${esc(c.audience||'')} · ${stDmy(String(c.created_at).slice(0,10))}</span></h3>
+      <span style="font-size:13px;font-weight:700;color:${done>=R.length?'#1a7f37':'#b3261e'}">${done} of ${R.length} sent</span></div>
+    <div style="display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:14px;margin-top:8px;">
+      <div><label>Message</label><pre id="wcp-msg" style="white-space:pre-wrap;font-family:inherit;font-size:12.5px;background:#fbfaf6;border:1px solid #eee;border-radius:8px;padding:8px;margin:0;">${esc(c.message||'')}</pre>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;"><button class="mini" onclick="ctCopy(CB.camp.message)">📋 Copy message</button><button class="mini" onclick="ctCopy(CB.camp.recipients.filter(r=>!CB.sends[r.key]).map(r=>'+'+r.number).join('\\n'))">📋 Copy numbers not yet sent</button><button class="mini" onclick="ctVcf(CB.camp.recipients.map(r=>({ name:r.name, waNum:r.number, phone:'', source:r.source, license_cat:r.cat })), 'message')">⬇ Contacts file (.vcf) for a Broadcast list</button>${canShare && img ? '<button class="mini" onclick="ctCampShare()">📤 Share picture + text (phone)</button>' : ''}</div></div>
+      <div>${img ? `<label>Picture to attach</label><a href="${img}" target="_blank" rel="noopener"><img src="${img}" style="max-width:100%;max-height:200px;border-radius:8px;border:1px solid #eee;"></a><div style="margin-top:4px;"><a class="mini" style="display:inline-block;text-decoration:none;" href="${img}" download="${esc(c.image_name||'picture')}" target="_blank" rel="noopener">⬇ Download picture</a> <span style="font-size:11px;color:#777">then drag or attach it in WhatsApp</span></div>` : '<span style="font-size:12px;color:#777">No picture with this message.</span>'}</div>
+    </div>
+    <div class="msg" style="background:#f3f8ff;border:1px solid #c7dcf5;font-size:12px;margin:10px 0;">
+      <b>How to send</b> · <b>One by one from here:</b> press <b>Send</b> on a row — your WhatsApp (app or WhatsApp Web) opens that chat with the message already typed; attach the picture, press send, come back; the row is ticked and you can stop and continue any day (Messages sent → Continue).
+      <b>All at once:</b> WhatsApp allows a <b>Broadcast list</b> only on the phone — download the contacts file above, save the contacts on your phone, make the Broadcast list in WhatsApp, then send the message and picture once (only people who have saved your number receive a broadcast; 256 per list).
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12px;"><label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="wcp-hide" style="width:auto;" onchange="ctCampOpen('${id}')" ${window.__wcHide?'checked':''}> hide the ones already sent</label>
+      <button class="mini" onclick="ctCampNext()">▶ Send to the next one</button><span style="color:#777">(opens WhatsApp for the first unsent recipient)</span></div>
+    <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:4%"><col style="width:36%"><col style="width:20%"><col style="width:22%"><col style="width:18%"></colgroup><thead><tr><th>#</th><th>Recipient</th><th>WhatsApp</th><th>Status</th><th></th></tr></thead><tbody>
+    ${R.map((r,i) => { const ok = sent[r.key]; if (ok && window.__wcHide) return ''; return `<tr style="${ok?'opacity:.65;':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:12px;">+${r.number}${r.assumed?'<br><span style="font-size:10px;color:#999">assumed from phone</span>':''}</td><td style="font-size:12px;">${ok ? '<span style="color:#1a7f37">✔ sent ' + stDmy(String(ok).slice(0,10)) + '</span>' : '<span style="color:#b3261e">not yet</span>'}</td><td style="white-space:nowrap;"><a class="btn gold sm" style="text-decoration:none;display:inline-block;padding:4px 10px;" href="${ctWaLink(r.number, ctCampText(c, r))}" target="_blank" rel="noopener" onclick="ctMarkSent('${id}','${r.key}')">💬 ${ok?'Send again':'Send'}</a> ${ok?`<button class="mini" onclick="ctUnmark('${id}','${r.key}')" title="Undo the tick">↶</button>`:`<button class="mini" onclick="ctMarkSent('${id}','${r.key}',true)" title="Tick as sent without opening WhatsApp">✔</button>`}</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn ghost sm" onclick="ctCamps()">← All messages</button><button class="btn ghost sm" onclick="$('ct-camp').innerHTML=''">Close</button></div></div>`;
+  F.scrollIntoView({behavior:'smooth'});
+}
+async function ctMarkSent(cid, key, refresh){
+  window.__wcHide = $('wcp-hide') ? $('wcp-hide').checked : window.__wcHide;
+  await db.schema('app').from('wa_sends').upsert({ campaign_id: cid, contact_key: key }, { onConflict: 'campaign_id,contact_key' });
+  CB.sends[key] = new Date().toISOString();
+  if (refresh) ctCampOpen(cid); else setTimeout(() => ctCampOpen(cid), 800);
+}
+async function ctUnmark(cid, key){ window.__wcHide = $('wcp-hide') ? $('wcp-hide').checked : window.__wcHide; await db.schema('app').from('wa_sends').delete().eq('campaign_id', cid).eq('contact_key', key); ctCampOpen(cid); }
+function ctCampNext(){ const c = CB.camp; if (!c) return; const r = (c.recipients||[]).find(x=>!CB.sends[x.key]); if (!r){ alert('Everyone on this list has been sent to.'); return; } window.open(ctWaLink(r.number, ctCampText(c, r)), '_blank', 'noopener'); ctMarkSent(c.id, r.key); }
+async function ctCampShare(){
+  const c = CB.camp; if (!c || !c.image_path) return;
+  try { const { data: u } = await db.storage.from('contact-media').createSignedUrl(c.image_path, 600); const blob = await fetch(u.signedUrl).then(r=>r.blob());
+    const file = new File([blob], c.image_name || 'picture.jpg', { type: blob.type }); const payload = { files:[file], text: c.message || '', title: c.title };
+    if (navigator.canShare && navigator.canShare(payload)) await navigator.share(payload); else await navigator.share({ text: c.message || '', title: c.title });
+  } catch(e){ if (e && e.name !== 'AbortError') alert('Sharing is not available here: ' + (e.message||e)); }
+}
+function ctCopy(t){ navigator.clipboard.writeText(t||'').then(()=>{ const d = document.createElement('div'); d.textContent = 'Copied'; d.style.cssText='position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#1a1a2e;color:#fff;padding:6px 14px;border-radius:8px;z-index:1300;font-size:12px;'; document.body.appendChild(d); setTimeout(()=>d.remove(), 1200); }).catch(()=>prompt('Copy:', t)); }
 
 let notifItems=[];
 function notifBeep(){
