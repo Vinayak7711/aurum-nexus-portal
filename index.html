@@ -16894,7 +16894,18 @@ function ctWaNum(c){
   const p = pick(c.phone) || pick(c.phone2); if (p) return { num:p, assumed:true };
   return { num:null, assumed:false };
 }
-function ctWaLink(num, text){ return 'https://wa.me/' + num + (text ? '?text=' + encodeURIComponent(text) : ''); }
+// v140: open the WhatsApp app on this computer directly (whatsapp://) so the text lands in the typing box every time; or WhatsApp Web, as chosen
+function ctWaMode(){ try { return localStorage.getItem('ct-wa-mode') || 'app'; } catch(e){ return 'app'; } }
+function ctWaSetMode(m){ try { localStorage.setItem('ct-wa-mode', m); } catch(e){} if (CB.camp) ctCampOpen(CB.camp.id); else ctTable(); }
+function ctWaLink(num, text){
+  const q = 'phone=' + num + (text ? '&text=' + encodeURIComponent(text) : '');
+  const m = ctWaMode();
+  if (m === 'web') return 'https://web.whatsapp.com/send?' + q;
+  if (m === 'wame') return 'https://wa.me/' + num + (text ? '?text=' + encodeURIComponent(text) : '');
+  return 'whatsapp://send?' + q;
+}
+function ctWaModeChips(){ const m = ctWaMode(); const c = (k,l,t) => `<button class="chip ${m===k?'on':''}" style="font-size:11px;padding:3px 9px;" onclick="ctWaSetMode('${k}')" title="${t}">${l}</button>`;
+  return `<span style="font-size:11.5px;color:#555;">Open in:</span> ${c('app','WhatsApp app','The WhatsApp app installed on this computer / phone')} ${c('web','WhatsApp Web','web.whatsapp.com in this browser')} ${c('wame','wa.me link','WhatsApp’s own link page (asks which to use)')}`; }
 function ctShape(x){   // one shape for ERP people and own contacts
   const own = x.__own; const c = own ? { key:'OWN:'+x.id, source:'OWN', source_id:x.id, name:x.full_name, company:x.company, designation:x.designation, phone:x.phone, phone2:x.phone2, whatsapp:x.whatsapp, email:x.email, email2:x.email2, address:x.address, city:x.city,
     birthday:x.birthday, anniversary:x.anniversary, notes:x.notes, tags:x.tags||[], group_name:x.group_name, category:x.category, is_private:x.is_private, created_by:x.created_by, own:x }
@@ -16966,6 +16977,7 @@ function ctTable(){
       <label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" style="width:auto;" onchange="ctSelAll(this.checked)" ${shown.length && shown.every(c=>CB.sel.has(c.key))?'checked':''}> select all shown</label>
       <span>${CB.sel.size} selected · ${shown.length} shown · ${waCount} with a WhatsApp number</span>
       ${CB.sel.size ? `<button class="mini" onclick="ctCampStart(true)">💬 WhatsApp message to the ${CB.sel.size} selected…</button> <button class="mini" onclick="CB.sel=new Set();ctTable()">clear</button>` : ''}
+      <span style="margin-left:auto;">${ctWaModeChips()}</span>
     </div>
     <style>.ct-tbl td{vertical-align:top;} .ct-tbl th{font-size:10.5px;}</style>
     <div class="table-scroll"><table class="mkt-fit ct-tbl"><colgroup><col style="width:3%"><col style="width:22%"><col style="width:10%"><col style="width:14%"><col style="width:13%"><col style="width:15%"><col style="width:10%"><col style="width:7%"><col style="width:6%"></colgroup>
@@ -16977,7 +16989,7 @@ function ctTable(){
         ${c.source==='RETAILER' ? '<br>'+licPill(c)+(c.license_no?' <span style="font-size:10.5px;color:#777">Lic '+esc(c.license_no)+'</span>':'')+'<br><span style="font-size:10.5px;color:#777">'+[c.area,c.district].filter(Boolean).map(esc).join(', ')+(c.salesman?' · 🧑‍💼 '+esc(c.salesman):'')+(c.distributor?' · 🚚 '+esc(c.distributor):'')+'</span>' : ''}
         ${c.source==='VENDOR' && c.license_no ? '<br><span style="font-size:10.5px;color:#777">GSTIN '+esc(c.license_no)+'</span>' : ''}${c.source==='OWN' && c.notes ? '<br><span style="font-size:10.5px;color:#777">'+esc(c.notes)+'</span>' : ''}</td>
       <td style="font-size:12.5px;">${c.phone?'<a href="tel:'+esc(c.phone)+'">'+esc(c.phone)+'</a>':'—'}${c.phone2?'<br><a href="tel:'+esc(c.phone2)+'">'+esc(c.phone2)+'</a>':''}</td>
-      <td style="font-size:12px;">${c.waNum ? `<a href="${ctWaLink(c.waNum)}" target="_blank" rel="noopener" title="Open a WhatsApp chat with +${c.waNum}" style="text-decoration:none;color:#128c7e;font-weight:600;white-space:nowrap;">💬 +${c.waNum.slice(0,2)} ${c.waNum.slice(2)}</a>${c.waAssumed?'<br><span style="font-size:10px;color:#999" title="No WhatsApp number recorded — the phone number is used">assumed from phone</span>':''}` : '<span style="color:#aaa">—</span>'}</td>
+      <td style="font-size:12px;">${c.waNum ? `<a href="${ctWaLink(c.waNum)}" ${ctWaMode()==='app'?'':'target="_blank" rel="noopener"'} title="Open a WhatsApp chat with +${c.waNum}" style="text-decoration:none;color:#128c7e;font-weight:600;white-space:nowrap;">💬 +${c.waNum.slice(0,2)} ${c.waNum.slice(2)}</a>${c.waAssumed?'<br><span style="font-size:10px;color:#999" title="No WhatsApp number recorded — the phone number is used">assumed from phone</span>':''}` : '<span style="color:#aaa">—</span>'}</td>
       <td style="font-size:12px;overflow-wrap:anywhere;">${c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>':'—'}${c.email2?'<br><a href="mailto:'+esc(c.email2)+'">'+esc(c.email2)+'</a>':''}</td>
       <td style="font-size:11.5px;">${esc(c.address||'')}${c.city?(c.address?', ':'')+esc(c.city):''}</td>
       <td style="font-size:11.5px;">${pill(srcPill(c), '#444')}${(c.tags||[]).map(t=>' '+pill('🔖 '+esc(t))).join('')}${c.group_name?' '+pill('🔖 '+esc(c.group_name)):''}</td>
@@ -17157,13 +17169,13 @@ async function ctCampOpen(id){
       <div>${img ? `<label>Picture to attach</label><a href="${img}" target="_blank" rel="noopener"><img src="${img}" style="max-width:100%;max-height:200px;border-radius:8px;border:1px solid #eee;"></a><div style="margin-top:4px;"><a class="mini" style="display:inline-block;text-decoration:none;" href="${img}" download="${esc(c.image_name||'picture')}" target="_blank" rel="noopener">⬇ Download picture</a> <span style="font-size:11px;color:#777">then drag or attach it in WhatsApp</span></div>` : '<span style="font-size:12px;color:#777">No picture with this message.</span>'}</div>
     </div>
     <div class="msg" style="background:#f3f8ff;border:1px solid #c7dcf5;font-size:12px;margin:10px 0;">
-      <b>How to send</b> · <b>One by one from here:</b> press <b>Send</b> on a row — your WhatsApp (app or WhatsApp Web) opens that chat with the message already typed; attach the picture, press send, come back; the row is ticked and you can stop and continue any day (Messages sent → Continue).
+      <b>How to send</b> · WhatsApp does not let any website press its send button — only you can, in your own WhatsApp. So: press <b>Send</b> on a row → your WhatsApp opens that chat with the message <b>already typed</b> → attach the picture if any → press ➤ in WhatsApp → come back and press Send on the next row (or “Send to the next one”). Each row is ticked and you can stop and continue any day (Messages sent → Continue). If the text does not appear in WhatsApp's typing box, switch “Open in” above to WhatsApp Web.
       <b>All at once:</b> WhatsApp allows a <b>Broadcast list</b> only on the phone — download the contacts file above, save the contacts on your phone, make the Broadcast list in WhatsApp, then send the message and picture once (only people who have saved your number receive a broadcast; 256 per list).
     </div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12px;"><label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="wcp-hide" style="width:auto;" onchange="ctCampOpen('${id}')" ${window.__wcHide?'checked':''}> hide the ones already sent</label>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12px;">${ctWaModeChips()}<span style="color:#aaa">|</span><label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="wcp-hide" style="width:auto;" onchange="ctCampOpen('${id}')" ${window.__wcHide?'checked':''}> hide the ones already sent</label>
       <button class="mini" onclick="ctCampNext()">▶ Send to the next one</button><span style="color:#777">(opens WhatsApp for the first unsent recipient)</span></div>
     <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:4%"><col style="width:36%"><col style="width:20%"><col style="width:22%"><col style="width:18%"></colgroup><thead><tr><th>#</th><th>Recipient</th><th>WhatsApp</th><th>Status</th><th></th></tr></thead><tbody>
-    ${R.map((r,i) => { const ok = sent[r.key]; if (ok && window.__wcHide) return ''; return `<tr style="${ok?'opacity:.65;':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:12px;">+${r.number}${r.assumed?'<br><span style="font-size:10px;color:#999">assumed from phone</span>':''}</td><td style="font-size:12px;">${ok ? '<span style="color:#1a7f37">✔ sent ' + stDmy(String(ok).slice(0,10)) + '</span>' : '<span style="color:#b3261e">not yet</span>'}</td><td style="white-space:nowrap;"><a class="btn gold sm" style="text-decoration:none;display:inline-block;padding:4px 10px;" href="${ctWaLink(r.number, ctCampText(c, r))}" target="_blank" rel="noopener" onclick="ctMarkSent('${id}','${r.key}')">💬 ${ok?'Send again':'Send'}</a> ${ok?`<button class="mini" onclick="ctUnmark('${id}','${r.key}')" title="Undo the tick">↶</button>`:`<button class="mini" onclick="ctMarkSent('${id}','${r.key}',true)" title="Tick as sent without opening WhatsApp">✔</button>`}</td></tr>`; }).join('')}
+    ${R.map((r,i) => { const ok = sent[r.key]; if (ok && window.__wcHide) return ''; return `<tr style="${ok?'opacity:.65;':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:12px;">+${r.number}${r.assumed?'<br><span style="font-size:10px;color:#999">assumed from phone</span>':''}</td><td style="font-size:12px;">${ok ? '<span style="color:#1a7f37">✔ sent ' + stDmy(String(ok).slice(0,10)) + '</span>' : '<span style="color:#b3261e">not yet</span>'}</td><td style="white-space:nowrap;"><a class="btn gold sm" style="text-decoration:none;display:inline-block;padding:4px 10px;" href="${ctWaLink(r.number, ctCampText(c, r))}" ${ctWaMode()==='app'?'':'target="_blank" rel="noopener"'} onclick="ctMarkSent('${id}','${r.key}')">💬 ${ok?'Send again':'Send'}</a> ${ok?`<button class="mini" onclick="ctUnmark('${id}','${r.key}')" title="Undo the tick">↶</button>`:`<button class="mini" onclick="ctMarkSent('${id}','${r.key}',true)" title="Tick as sent without opening WhatsApp">✔</button>`}</td></tr>`; }).join('')}
     </tbody></table></div>
     <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn ghost sm" onclick="ctCamps()">← All messages</button><button class="btn ghost sm" onclick="$('ct-camp').innerHTML=''">Close</button></div></div>`;
   F.scrollIntoView({behavior:'smooth'});
@@ -17175,7 +17187,7 @@ async function ctMarkSent(cid, key, refresh){
   if (refresh) ctCampOpen(cid); else setTimeout(() => ctCampOpen(cid), 800);
 }
 async function ctUnmark(cid, key){ window.__wcHide = $('wcp-hide') ? $('wcp-hide').checked : window.__wcHide; await db.schema('app').from('wa_sends').delete().eq('campaign_id', cid).eq('contact_key', key); ctCampOpen(cid); }
-function ctCampNext(){ const c = CB.camp; if (!c) return; const r = (c.recipients||[]).find(x=>!CB.sends[x.key]); if (!r){ alert('Everyone on this list has been sent to.'); return; } window.open(ctWaLink(r.number, ctCampText(c, r)), '_blank', 'noopener'); ctMarkSent(c.id, r.key); }
+function ctCampNext(){ const c = CB.camp; if (!c) return; const r = (c.recipients||[]).find(x=>!CB.sends[x.key]); if (!r){ alert('Everyone on this list has been sent to.'); return; } const u = ctWaLink(r.number, ctCampText(c, r)); if (ctWaMode()==='app') location.href = u; else window.open(u, '_blank', 'noopener'); ctMarkSent(c.id, r.key); }
 async function ctCampShare(){
   const c = CB.camp; if (!c || !c.image_path) return;
   try { const { data: u } = await db.storage.from('contact-media').createSignedUrl(c.image_path, 600); const blob = await fetch(u.signedUrl).then(r=>r.blob());
