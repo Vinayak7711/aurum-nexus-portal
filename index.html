@@ -17173,8 +17173,7 @@ async function ctCampOpen(id){
       <b>1.</b> Press <b>Send</b> on a row: WhatsApp Web opens that chat with the message typed in (the text is also copied — if the box is empty, press ⌘V / Ctrl+V).<br>
       <b>2.</b> ${c.image_path ? 'Press <b>🖼 Copy picture</b> above, then ⌘V / Ctrl+V in the chat — the picture appears with the text as its caption.' : 'No picture with this message.'}<br>
       <b>3.</b> Press ➤ in WhatsApp, come back here, press Send on the next row (or “Send to the next one”). Rows are ticked; stop and continue any day from Messages sent.<br>
-      <span style="color:#777">Everyone at once instead: the <b>Broadcast list</b> on your phone (download the contacts file above, save, make the list in WhatsApp, send once).</span>
-      <b>All at once:</b> WhatsApp allows a <b>Broadcast list</b> only on the phone — download the contacts file above, save the contacts on your phone, make the Broadcast list in WhatsApp, then send the message and picture once (only people who have saved your number receive a broadcast; 256 per list).
+      <span style="color:#777">Everyone at once instead: the <b>Broadcast list</b> on your phone — download the contacts file above, save the contacts on the phone, make the list in WhatsApp, send the message and picture once (only people who have saved your number receive a broadcast; 256 per list).</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12px;">${ctWaModeChips()}<span style="color:#aaa">|</span><label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="wcp-hide" style="width:auto;" onchange="ctCampOpen('${id}')" ${window.__wcHide?'checked':''}> hide the ones already sent</label>
       <button class="mini" onclick="ctCampNext()">▶ Send to the next one</button><span style="color:#777">(opens WhatsApp for the first unsent recipient)</span></div>
