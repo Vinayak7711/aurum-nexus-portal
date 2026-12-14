@@ -17157,7 +17157,8 @@ async function ctCampOpen(id){
   if (error || !c){ F.innerHTML = `<div class="msg err">${esc(error ? error.message : 'Not found')}</div>`; return; }
   const { data: s } = await db.schema('app').from('wa_sends').select('contact_key, sent_at').eq('campaign_id', id);
   const sent = {}; (s||[]).forEach(x => sent[x.contact_key] = x.sent_at); CB.camp = c; CB.sends = sent;
-  let img = null; if (c.image_path){ const { data: u } = await db.storage.from('contact-media').createSignedUrl(c.image_path, 3600); img = u ? u.signedUrl : null; }
+  let img = null; CB.campPng = null; if (c.image_path){ const { data: u } = await db.storage.from('contact-media').createSignedUrl(c.image_path, 3600); img = u ? u.signedUrl : null;
+    if (img) CB.campPng = fetch(img).then(r=>r.blob()).then(async b => { if (!/^image\//.test(b.type)) return null; const bm = await createImageBitmap(b); const cv = document.createElement('canvas'); cv.width = bm.width; cv.height = bm.height; cv.getContext('2d').drawImage(bm,0,0); return await new Promise(res => cv.toBlob(res,'image/png')); }).catch(()=>null); }
   const R = c.recipients || []; const done = R.filter(r=>sent[r.key]).length;
   const canShare = !!(navigator.share && navigator.canShare);
   F.innerHTML = `<div class="card" style="margin:10px 0;max-width:960px;border:1px solid #c9b57a;">
@@ -17170,15 +17171,15 @@ async function ctCampOpen(id){
     </div>
     <div class="msg" style="background:#f3f8ff;border:1px solid #c7dcf5;font-size:12px;margin:10px 0;">
       <b>Sending, 3 steps per person</b> — WhatsApp lets only you press its ➤, never a website.<br>
-      <b>1.</b> Press <b>Send</b> on a row: WhatsApp Web opens that chat with the message typed in (the text is also copied — if the box is empty, press ⌘V / Ctrl+V).<br>
-      <b>2.</b> ${c.image_path ? 'Press <b>🖼 Copy picture</b> above, then ⌘V / Ctrl+V in the chat — the picture appears with the text as its caption.' : 'No picture with this message.'}<br>
-      <b>3.</b> Press ➤ in WhatsApp, come back here, press Send on the next row (or “Send to the next one”). Rows are ticked; stop and continue any day from Messages sent.<br>
+      <b>1.</b> Press <b>Send</b> on a row → WhatsApp opens that chat with the message typed in${c.image_path ? ', and the <b>picture is placed on your clipboard</b>' : ''}.<br>
+      <b>2.</b> ${c.image_path ? 'Click in the chat and press <b>⌘V</b> (Mac) / <b>Ctrl+V</b> — the picture appears with your text as its caption.' : 'If the typing box is empty, press ⌘V / Ctrl+V (the text is on your clipboard too).'}<br>
+      <b>3.</b> Press ➤ in WhatsApp, come back, press Send on the next row (or “Send to the next one”). Rows are ticked; stop and continue any day from Messages sent.<br>
       <span style="color:#777">Everyone at once instead: the <b>Broadcast list</b> on your phone — download the contacts file above, save the contacts on the phone, make the list in WhatsApp, send the message and picture once (only people who have saved your number receive a broadcast; 256 per list).</span>
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px;font-size:12px;">${ctWaModeChips()}<span style="color:#aaa">|</span><label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="wcp-hide" style="width:auto;" onchange="ctCampOpen('${id}')" ${window.__wcHide?'checked':''}> hide the ones already sent</label>
       <button class="mini" onclick="ctCampNext()">▶ Send to the next one</button><span style="color:#777">(opens WhatsApp for the first unsent recipient)</span></div>
     <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:4%"><col style="width:36%"><col style="width:20%"><col style="width:22%"><col style="width:18%"></colgroup><thead><tr><th>#</th><th>Recipient</th><th>WhatsApp</th><th>Status</th><th></th></tr></thead><tbody>
-    ${R.map((r,i) => { const ok = sent[r.key]; if (ok && window.__wcHide) return ''; return `<tr style="${ok?'opacity:.65;':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:12px;">+${r.number}${r.assumed?'<br><span style="font-size:10px;color:#999">assumed from phone</span>':''}</td><td style="font-size:12px;">${ok ? '<span style="color:#1a7f37">✔ sent ' + stDmy(String(ok).slice(0,10)) + '</span>' : '<span style="color:#b3261e">not yet</span>'}</td><td style="white-space:nowrap;"><a class="btn gold sm" style="text-decoration:none;display:inline-block;padding:4px 10px;" href="${ctWaLink(r.number, ctCampText(c, r))}" ${ctWaMode()==='app'?'':'target="_blank" rel="noopener"'} onclick="ctCopyText(ctCampText(CB.camp, CB.camp.recipients[${i}]));ctMarkSent('${id}','${r.key}')">💬 ${ok?'Send again':'Send'}</a> ${ok?`<button class="mini" onclick="ctUnmark('${id}','${r.key}')" title="Undo the tick">↶</button>`:`<button class="mini" onclick="ctMarkSent('${id}','${r.key}',true)" title="Tick as sent without opening WhatsApp">✔</button>`}</td></tr>`; }).join('')}
+    ${R.map((r,i) => { const ok = sent[r.key]; if (ok && window.__wcHide) return ''; return `<tr style="${ok?'opacity:.65;':''}"><td>${i+1}</td><td><b>${esc(r.name)}</b>${r.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(r.cat)+'</span>':''}</td><td style="font-size:12px;">+${r.number}${r.assumed?'<br><span style="font-size:10px;color:#999">assumed from phone</span>':''}</td><td style="font-size:12px;">${ok ? '<span style="color:#1a7f37">✔ sent ' + stDmy(String(ok).slice(0,10)) + '</span>' : '<span style="color:#b3261e">not yet</span>'}</td><td style="white-space:nowrap;"><a class="btn gold sm" style="text-decoration:none;display:inline-block;padding:4px 10px;" href="${ctWaLink(r.number, ctCampText(c, r))}" ${ctWaMode()==='app'?'':'target="_blank" rel="noopener"'} onclick="ctSendPrep(${i});ctMarkSent('${id}','${r.key}')">💬 ${ok?'Send again':'Send'}</a> ${ok?`<button class="mini" onclick="ctUnmark('${id}','${r.key}')" title="Undo the tick">↶</button>`:`<button class="mini" onclick="ctMarkSent('${id}','${r.key}',true)" title="Tick as sent without opening WhatsApp">✔</button>`}</td></tr>`; }).join('')}
     </tbody></table></div>
     <div style="display:flex;gap:8px;margin-top:10px;"><button class="btn ghost sm" onclick="ctCamps()">← All messages</button><button class="btn ghost sm" onclick="$('ct-camp').innerHTML=''">Close</button></div></div>`;
   F.scrollIntoView({behavior:'smooth'});
@@ -17190,8 +17191,17 @@ async function ctMarkSent(cid, key, refresh){
   if (refresh) ctCampOpen(cid); else setTimeout(() => ctCampOpen(cid), 800);
 }
 async function ctUnmark(cid, key){ window.__wcHide = $('wcp-hide') ? $('wcp-hide').checked : window.__wcHide; await db.schema('app').from('wa_sends').delete().eq('campaign_id', cid).eq('contact_key', key); ctCampOpen(cid); }
-function ctCampNext(){ const c = CB.camp; if (!c) return; const r = (c.recipients||[]).find(x=>!CB.sends[x.key]); if (!r){ alert('Everyone on this list has been sent to.'); return; } const u = ctWaLink(r.number, ctCampText(c, r)); ctCopyText(ctCampText(c, r)); if (ctWaMode()==='app') location.href = u; else window.open(u, '_blank', 'noopener'); ctMarkSent(c.id, r.key); }
+function ctCampNext(){ const c = CB.camp; if (!c) return; const r = (c.recipients||[]).find(x=>!CB.sends[x.key]); if (!r){ alert('Everyone on this list has been sent to.'); return; } const u = ctWaLink(r.number, ctCampText(c, r)); ctSendPrep((c.recipients||[]).indexOf(r)); if (ctWaMode()==='app') location.href = u; else window.open(u, '_blank', 'noopener'); ctMarkSent(c.id, r.key); }
 function ctCopyText(t){ try { navigator.clipboard.writeText(t||''); } catch(e){} }
+// called inside the Send click: with a picture, the picture goes to the clipboard (one ⌘V / Ctrl+V in the chat attaches it, the typed text becomes its caption); without, the text does
+function ctSendPrep(i){
+  const c = CB.camp; if (!c) return; const r = (c.recipients||[])[i];
+  if (CB.campPng && navigator.clipboard && window.ClipboardItem){
+    try { navigator.clipboard.write([new ClipboardItem({ 'image/png': CB.campPng.then(b => b || new Blob([ctCampText(c, r)], { type:'text/plain' })) })]).then(() => ctFlash('Picture copied — in the WhatsApp chat press ⌘V / Ctrl+V, then ➤'), () => ctCopyText(ctCampText(c, r))); return; } catch(e){}
+  }
+  ctCopyText(ctCampText(c, r));
+}
+function ctFlash(t){ const d = document.createElement('div'); d.textContent = t; d.style.cssText='position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#128c7e;color:#fff;padding:10px 18px;border-radius:10px;z-index:1300;font-size:13px;font-weight:600;box-shadow:0 8px 24px rgba(0,0,0,.3);'; document.body.appendChild(d); setTimeout(()=>d.remove(), 3500); }
 // the picture → clipboard as PNG, so ⌘V / Ctrl+V in the WhatsApp chat pastes it (a PDF cannot be pasted — it is downloaded instead)
 async function ctCopyPic(){
   const c = CB.camp; if (!c || !c.image_path) return; const btn = $('wcp-copypic'); if (btn) btn.textContent = '…';
