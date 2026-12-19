@@ -8440,7 +8440,7 @@ async function incomingRmHtml(afterJs, opts){
   const placed = all.filter(r => r.status === 'PLACED');
   const q = v => { const n = Number(v||0); return Number.isInteger(n) ? n : n.toFixed(2); };
   const recvBtn = r => canRecvRm() ? `<button class="mini" style="font-weight:700;color:#0b57d0" onclick="poReceiveForm('${r.id}','${esc(r.po_no)}', ${esc(JSON.stringify(afterJs||''))})">Receive…</button>` : '';
-  const row = r => `<tr><td><b>${esc(r.po_no)}</b>${r.bill_to_mmc?'<br><span style="background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;">→ MMC</span>':''}${catPill(r)}</td>` +
+  const row = r => `<tr><td><b>${esc(r.po_no)}</b>${r.bill_to_mmc?'<br><span style="background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;">→ MMC</span>':(r.deliver_to_mmc?'<br>'+`<span style="display:inline-block;white-space:nowrap;background:#1a7f37;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;" title="Bill to Aurum, deliver to MMC — vendor bills Aurum (paid from Accounting as usual); the material is delivered at MMC">→ MMC · bill Aurum</span>`:'')}${catPill(r)}</td>` +
     `<td>${esc(r.vendor_name||'—')}</td>` +
     `<td style="white-space:nowrap">${r.last_dispatch_date || (r.dispatched_at ? String(r.dispatched_at).slice(0,10) : '—')}${r.dispatch_refs?'<br><span style="font-size:11px;color:#777">'+esc(r.dispatch_refs)+'</span>':''}</td>` +
     `<td class="amount">${q(r.ordered_qty)}</td>` +
@@ -8517,8 +8517,8 @@ async function purchaseTab(t){
     const pos = (allPos||[]).filter(p => p.status !== 'RECEIVED' && p.status !== 'CANCELLED');
     let mmcBy = {}, termsBy = {}, catBy = {};
     if ((pos||[]).length){
-      try { const { data: fl } = await G.from('purchase_orders').select('id, bill_to_mmc, payment_terms, category').in('id', pos.map(p=>p.id));
-            (fl||[]).forEach(f => { mmcBy[f.id] = f.bill_to_mmc; if (f.payment_terms) termsBy[f.id] = f.payment_terms; catBy[f.id] = f.category || 'RM'; }); } catch(e){ /* badge optional */ }
+      try { const { data: fl } = await G.from('purchase_orders').select('id, bill_to_mmc, deliver_to_mmc, payment_terms, category').in('id', pos.map(p=>p.id));
+            (fl||[]).forEach(f => { mmcBy[f.id] = f.bill_to_mmc ? 'BILL' : (f.deliver_to_mmc ? 'DELIVER' : false); if (f.payment_terms) termsBy[f.id] = f.payment_terms; catBy[f.id] = f.category || 'RM'; }); } catch(e){ /* badge optional */ }
     }
     const posShown = window.poCatFilter ? pos.filter(p => (catBy[p.id]||'RM') === window.poCatFilter) : pos;
     let incBy = {};
@@ -8543,7 +8543,7 @@ async function purchaseTab(t){
         <option value="EXPENSE" ${window.poCatFilter==='EXPENSE'?'selected':''}>Expenses only</option>
         <option value="OTHER" ${window.poCatFilter==='OTHER'?'selected':''}>Other only</option></select>${(isDir()||canFinEdit())?` <button class="mini" style="margin-left:10px;" onclick="poRecheckStatus()" title="Re-read ordered vs received on every open order and close the ones fully received (v105 — statuses now also follow automatically)">↻ Re-check statuses</button> <span id="po-recheck-msg" style="font-size:12px;"></span>`:''}</div>
       <div class="table-scroll"><table><thead><tr><th>PO</th><th>Vendor</th><th>Date</th><th>Expected</th><th>Qty (ordered / dispatched / received)</th>${canPurView()?'<th class="amount">Value ₹ <span style="font-weight:normal;font-size:10px;color:#999">(incl. tax)</span></th>':''}<th>Status</th><th></th></tr></thead><tbody>
-      ${posShown.map(p=>`<tr><td><b>${esc(p.po_no)}</b>${mmcBy[p.id]?' <span style="background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10.5px;font-weight:600;" title="Vendor bills & delivers directly to MMC — material belongs to Aurum">→ MMC</span>':''}<br>${poCatTag(p.id, catBy[p.id])}</td><td>${esc(p.vendor_name||'—')}${termsBy[p.id]?'<br><span style="font-size:11px;color:#7a6a4a;" title="Payment terms">💳 '+esc(termsBy[p.id].slice(0,70))+'</span>':''}</td><td>${p.order_date}</td><td>${p.expected_date||'—'}</td>` +
+      ${posShown.map(p=>`<tr><td><b>${esc(p.po_no)}</b>${mmcBy[p.id]==='BILL'?' <span style="background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10.5px;font-weight:600;" title="Vendor bills & delivers directly to MMC — material belongs to Aurum">→ MMC</span>':(mmcBy[p.id]==='DELIVER'?' '+`<span style="display:inline-block;white-space:nowrap;background:#1a7f37;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;" title="Bill to Aurum, deliver to MMC — vendor bills Aurum (paid from Accounting as usual); the material is delivered at MMC">→ MMC · bill Aurum</span>`:'')}<br>${poCatTag(p.id, catBy[p.id])}</td><td>${esc(p.vendor_name||'—')}${termsBy[p.id]?'<br><span style="font-size:11px;color:#7a6a4a;" title="Payment terms">💳 '+esc(termsBy[p.id].slice(0,70))+'</span>':''}</td><td>${p.order_date}</td><td>${p.expected_date||'—'}</td>` +
         `<td style="white-space:nowrap">${Number(p.ordered_qty)} / <span style="color:#0b57d0" title="Dispatched by vendor">${Number((incBy[p.id]||{}).dispatched_qty ?? (p.status==='PLACED'?0:p.ordered_qty))}</span> / ${Number(p.received_qty)}${Number((incBy[p.id]||{}).awaiting_dispatch_qty||0)>0 && p.status!=='PLACED' ? `<br><span style="font-size:11px;color:#b3261e">${Number(incBy[p.id].awaiting_dispatch_qty)} pending at vendor</span>` : ''}</td>` +
         (canPurView() ? `<td class="amount">${amounts[p.id]!=null?inr(amounts[p.id]):'—'}</td>` : '') +
         `<td><span style="color:${PO_COL[p.status]||'#333'};font-weight:600">${PO_LABEL[p.status]||p.status}</span></td>` +
@@ -8607,7 +8607,8 @@ async function purchaseTab(t){
         <label>Expense head * <span style="color:#999;font-weight:normal;font-size:11px;">— as in Accounting → Expenses; payments against this order are booked here</span></label>
         <select id="po-exphead">${vnHeadOpts((window.__poHead||{}).exphead || '')}</select>
       </div>
-      <div class="switch" style="margin:10px 0;"><input type="checkbox" id="po-billmmc"><span>Vendor bills &amp; delivers <b>directly to MMC</b> — material still belongs to Aurum; on receipt the stock is taken into the <b>company store</b> as usual</span></div>
+      <div class="switch" style="margin:10px 0 4px;"><input type="checkbox" id="po-billmmc" onchange="if(this.checked&&$('po-delmmc'))$('po-delmmc').checked=false"><span>Vendor <b>bills &amp; delivers directly to MMC</b> — MMC pays the vendor and you settle MMC (MMC accounts); material still belongs to Aurum</span></div>
+      <div class="switch" style="margin:0 0 10px;"><input type="checkbox" id="po-delmmc" onchange="if(this.checked&&$('po-billmmc'))$('po-billmmc').checked=false"><span><b>Bill to Aurum, deliver to MMC</b> — the vendor bills Aurum and is paid from Accounting as usual (Vendor dues); the material is delivered at MMC and is booked straight into <b>At MMC (custody)</b> on receipt</span></div>
       ${poLinkReqs.length > 1
         ? `<label>Fulfils material requests (${poLinkReqs.length}, clubbed into this one order)</label>
            <div style="font-size:13px;padding:8px 10px;border:1px solid #e5e0d0;border-radius:8px;background:#fdf9ee;">${clubbed.map(r=>`<b>${esc(r.req_no)}</b>${r.needed_by?' <span style="color:#777;">· needed by '+r.needed_by+'</span>':''}`).join(' &nbsp;·&nbsp; ')}
@@ -8747,7 +8748,7 @@ async function purchaseTab(t){
       excessHtml = `<h4 class="sec" style="margin-top:16px;">📦 Excess received from vendor${(xs||[]).length ? ' <span style="font-weight:normal;font-size:12px;color:#777">· ' + xs.length + ' receipt(s) · ₹ ' + inr(xTot) + ' at PO rate</span>' : ''}</h4>
         <p style="font-size:12px;color:#555;margin:4px 0 8px;">Material the vendor sent <b>over and above the purchase order</b>. The whole quantity is in stock (store, or MMC custody for a → MMC order); only the part above the order is listed here. The vendor's bill stays as per the PO — if the excess is to be paid for, correct the order quantity in <b>PO history → ✏️ Edit</b>; if it is to go back, raise a return with the vendor.</p>
         <div class="table-scroll"><table class="fit"><colgroup><col style="width:9%"><col style="width:11%"><col style="width:15%"><col style="width:22%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:9%"><col style="width:10%"></colgroup><thead><tr><th>Date</th><th>PO</th><th>Vendor</th><th>Material</th><th class="amount">Ordered</th><th class="amount">Received (this lot)</th><th class="amount">Excess</th><th class="amount">Excess value ₹ (PO rate)</th><th>Challan / Invoice</th></tr></thead><tbody>
-        ${(xs||[]).map(x => `<tr style="background:#fff8ee;"><td>${esc(x.received_on||'')}</td><td><b>${esc(x.po_no||'')}</b>${x.bill_to_mmc?'<br><span style="background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;">→ MMC</span>':''}</td><td>${esc(x.vendor_name||'—')}</td><td><b>${esc(x.item_code||'')}</b> <span style="color:#555;font-size:11px;">${esc(x.item_name||'')}</span> <span style="color:#999;font-size:10.5px;">${esc(x.unit||'')}</span></td><td class="amount">${qx(x.ordered_qty)}</td><td class="amount">${qx(x.received_qty)}</td><td class="amount" style="font-weight:700;color:#b26a00;">+${qx(x.excess_qty)}</td><td class="amount">${x.rate_per_unit!=null?inr(Number(x.excess_qty||0)*Number(x.rate_per_unit||0)):'—'}</td><td style="font-size:11px;">${esc(x.challan_no||'—')}${x.invoice_no?'<br>Inv: '+esc(x.invoice_no):''}</td></tr>`).join('') || '<tr><td colspan="9" style="color:#777">No excess received so far — every receipt has been within its purchase order.</td></tr>'}
+        ${(xs||[]).map(x => `<tr style="background:#fff8ee;"><td>${esc(x.received_on||'')}</td><td><b>${esc(x.po_no||'')}</b>${x.bill_to_mmc?'<br><span style="background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;">→ MMC</span>':(x.deliver_to_mmc?'<br>'+`<span style="display:inline-block;white-space:nowrap;background:#1a7f37;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;" title="Bill to Aurum, deliver to MMC — vendor bills Aurum (paid from Accounting as usual); the material is delivered at MMC">→ MMC · bill Aurum</span>`:'')}</td><td>${esc(x.vendor_name||'—')}</td><td><b>${esc(x.item_code||'')}</b> <span style="color:#555;font-size:11px;">${esc(x.item_name||'')}</span> <span style="color:#999;font-size:10.5px;">${esc(x.unit||'')}</span></td><td class="amount">${qx(x.ordered_qty)}</td><td class="amount">${qx(x.received_qty)}</td><td class="amount" style="font-weight:700;color:#b26a00;">+${qx(x.excess_qty)}</td><td class="amount">${x.rate_per_unit!=null?inr(Number(x.excess_qty||0)*Number(x.rate_per_unit||0)):'—'}</td><td style="font-size:11px;">${esc(x.challan_no||'—')}${x.invoice_no?'<br>Inv: '+esc(x.invoice_no):''}</td></tr>`).join('') || '<tr><td colspan="9" style="color:#777">No excess received so far — every receipt has been within its purchase order.</td></tr>'}
         </tbody></table></div>`; } catch(e){ excessHtml = ''; }
     B.innerHTML = incoming + `<div id="po-recv"></div><div id="po-msg"></div>${excessHtml}${orphHtml}
       <h4 class="sec">Receipts recorded &amp; quality inspections</h4>
@@ -8933,7 +8934,7 @@ async function poHistRunInner(){
   // party filter + received-on dates come from the base table
   const meta = {};
   if (rows.length){
-    try { const { data: fl } = await G.from('purchase_orders').select('id, vendor_id, received_at, bill_to_mmc, payment_terms, category').in('id', rows.map(p=>p.id));
+    try { const { data: fl } = await G.from('purchase_orders').select('id, vendor_id, received_at, bill_to_mmc, deliver_to_mmc, payment_terms, category').in('id', rows.map(p=>p.id));
           (fl||[]).forEach(f => meta[f.id] = f); } catch(e){ /* optional */ }
   }
   // dispatched / awaiting quantities (own copy — the open-orders tab keeps its own)
@@ -8970,7 +8971,7 @@ async function poHistRunInner(){
     </div>
     <div class="table-scroll"><table class="fit" id="po-hist-table">${canPurView()?'<colgroup><col style="width:13%"><col style="width:18%"><col style="width:9%"><col style="width:9%"><col style="width:15%"><col style="width:10%"><col style="width:9%"><col style="width:17%"></colgroup>':'<colgroup><col style="width:14%"><col style="width:22%"><col style="width:10%"><col style="width:10%"><col style="width:17%"><col style="width:10%"><col style="width:17%"></colgroup>'}<thead><tr><th>PO</th><th>Party</th><th>Order date</th><th>Received on</th><th>Qty (ordered / dispatched / received)</th>${canPurView()?'<th class="amount">Value ₹ <span style="font-weight:normal;font-size:10px;color:#999">(incl. tax)</span></th>':''}<th>Status</th><th></th></tr></thead><tbody>
     ${rows.map(p=>{const mt=meta[p.id]||{};
-      return `<tr><td><b style="white-space:nowrap">${esc(p.po_no)}</b>${mt.bill_to_mmc?'<br><span style="display:inline-block;white-space:nowrap;background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10.5px;font-weight:600;" title="Vendor billed & delivered directly to MMC — material belongs to Aurum">→ MMC</span>':''}<br>${poCatTag(p.id, mt.category, 'hist')}</td>` +
+      return `<tr><td><b style="white-space:nowrap">${esc(p.po_no)}</b>${mt.bill_to_mmc?'<br><span style="display:inline-block;white-space:nowrap;background:#0b57d0;color:#fff;border-radius:4px;padding:1px 6px;font-size:10.5px;font-weight:600;" title="Vendor billed & delivered directly to MMC — material belongs to Aurum">→ MMC</span>':(mt.deliver_to_mmc?'<br>'+`<span style="display:inline-block;white-space:nowrap;background:#1a7f37;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:600;" title="Bill to Aurum, deliver to MMC — vendor bills Aurum (paid from Accounting as usual); the material is delivered at MMC">→ MMC · bill Aurum</span>`:'')}<br>${poCatTag(p.id, mt.category, 'hist')}</td>` +
         `<td>${esc(p.vendor_name||'—')}${mt.payment_terms?'<br><span style="font-size:11px;color:#7a6a4a;" title="Payment terms">💳 '+esc(String(mt.payment_terms).slice(0,70))+'</span>':''}</td><td>${p.order_date}</td><td>${mt.received_at?String(mt.received_at).slice(0,10):'—'}</td>` +
         `<td style="white-space:nowrap">${Number(p.ordered_qty)} / <span style="color:#0b57d0" title="Dispatched by vendor">${Number((incBy[p.id]||{}).dispatched_qty ?? (p.status==='PLACED'?0:p.ordered_qty))}</span> / ${Number(p.received_qty)}${Number((incBy[p.id]||{}).awaiting_dispatch_qty||0)>0 && p.status!=='PLACED' ? `<br><span style="font-size:11px;color:#b3261e">${Number(incBy[p.id].awaiting_dispatch_qty)} pending at vendor</span>` : ''}</td>` +
         (canPurView()?`<td class="amount">${amounts[p.id]!=null?inr(amounts[p.id]):'—'}</td>`:'') +
@@ -9030,7 +9031,7 @@ async function poView(id){
     ['Expected delivery', p.expected_date||'—'],
     (po && po.received_at) ? ['Received on', String(po.received_at).slice(0,10)] : null,
     ['Purchase for', CATL[(po&&po.category)||'RM']||esc((po&&po.category)||'RM')],
-    (po && po.bill_to_mmc) ? ['Delivery', 'Vendor bills &amp; delivers directly to MMC — stock still enters the company store'] : null,
+    (po && po.bill_to_mmc) ? ['Delivery', 'Vendor bills &amp; delivers directly to MMC — stock still enters the company store'] : (po && po.deliver_to_mmc) ? ['Delivery', '<b>Bill to Aurum, deliver to MMC</b> — the vendor is paid by Aurum from Accounting (Vendor dues); the material is delivered at MMC and booked into At MMC (custody) on receipt'] : null,
     ['Qty ordered / received', Number(p.ordered_qty||0)+' / '+Number(p.received_qty||0)],
     ['Items', lineHtml],
     (canPurView() && anyMargin) ? ['Margin scheme summary',
@@ -9107,7 +9108,7 @@ async function poPrint(id){
       <tr><th>Order date</th><td>${po.order_date}</td></tr>
       ${po.expected_date?`<tr><th>Expected delivery</th><td>${po.expected_date}</td></tr>`:''}
       ${po.category&&po.category!=='RM'&&typeof PO_CAT_LBL!=='undefined'?`<tr><th>Order type</th><td>${esc(PO_CAT_LBL[po.category]||po.category)}${po.category==='EXPENSE'?' — booked under <b>'+esc(po.expense_head||'(expense head not set)')+'</b> in Accounting → Expenses':''}</td></tr>`:''}
-      <tr><th>Deliver / bill to</th><td>${po.bill_to_mmc?'Directly to MMC — material belongs to Aurum Spirits India Limited':'Aurum Spirits India Limited — company store'}</td></tr>
+      <tr><th>Deliver / bill to</th><td>${po.bill_to_mmc?'Directly to MMC — material belongs to Aurum Spirits India Limited':(po.deliver_to_mmc?'Bill to Aurum Spirits India Limited · deliver to MMC (material belongs to Aurum Spirits India Limited)':'Aurum Spirits India Limited — company store')}</td></tr>
     </table>
     <h2 style="margin-top:14px;">Vendor</h2>
     <table>
@@ -9266,6 +9267,9 @@ async function poPlace(){
   if ($('po-billmmc') && $('po-billmmc').checked && data){
     const { error: mErr } = await db.schema('mfg').rpc('po_set_bill_mmc', { p_po: data, p_flag: true });
     if (mErr){ say('pon-msg','PO created, but the direct-to-MMC flag could not be set: '+mErr.message,false); return; }
+  } else if ($('po-delmmc') && $('po-delmmc').checked && data){   // v143: bill to Aurum, deliver to MMC
+    const { error: dErr } = await db.schema('mfg').rpc('po_set_deliver_mmc', { p_po: data, p_flag: true });
+    if (dErr){ say('pon-msg','PO created, but the deliver-to-MMC flag could not be set: '+dErr.message,false); return; }
   }
   const taxes = poLines.filter(l=>l.tax_type && l.tax_type!=='NONE' && Number(l.tax_rate)>0)
                        .map(l=>({ rm_item_id: l.rm_item_id, tax_type: l.tax_type, tax_rate: Number(l.tax_rate),
@@ -9337,15 +9341,16 @@ async function poReceiveForm(id, poNo, afterJs){
   const anyDispatchRows = (lst||[]).some(l => Number(l.dispatched_qty) > 0 && Number(l.dispatched_qty) < Number(l.ordered_qty)) || (lst||[]).some(l => Number(l.awaiting_dispatch_qty) > 0);
   const { data: dsp } = await G.from('po_dispatches').select('dispatch_date, ref_no, remarks, qty, rm_item_id').eq('po_id', id).order('dispatch_date');
   const qf = v => { const n = Number(v||0); return Number.isInteger(n) ? n : n.toFixed(2); };
-  let mmcPO = false, reqPO = false;
-  try { const { data: pr } = await G.from('purchase_orders').select('bill_to_mmc').eq('id', id).maybeSingle(); mmcPO = !!(pr && pr.bill_to_mmc); } catch(e){}
+  let mmcPO = false, reqPO = false, delPO = false;
+  try { const { data: pr } = await G.from('purchase_orders').select('bill_to_mmc, deliver_to_mmc').eq('id', id).maybeSingle(); mmcPO = !!(pr && pr.bill_to_mmc); delPO = !!(pr && pr.deliver_to_mmc); } catch(e){}
   try { const { data: rq } = await G.from('rm_requests').select('id').eq('po_id', id).limit(1); reqPO = !!(rq && rq.length); } catch(e){}
-  const toMMC = mmcPO || reqPO;
+  const toMMC = mmcPO || reqPO || delPO;
   const recdBy = {}; (recd||[]).forEach(r => recdBy[r.rm_item_id] = (recdBy[r.rm_item_id]||0) + Number(r.qty));
   $('po-recv').innerHTML = `
     <h4 class="sec" style="margin-top:16px;">Receive against ${esc(poNo)}</h4>
     ${mmcPO ? '<div class="msg ok" style="margin:6px 0;">This PO is billed &amp; delivered <b>directly to MMC</b> — so “Received at” below is preset to MMC. The material remains Aurum property; it will show under <b>At MMC (custody)</b>.</div>' : ''}
-    ${!mmcPO && reqPO ? '<div class="msg ok" style="margin:6px 0;">This PO fulfils a <b>production material request</b> — so “Received at” below is preset to <b>MMC</b>: on recording, the request closes and the stock lands under <b>At MMC (custody)</b> for production. Change it to the company store if the material actually stayed with the office.</div>' : ''}
+    ${delPO && !mmcPO ? '<div class="msg ok" style="margin:6px 0;">This PO is <b>billed to Aurum, delivered to MMC</b> — so “Received at” below is preset to MMC. The vendor is paid by Aurum from Accounting as usual; the material will show under <b>At MMC (custody)</b>.</div>' : ''}
+    ${!mmcPO && !delPO && reqPO ? '<div class="msg ok" style="margin:6px 0;">This PO fulfils a <b>production material request</b> — so “Received at” below is preset to <b>MMC</b>: on recording, the request closes and the stock lands under <b>At MMC (custody)</b> for production. Change it to the company store if the material actually stayed with the office.</div>' : ''}
     ${(dsp||[]).length ? `<div style="font-size:12px;color:#555;margin:4px 0 8px;"><b>Vendor dispatches:</b> ${(dsp||[]).map(d=>{const i=rmItems.find(x=>x.id===d.rm_item_id)||{};return esc(d.dispatch_date)+' — '+esc(i.code||'?')+' × '+qf(d.qty)+(d.ref_no?' ('+esc(d.ref_no)+')':'')+(d.remarks?' · '+esc(d.remarks):'');}).join('; ')}</div>` : ''}
     <div class="table-scroll"><table><thead><tr><th>Material</th><th class="amount">Ordered</th><th class="amount">Dispatched by vendor</th><th class="amount">Pending at vendor<br><span style="font-weight:normal;font-size:10px;color:#999">(not yet dispatched)</span></th><th class="amount">Received so far</th><th class="amount">To receive<br><span style="font-weight:normal;font-size:10px;color:#999">(in transit)</span></th><th style="width:130px;">Receive now</th></tr></thead><tbody>
     ${(lines||[]).map(l=>{const i=rmItems.find(x=>x.id===l.rm_item_id)||{};const st=lstBy[l.rm_item_id]||{};const got=recdBy[l.rm_item_id]||0;const pend=Number(l.qty)-got;
