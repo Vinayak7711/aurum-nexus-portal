@@ -619,7 +619,7 @@
       <button class="chip" id="fd-bs" onclick="fdTab('bs')">Balance Sheet</button>
       <button class="chip" id="fd-cf" onclick="fdTab('cf')">Cash Flow</button>
       <button class="chip" id="fd-cop" onclick="fdTab('cop')">Cost of production</button>
-      <button class="chip" id="fd-bio" onclick="fdTab('bio')">BIO pricing calculator</button>
+      <button class="chip" id="fd-bio" onclick="fdTab('bio')">MRP and duty calculator</button>
     </div>
     <div id="fd-body"></div>
   </section>
@@ -824,7 +824,7 @@ const MODULES = [
   {key:'purchase',ico:'🧺', name:'Purchases & RM Store', desc:'Vendor POs, material requests, store stock', live:true, open:()=>openPurchase()},
   {key:'mail',    ico:'📬', name:'Department Mail',  desc:'Read, reply & send from your dept inbox',  live:true, open:()=>openMail()},
   {key:'acct',    ico:'🏦', name:'Accounting',       desc:'Banks, ledger, salary, advances, assets', live:true, finOnly:true, open:()=>openAcct()},
-  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders, manufacturer loans, the actual cost of production — and the BIO pricing calculator', live:true, dirOnly:true, open:()=>openFinDash()},
+  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders, manufacturer loans, the actual cost of production — and the MRP and duty calculator (every state excise segment, plus the BIO planning model)', live:true, dirOnly:true, open:()=>openFinDash()},
   {key:'petty',   ico:'💵', name:'Petty Cash',       desc:'Cash box — day-to-day cash expenses & approvals', live:true, pettyOnly:true, noCard:true, open:()=>openPetty()},
   {key:'tasks',   ico:'✅', name:'Tasks',            desc:'Delegation & follow-up, duties, lapses', live:true,  open:()=>openTasks()},
   {key:'calendar',ico:'📅', name:'Calendar',         desc:'Events + task, renewal & PO dates',      live:true,  open:()=>openCalendar()},
@@ -863,7 +863,7 @@ const SECTIONS = {
              ['ac-adv','Advances'],['ac-assets','Assets']],
   rates:    [['rt-out','Outstanding'],['rt-cm','MMC accounts'],['rt-led','Distributor ledger']],
   findash:  [['fd-ov','Overview'],['fd-asm','Assumptions'],['fd-com','Revenue (commission & sales)'],['fd-sh','Shareholders'],['fd-ln','Manufacturer loans'],
-             ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow'],['fd-cop','Cost of production'],['fd-bio','BIO pricing calculator']],
+             ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow'],['fd-cop','Cost of production'],['fd-bio','MRP and duty calculator']],
 };
 // view id -> module key, so sections can be applied whenever a screen opens
 const VIEW_MOD = { parties:'party', mfg:'mfg',
@@ -2927,12 +2927,80 @@ function copCsv(){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cost-of-production-' + FD.cop.from + '-to-' + FD.cop.to + '.csv'; a.click();
 }
 
-/* ===== BIO pricing calculator (Financial Dashboard tab) — Scotch / bottled-in-origin into Maharashtra.   v144
+/* ===== Maharashtra State Excise MRP & duty calculator — every segment of the official calculator.   v146
+   Formulae read from the state site's own formula panels and every segment verified line by line against the live
+   calculator (20 Dec 2026); where the panel text and the live result differ (IMFL slabs, colour country liquor, strength), the live result wins. */
+const MRPX = (() => {
+const rhe=v=>{ const f=Math.floor(v), d=v-f; if(d>0.5) return f+1; if(d<0.5) return f; return (f%2===0)?f:f+1; };   // exact half-to-even on the double, as .NET Math.Round does
+const r2=x=>rhe(x*100)/100;
+const pf=up=>(100-Math.round(up))/100;                  // proof factor from strength in degrees U.P. (the site rounds the strength)
+const slab=(mc,L,base,per,extra)=>{ const cut=L*per; return mc>cut ? mc*base+(mc-cut)*extra : mc*base; };
+const FX=(hi,lo)=>({ D:(mc,L,up)=>Math.max(mc*hi, lo), E:null });
+// t: dom (D excise duty, E MRP ex-VAT, F VAT, G MRP) · imp (E special fee, F MRP ex-VAT, H customs, G VAT, I MRP)
+const SEG = [
+ { id:15,  grp:'Country Liquor', name:'Produced from spirit of Molasses & Grain (Regular Country Liquor)', t:'dom', str:true,
+   D:(mc,L,up)=>Math.max(mc*2.2,(205*L)*pf(up)), E:(mc,L,D)=>mc*4.5, f:['Excise duty = higher of MC × 2.2 or ₹205 per proof litre','MRP ex-VAT = MC × 4.5'] },
+ { id:152, grp:'Country Liquor', name:'Produced from spirit of Molasses & Grain (Low Strength Country Liquor)', t:'dom', str:false,
+   D:(mc,L,up)=>Math.max(mc*2.2,155*0.625*L), E:(mc,L,D)=>mc*4.5, f:['Excise duty = higher of MC × 2.2 or ₹155 × 0.625 per litre','MRP ex-VAT = MC × 4.5'] },
+ { id:153, grp:'Country Liquor', name:'Produced from spirit of Grain (Colour Country Liquor)', t:'dom', str:true,
+   D:(mc,L,up)=>Math.max(mc*2.5,(250*L)*pf(up)), E:(mc,L,D)=>mc*4.5, f:['Excise duty = higher of MC × 2.5 or ₹250 per proof litre (live site; its panel says 2.2)','MRP ex-VAT = MC × 4.5'] },
+ { id:11,  grp:'IMFL (Spirit)', name:'Civilian', t:'dom', str:true,
+   D:(mc,L,up)=> mc>=L*260 ? mc*3 : Math.max(mc*4.5,(750*L)*pf(up)),
+   E:(mc,L,D)=> mc>=L*260 ? mc*5+(mc-L*260)*4 : (mc < D/4.5 ? 2*mc+D : mc*6.5),
+   f:['Cut-off = ₹260 per bulk litre','Below the cut-off: duty = higher of MC × 4.5 or ₹750 per proof litre; MRP ex-VAT = MC × 6.5 (or 2 × MC + duty when the floor binds)','At or above the cut-off: duty = MC × 3; MRP ex-VAT = MC × 5 + (MC − cut-off) × 4  (as the live site computes it)'] },
+ { id:16,  grp:'IMFL (Spirit)', name:'Canteen Store Dept. (IMFL)', t:'dom', str:true,
+   D:(mc,L,up)=>Math.max(mc*1.8,(180*L)*pf(up)), E:(mc,L,D)=>slab(mc,L,3.8,120,5), f:['Excise duty = higher of MC × 1.8 or ₹180 per proof litre','MRP ex-VAT = MC × 3.8, plus (MC − cut-off) × 5 above a cut-off of ₹120 per bulk litre'] },
+ { id:17,  grp:'IMFL (Spirit)', name:'Canteen Store Dept. (RUM)', t:'dom', str:true,
+   D:(mc,L,up)=>Math.max(mc*0.6,(135*L)*pf(up)), E:(mc,L,D)=>slab(mc,L,2.6,120,5), f:['Excise duty = higher of MC × 0.6 or ₹135 per proof litre','MRP ex-VAT = MC × 2.6, plus (MC − cut-off) × 5 above a cut-off of ₹120 per bulk litre'] },
+ { id:111, grp:'IMFL (Spirit)', name:'Indigenous Liquor', t:'dom', str:true,
+   D:(mc,L,up)=>(50*L)*pf(up), E:(mc,L,D)=> mc < D/3 ? 2*mc+D : slab(mc,L,5,210,4), f:['Excise duty = ₹50 per proof litre','MRP ex-VAT = MC × 5, plus (MC − cut-off) × 4 above a cut-off of ₹210 per bulk litre (2 × MC + duty when MC is below duty ÷ 3)'] },
+ { id:112, grp:'IMFL (Spirit)', name:'Maharashtra Made Liquor (MML)', t:'dom', str:true,
+   D:(mc,L,up)=>Math.max(mc*2.7,(425*L)*pf(up)), E:(mc,L,D)=>mc*5, f:['Excise duty = higher of MC × 2.7 or ₹425 per proof litre','MRP ex-VAT = MC × 5'] },
+ { id:13,  grp:'Fermented Beer', name:'Civilian', t:'dom', str:false, D:(mc,L)=>Math.max(mc*2.35,60*L), E:(mc)=>mc*4.6, f:['Excise duty = higher of MC × 2.35 or ₹60 per bulk litre','MRP ex-VAT = MC × 4.60'] },
+ { id:131, grp:'Fermented Beer', name:'Canteen Store Dept.', t:'dom', str:false, D:(mc)=>mc, E:(mc)=>mc*3.15, f:['Excise duty = MC × 1','MRP ex-VAT = MC × 3.15'] },
+ { id:14,  grp:'Mild Beer', name:'Civilian (A)', t:'dom', str:false, D:(mc,L)=>Math.max(mc*1.75,60*L), E:(mc)=>mc*3.75, f:['Excise duty = higher of MC × 1.75 or ₹60 per bulk litre','MRP ex-VAT = MC × 3.75'] },
+ { id:141, grp:'Mild Beer', name:'Canteen Store Dept.', t:'dom', str:false, D:(mc)=>mc, E:(mc)=>mc*3.15, f:['Excise duty = MC × 1','MRP ex-VAT = MC × 3.15'] },
+ { id:12,  grp:'Wine', name:'Produced from grapes in State (without addition of alcohol or blending of outside wine)', t:'dom', str:false, D:(mc,L)=>10*L, E:(mc,L)=>slab(mc,L,3,75,1), f:['Excise duty = ₹10 per bulk litre (exempted above ₹10 per litre)','MRP ex-VAT = MC × 3, plus (MC − cut-off) above a cut-off of ₹75 per bulk litre'] },
+ { id:126, grp:'Wine', name:'Produced from fruits other than grapes', t:'dom', str:false, D:(mc)=>mc, E:(mc,L)=>slab(mc,L,4,40,1), f:['Excise duty = MC × 1','MRP ex-VAT = MC × 4, plus (MC − cut-off) above a cut-off of ₹40 per bulk litre'] },
+ { id:121, grp:'Wine', name:'Produced from grapes in State (with addition of alcohol)', t:'dom', str:false, D:(mc)=>mc*1.25, E:(mc,L)=>slab(mc,L,4,40,1), f:['Excise duty = MC × 1.25','MRP ex-VAT = MC × 4, plus (MC − cut-off) above a cut-off of ₹40 per bulk litre'] },
+ { id:123, grp:'Wine', name:'Own brand from bulk / concentrate wine or grape juice imported across customs / other state', t:'dom', str:false, D:(mc)=>mc*1.5, E:(mc,L)=>slab(mc,L,4,40,1), f:['Excise duty = MC × 1.50','MRP ex-VAT = MC × 4, plus (MC − cut-off) above a cut-off of ₹40 per bulk litre'] },
+ { id:124, grp:'Wine', name:'Foreign brand from bulk / concentrate wine or grape juice imported across customs / other state', t:'dom', str:false, D:(mc)=>mc*2, E:(mc,L)=>slab(mc,L,4,40,1), f:['Excise duty = MC × 2','MRP ex-VAT = MC × 4, plus (MC − cut-off) above a cut-off of ₹40 per bulk litre'] },
+ { id:122, grp:'Wine', name:'Canteen Store Dept. (blending with outside wine or addition of alcohol)', t:'dom', str:false, D:(mc)=>mc*0.6, E:(mc,L)=>slab(mc,L,3.6,40,1), f:['Excise duty = MC × 0.6','MRP ex-VAT = MC × 3.6, plus (MC − cut-off) above a cut-off of ₹40 per bulk litre'] },
+ { id:125, grp:'Wine', name:'Canteen Store Dept. (produced from grapes in Maharashtra)', t:'dom', str:false, D:()=>0, E:(mc,L)=>slab(mc,L,2.7,40,1), f:['Excise duty = exempted (₹0 on the live site)','MRP ex-VAT = MC × 2.7, plus (MC − cut-off) above a cut-off of ₹40 per bulk litre'] },
+ { id:201, grp:'Liquors', name:'Fermented Liquors', t:'dom', str:false, D:(mc,L)=>Math.max(mc*2.35,60*L), E:(mc)=>mc*4, f:['Excise duty = higher of MC × 2.35 or ₹60 per bulk litre','MRP ex-VAT = MC × 4'] },
+ { id:202, grp:'Liquors', name:'Mild Liquors (A)', t:'dom', str:false, D:(mc,L)=>Math.max(mc*1.75,42*L), E:(mc)=>mc*3.75, f:['Excise duty = higher of MC × 1.75 or ₹42 per bulk litre','MRP ex-VAT = MC × 3.75'] },
+ { id:204, grp:'Liquors', name:'Mild Liquors (B)', t:'dom', str:false, D:(mc,L)=>Math.max(mc*2,200*L), E:(mc)=>mc*4.25, f:['Excise duty = higher of MC × 2 or ₹200 per bulk litre','MRP ex-VAT = MC × 4.25'] },
+ { id:203, grp:'Liquors', name:'Canteen Store Dept. (Fermented / Mild)', t:'dom', str:false, D:(mc)=>mc*0.10, E:(mc)=>mc*3.15, f:['Excise duty = MC × 0.10','MRP ex-VAT = MC × 3.15'] },
+ { id:501, grp:'Import from out of India', name:'Foreign Liquor (spirits — BIO)', t:'imp', E:(mc,L)=>Math.max(mc*1.5,450*L), F:(mc,L)=>slab(mc,L,3.5,210,4), f:['Special fee = higher of MC × 1.5 or ₹450 per bulk litre','MRP ex-VAT = MC × 3.5, plus (MC − cut-off) × 4 above a cut-off of ₹210 per bulk litre','Customs = assessable value × customs %; VAT = (MRP ex-VAT + customs) × VAT %; MRP = MRP ex-VAT + VAT + customs'] },
+ { id:503, grp:'Import from out of India', name:'Fermented Beer', t:'imp', E:(mc,L)=>Math.max(mc*2.35,80*L), F:(mc)=>mc*4, f:['Special fee = higher of MC × 2.35 or ₹80 per bulk litre','MRP ex-VAT = MC × 4'] },
+ { id:504, grp:'Import from out of India', name:'Mild Beer', t:'imp', E:(mc,L)=>Math.max(mc*1.75,42*L), F:(mc)=>mc*3.5, f:['Special fee = higher of MC × 1.75 or ₹42 per bulk litre','MRP ex-VAT = MC × 3.5'] },
+ { id:505, grp:'Import from out of India', name:'Liquors (Fermented)', t:'imp', E:(mc,L)=>Math.max(mc*1.75,60*L), F:(mc)=>mc*3.75, f:['Special fee = higher of MC × 1.75 or ₹60 per bulk litre','MRP ex-VAT = MC × 3.75'] },
+ { id:506, grp:'Import from out of India', name:'Liquors (Mild)', t:'imp', E:(mc,L)=>Math.max(mc*1.5,33*L), F:(mc)=>mc*3.5, f:['Special fee = higher of MC × 1.50 or ₹33 per bulk litre','MRP ex-VAT = MC × 3.5'] },
+ { id:502, grp:'Import from out of India', name:'Wine (MRP ≤ 900)', t:'imp', E:(mc,L)=>400*L, F:(mc,L,E)=>mc*2+E, f:['Special fee = ₹400 per bulk litre','MRP ex-VAT = MC × 2 + special fee'] },
+ { id:507, grp:'Import from out of India', name:'Wine (MRP > 900 and ≤ 6000)', t:'imp', E:(mc,L)=>300*L, F:(mc,L,E)=>mc*2+E, f:['Special fee = ₹300 per bulk litre','MRP ex-VAT = MC × 2 + special fee'] },
+ { id:508, grp:'Import from out of India', name:'Wine (MRP > 6000)', t:'imp', E:(mc,L,av)=>((120/47)*mc+(90/47)*av)*0.05, F:(mc,L,E)=>mc*2+E, f:['Special fee = 5% of MRP, computed as ((120/47) × MC + (90/47) × assessable value) × 0.05','MRP ex-VAT = MC × 2 + special fee'] },
+];
+const by={}; SEG.forEach(s=>by[s.id]=s);
+// one calculation, every line rounded to two decimals as the state site does
+function calc(id, v){
+  const s=by[id]; if(!s) return null; const L=v.ml/1000, vat=v.vat/100;
+  if(s.t==='dom'){ const D=r2(s.D(v.mc,L,v.str==null?25:v.str)); const E=r2(s.E(v.mc,L,D)); const F=r2(E*vat); const G=r2(E+F);
+    return { t:'dom', lines:[['D','Excise duty',D],['E','MRP (excluding VAT)',E],['F','VAT @ '+v.vat+'%',F],['G','MRP (including all taxes)',G]], mrp:G, duty:D, mrpEx:E, vatAmt:F }; }
+  const av = v.av>0 ? v.av : v.mc;
+  const E=r2(s.E(v.mc,L,av)); const F=r2(s.F(v.mc,L,E)); const H=r2(av*v.cust/100); const G=r2(F*vat+H*vat); const I=r2(F+G+H);
+  return { t:'imp', lines:[['E','Excise duty / special fee',E],['F','MRP (excluding VAT)',F],['G','VAT @ '+v.vat+'%',G],['H','Customs duty @ '+v.cust+'%',H],['I','MRP (including all taxes)',I]], mrp:I, duty:E, mrpEx:F, customs:H, vatAmt:G };
+}
+// reverse: the manufacturing cost that gives a target MRP (bisection on the forward model)
+function solveMC(id, v, target){ const ratio = (v.mc>0 && v.av>0) ? v.av/v.mc : 1; let lo=0, hi=Math.max(1000, target*2); for(let k=0;k<80;k++){ const mid=(lo+hi)/2; const r=calc(id, Object.assign({}, v, { mc:mid, av: mid*ratio })); if(!r) return null; if(r.mrp<target) lo=mid; else hi=mid; } return { mc:r2(lo), av:r2(lo*ratio) }; }
+return { SEG, by, calc, solveMC, r2 };
+})();
+
+/* ===== BIO pricing calculator (Financial Dashboard tab) — Scotch / bottled-in-origin into Maharashtra.   v144 · v146 wrapped in the MRP and duty calculator
    Ported from the stand-alone price calculator v7; the state MRP formula, the three modes and the margin bases are unchanged. */
 const BIO = (() => {
 const $=id=>document.getElementById('bio_'+id);
 // the state site rounds every line to two decimals with .NET's round-half-to-even before using it in the next line — mirror that exactly
-const r2=x=>{ const v=x*100, f=Math.floor(v), d=v-f; const eps=1e-9; let n; if(d>0.5+eps) n=f+1; else if(d<0.5-eps) n=f; else n=(f%2===0)?f:f+1; return n/100; };
+const r2=MRPX.r2;   // v146: exact half-to-even on the double, shared with the segment engine
 const F=id=>parseFloat($(id).value)||0;
 const inr=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2,minimumFractionDigits:2});
 const inr0=n=>'₹'+Math.round(n).toLocaleString('en-IN');
@@ -3351,6 +3419,58 @@ const HTML = `<div class="bio-bar">
   <div id="bio_sc_msg" style="width:100%;font-size:12px;color:#777;"></div>
 </div>
 
+<div class="modes" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr));">
+  <button class="mode on" id="bio_v_seg" onclick="BIO.setView('seg')"><b>Every segment — as on the state calculator</b><span>Country liquor, IMFL, beer, wine, liquors and imports: the same lines and the same paisa rounding as the Maharashtra State Excise MRP calculator, with per-case and per-container columns and a reverse solver.</span></button>
+  <button class="mode" id="bio_v_bio" onclick="BIO.setView('bio')"><b>BIO planning model — Foreign Liquor (import)</b><span>Target MRP ↔ UK buying price, trade schemes, landed cost, margin and the container end to end.</span></button>
+</div>
+
+<div id="bio_segpanel" style="display:none">
+<div class="calc">
+  <div class="grid">
+    <div class="fld" style="grid-column:1/-1"><label>Segment (as listed on the official calculator)</label><select id="bio_x_seg"></select></div>
+    <div class="fld live"><label>Manufacturing cost ₹ / bottle (MC)</label><input type="number" id="bio_x_mc" step="0.01" min="0" value="209.69"></div>
+    <div class="fld" id="bio_x_avw"><label>Assessable value ₹ / bottle</label><input type="number" id="bio_x_av" step="0.01" min="0" value="219.28"><div class="hint">Customs assessable value (CIF + landing charges). Leave blank to use the MC.</div></div>
+    <div class="fld" id="bio_x_strw"><label>Strength ° U.P.</label><input type="number" id="bio_x_str" step="0.1" value="25"><div class="hint">42.8% v/v = 25° U.P. · the site rounds this to a whole degree</div></div>
+    <div class="fld"><label>Bottle size (ml)</label><input type="number" id="bio_x_ml" value="750" min="1"><div class="sizes"><button class="sz" type="button" onclick="BIO.xsize(180)">180</button><button class="sz" type="button" onclick="BIO.xsize(375)">375</button><button class="sz" type="button" onclick="BIO.xsize(500)">500</button><button class="sz" type="button" onclick="BIO.xsize(650)">650</button><button class="sz" type="button" onclick="BIO.xsize(750)">750</button><button class="sz" type="button" onclick="BIO.xsize(1000)">1000</button></div></div>
+    <div class="fld"><label>Bottles per case</label><input type="number" id="bio_x_bpc" value="12" min="1"></div>
+    <div class="fld"><label>Cases per container / lot</label><input type="number" id="bio_x_cases" value="1100" min="1"></div>
+    <div class="fld"><label>VAT %</label><select id="bio_x_vat"><option>40</option><option>35</option><option>30</option><option>25</option><option>20</option></select></div>
+    <div class="fld" id="bio_x_custw"><label>Customs duty %</label><select id="bio_x_cust"><option>150</option><option>160</option><option>165</option><option>110</option><option>100</option><option selected>75</option></select></div>
+  </div>
+</div>
+
+<div class="answer">
+  <div class="cap" id="bio_x_cap">—</div>
+  <div class="big" id="bio_x_big"></div>
+  <div class="verdict ok" id="bio_x_note">—</div>
+</div>
+
+<div class="tblwrap"><table>
+  <thead><tr><th>#</th><th>Line (as on the official calculator)</th><th class="n">₹ / bottle</th><th class="n">₹ / case</th><th class="n">₹ / container</th></tr></thead>
+  <tbody id="bio_x_lines"></tbody></table></div>
+
+<h3>How this segment is computed</h3>
+<ul id="bio_x_f"></ul>
+
+<div class="calc">
+  <div class="grouptitle">Reverse — what manufacturing cost gives the MRP you want?</div>
+  <div class="grid">
+    <div class="fld live"><label>Target MRP ₹ / bottle (incl. all taxes)</label><input type="number" id="bio_x_tgt" step="1" min="0" placeholder="e.g. 1550"></div>
+    <div class="fld"><label>Required MC ₹ / bottle</label><input readonly id="bio_x_tgtmc" value="—"></div>
+    <div class="fld" id="bio_x_tgtavw"><label>Assessable value at that MC</label><input readonly id="bio_x_tgtav" value="—"></div>
+    <div class="fld"><label>MRP the site will show</label><input readonly id="bio_x_tgtmrp" value="—"></div>
+  </div>
+  <div class="hint" style="margin-top:8px">Solved on the same forward model. For imports the assessable value is scaled in the same proportion as the assessable value ÷ MC typed above. The MRP is a step function of the MC (every line is rounded to the paisa), so the nearest reachable MRP is shown.</div>
+</div>
+
+<details class="bio-det"><summary>Type the same thing into the official calculator</summary>
+  <div class="tblwrap"><table><thead><tr><th>Field on the official form</th><th class="n">Type / expect</th></tr></thead><tbody id="bio_x_mirror"></tbody></table></div>
+  <p style="font-size:.85rem;color:var(--text-secondary)">Open <a href="https://scmexcise.mahaonline.gov.in/" target="_blank" rel="noopener">scmexcise.mahaonline.gov.in</a> → <em>Utilities</em> → <em>MRP Calculator</em>, pick the same segment and type these values. Verified against the live site on 20 December 2026 (310 checks across all 31 segments). Where the site's formula panel and its live result differ (IMFL cut-off, colour country liquor, strength handling), this calculator follows the live result. Not legal or tax advice.</p>
+</details>
+</div>
+
+<div id="bio_biopanel">
+
 <div class="answer">
   <div class="cap" id="bio_r_cap">Your maximum UK buying price — FOB, ex-bond, duty-suspended</div>
   <div class="big">
@@ -3528,7 +3648,69 @@ const HTML = `<div class="bio-bar">
 </ul>
 <p style="font-size:.8rem;color:var(--text-muted)">Formula verified against the live government calculator on 11 November 2026. Customs duty steps down to 71.11% on 1 January 2027. State excise rates reset with each state budget — re-run before you sign.</p>
 </details>
+</div>
 `;
+
+/* ---- v146: every segment of the state calculator (MRPX engine) ---- */
+let VIEW='seg';
+const XKEYS=['x_seg','x_mc','x_av','x_str','x_ml','x_bpc','x_cases','x_vat','x_cust','x_tgt'];
+const XDEF={x_seg:'501',x_mc:209.69,x_av:219.28,x_str:25,x_ml:750,x_bpc:12,x_cases:1100,x_vat:'40',x_cust:'75',x_tgt:''};
+function segOpts(){
+  const s=$('x_seg'); if(!s || s.options.length) return;
+  let g=null, h='';
+  MRPX.SEG.forEach(x=>{ if(x.grp!==g){ if(g!==null) h+='</optgroup>'; g=x.grp; h+='<optgroup label="'+esc(g)+'">'; } h+='<option value="'+x.id+'">'+esc(x.name)+'</option>'; });
+  s.innerHTML=h+'</optgroup>'; s.value='501';
+}
+function segInputs(){ const o={}; XKEYS.forEach(k=>{ const e=$(k); if(e) o[k]=e.value; }); return o; }
+function segApply(o){ segOpts(); if(!o) return; XKEYS.forEach(k=>{ if(o[k]!=null && $(k)) $(k).value=o[k]; }); }
+function segVals(){ return { mc:F('x_mc'), av:F('x_av'), ml:F('x_ml')||750, vat:parseFloat($('x_vat').value)||0, cust:parseFloat($('x_cust').value)||0, str:F('x_str') }; }
+function xsize(ml){ $('x_ml').value=ml; segRender(); remember(); }
+function segRender(){
+  segOpts();
+  const id=parseInt($('x_seg').value,10); const s=MRPX.by[id]; if(!s) return;
+  const imp = s.t==='imp';
+  $('x_avw').style.display = imp ? '' : 'none'; $('x_custw').style.display = imp ? '' : 'none'; $('x_tgtavw').style.display = imp ? '' : 'none';
+  $('x_strw').style.display = (!imp && s.str) ? '' : 'none';
+  document.querySelectorAll('#bio_segpanel .sz').forEach(b=>b.classList.toggle('on', parseFloat(b.textContent)===F('x_ml')));
+  const v=segVals(); const bpc=Math.max(1,Math.round(F('x_bpc')||12)), cases=Math.max(1,Math.round(F('x_cases')||1));
+  const r=MRPX.calc(id, v);
+  $('x_cap').textContent = s.grp+' · '+s.name+' · '+v.ml+' ml';
+  const big=[['MRP incl. all taxes', r.mrp, 'var(--s3)'], [imp?'Special fee':'Excise duty', r.duty], ['MRP excl. VAT', r.mrpEx], ['VAT', r.vatAmt]];
+  if(imp) big.splice(2,0,['Customs duty', r.customs]);
+  $('x_big').innerHTML = big.map(b=>`<div><div class="v"${b[2]?' style="color:'+b[2]+'"':''}>${inr(b[1])}</div><div class="l">${esc(b[0])} / bottle</div></div>`).join('');
+  const share = r.mrp>0 ? (r.mrp - v.mc)/r.mrp*100 : 0;
+  $('x_note').innerHTML = `On a manufacturing cost of <b>${inr(v.mc)}</b> the shelf price is <b>${inr(r.mrp)}</b> per bottle — <b>${inr(r.mrp*bpc)}</b> per case of ${bpc} and <b>${inr(r.mrp*bpc*cases)}</b> for ${cases.toLocaleString('en-IN')} cases. Duties and taxes are ${share.toFixed(1)}% of the MRP (${inr(r.mrp - v.mc)} per bottle above the MC).`;
+  $('x_lines').innerHTML = `<tr><td>—</td><td>Manufacturing cost (MC)${imp?' · assessable value '+inr(v.av>0?v.av:v.mc):''}</td><td class="n">${inr(v.mc)}</td><td class="n">${inr(v.mc*bpc)}</td><td class="n">${inr(v.mc*bpc*cases)}</td></tr>` +
+    r.lines.map(l=>`<tr${(l[0]==='G'&&!imp)||l[0]==='I'?' class="total"':''}><td>${l[0]}</td><td>${esc(l[1])}</td><td class="n">${inr(l[2])}</td><td class="n">${inr(l[2]*bpc)}</td><td class="n">${inr(l[2]*bpc*cases)}</td></tr>`).join('');
+  $('x_f').innerHTML = s.f.map(t=>'<li>'+esc(t)+'</li>').join('') + (imp ? '' : '<li>VAT = MRP ex-VAT × VAT %; MRP = MRP ex-VAT + VAT</li>') + '<li>Every line is rounded to the paisa (half-to-even) before it is used in the next line, exactly as the state site does.</li>';
+  const tgt=F('x_tgt');
+  if(tgt>0){ const sv=MRPX.solveMC(id, v, tgt); const rr=MRPX.calc(id, Object.assign({}, v, {mc:sv.mc, av:sv.av})); $('x_tgtmc').value=inr(sv.mc); $('x_tgtav').value=inr(sv.av); $('x_tgtmrp').value=inr(rr.mrp); }
+  else { $('x_tgtmc').value='—'; $('x_tgtav').value='—'; $('x_tgtmrp').value='—'; }
+  const rows = imp
+    ? [['Segment', s.grp+' → '+s.name],['Manufacturing Cost', v.mc.toFixed(2)],['Assessable Value', (v.av>0?v.av:v.mc).toFixed(2)],['ML Size', v.ml+' ml'],['No. of Bottles', String(bpc)],['VAT %', v.vat+'%'],['Custom Duty %', v.cust+'%'],['→ E Special fee', inr(r.duty)],['→ F MRP excl. VAT', inr(r.mrpEx)],['→ G VAT', inr(r.vatAmt)],['→ H Customs duty', inr(r.customs)],['→ I MRP', inr(r.mrp)]]
+    : [['Segment', s.grp+' → '+s.name],['Manufacturing Cost', v.mc.toFixed(2)]].concat(s.str?[['Strength (U.P.)', String(v.str)]]:[]).concat([['ML Size', v.ml+' ml'],['No. of Bottles', String(bpc)],['VAT %', v.vat+'%'],['→ D Excise duty', inr(r.duty)],['→ E MRP excl. VAT', inr(r.mrpEx)],['→ F VAT', inr(r.vatAmt)],['→ G MRP', inr(r.mrp)]]);
+  $('x_mirror').innerHTML = rows.map(x=>`<tr><td>${esc(x[0])}</td><td class="n">${esc(x[1])}</td></tr>`).join('');
+}
+function setView(v){
+  VIEW=v;
+  $('v_seg').classList.toggle('on', v==='seg'); $('v_bio').classList.toggle('on', v==='bio');
+  $('segpanel').style.display = v==='seg' ? '' : 'none'; $('biopanel').style.display = v==='bio' ? '' : 'none';
+  if(v==='seg') segRender(); else render();
+  remember();
+}
+function segPrint(name){
+  const id=parseInt($('x_seg').value,10); const s=MRPX.by[id]; const v=segVals();
+  const body=`<h1>MRP and duty — ${esc(name)}</h1><h2>${esc(s.grp+' → '+s.name)} · ${v.ml} ml · Aurum Spirits India Limited · ${new Date().toLocaleDateString('en-IN')}</h2>
+    <div style="border:2px solid #1a4d8f;border-radius:10px;padding:12px 14px;margin:10px 0;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#1a4d8f;font-weight:700;">${esc($('x_cap').textContent)}</div>
+    <table style="border:0;margin-top:6px;"><tr>${Array.from($('x_big').children).map(d=>`<td style="border:0;padding:4px 10px 4px 0;"><div style="font-size:20px;font-weight:700;">${esc(d.children[0].textContent)}</div><div style="font-size:11px;color:#555;">${esc(d.children[1].textContent)}</div></td>`).join('')}</tr></table>
+    <div style="margin-top:8px;font-size:12.5px;">${$('x_note').innerHTML}</div></div>
+    <h3>Lines as on the official calculator</h3><table><thead><tr><th>#</th><th>Line</th><th>₹ / bottle</th><th>₹ / case</th><th>₹ / container</th></tr></thead><tbody>${$('x_lines').innerHTML}</tbody></table>
+    <h3>How this segment is computed</h3><ul style="font-size:12.5px;">${$('x_f').innerHTML}</ul>
+    ${F('x_tgt')>0 ? `<h3>Reverse</h3><p style="font-size:12.5px;">Target MRP ${inr(F('x_tgt'))} → required MC <b>${esc($('x_tgtmc').value)}</b>${s.t==='imp'?' (assessable value '+esc($('x_tgtav').value)+')':''}; the site will show ${esc($('x_tgtmrp').value)}.</p>` : ''}
+    <h3>Inputs used (as typed into the official form)</h3><table><tbody>${$('x_mirror').innerHTML}</tbody></table>
+    <p style="font-size:11px;color:#777;margin-top:14px;">Mirrors the Maharashtra State Excise MRP calculator line by line (verified 20 December 2026). Not legal or tax advice — confirm the state rates with an excise consultant before committing capital.</p>`;
+  printHtml('MRP and duty — ' + name, body);
+}
 
 const DEF={i_mrp:1550,i_uk:1.62,i_ukbasis:'bottle',i_ukcur:'GBP',i_ml:750,i_vat:40,i_cmrp:75,
   i_avmode:'derive',i_av:219.28,i_costbasis:'mrp',i_basis:'A',i_dist:8,i_ret:10,i_sch:10,i_tgt:13.5,i_cases:1100,i_bpc:12,i_freight:1100,i_ins:0.75,
@@ -3538,10 +3720,10 @@ let cur=null, dirty=false, scen=[];   // current scenario row, unsaved changes, 
 function markDirty(){ dirty=true; const b=$('b_save'); if(b) b.textContent = cur ? '💾 Save changes' : '💾 Save'; }
 function inputs(){ const o={}; KEYS.forEach(k=>{ const e=$(k); o[k]= e.type==='number' ? (parseFloat(e.value)||0) : e.value; }); return o; }
 function apply(o){ KEYS.forEach(k=>{ if(o && o[k]!=null && $(k)) $(k).value=o[k]; }); }
-function reset(){ if(dirty && !confirm('Reset every input to the defaults?')) return; apply(DEF); $('i_name').value=''; cur=null; $('sc_sel').value=''; setMode('rev'); dirty=false; const b=$('b_save'); if(b) b.textContent='💾 Save'; note('Defaults loaded.'); }
+function reset(){ if(dirty && !confirm('Reset every input to the defaults?')) return; apply(DEF); segApply(XDEF); $('i_name').value=''; cur=null; $('sc_sel').value=''; setMode('rev'); if(VIEW==='seg') segRender(); dirty=false; const b=$('b_save'); if(b) b.textContent='💾 Save'; note('Defaults loaded.'); }
 function size(ml){ $('i_ml').value=ml; render(); }
 function note(t, bad){ const n=$('sc_msg'); if(n){ n.textContent=t||''; n.style.color = bad ? '#b3261e' : '#777'; } }
-function remember(){ try { localStorage.setItem('bio-last', JSON.stringify({ mode:MODE, inputs:inputs(), name:$('i_name').value, id:cur?cur.id:null })); } catch(e){} }
+function remember(){ try { localStorage.setItem('bio-last', JSON.stringify({ mode:MODE, view:VIEW, seg:segInputs(), inputs:inputs(), name:$('i_name').value, id:cur?cur.id:null })); } catch(e){} }
 async function listScen(){
   const { data } = await db.schema('acct').from('bio_scenarios').select('id, name, mode, inputs, updated_at, created_by').order('name');
   scen = data || []; const s=$('sc_sel'); if(!s) return;
@@ -3550,8 +3732,9 @@ async function listScen(){
 async function save(asNew){
   if(!fdCan('edit')){ note('View only — saving a scenario needs Financial Dashboard edit rights.', true); return; }
   let name=$('i_name').value.trim();
-  if(asNew || !cur){ const n=prompt('Name for this scenario:', name || ('Scotch ' + $('i_ml').value + ' ml at ₹' + $('i_mrp').value)); if(n===null) return; name=n.trim(); if(!name) return; $('i_name').value=name; }
-  const row={ name, mode:MODE, inputs:inputs(), updated_at:new Date().toISOString(), updated_by: (window.me&&me.id)||null };
+  const dflt = VIEW==='seg' ? ((MRPX.by[parseInt($('x_seg').value,10)]||{}).name||'Segment') + ' ' + $('x_ml').value + ' ml at MC ₹' + $('x_mc').value : ('Scotch ' + $('i_ml').value + ' ml at ₹' + $('i_mrp').value);
+  if(asNew || !cur){ const n=prompt('Name for this scenario:', name || dflt); if(n===null) return; name=n.trim(); if(!name) return; $('i_name').value=name; }
+  const row={ name, mode: VIEW==='seg' ? 'seg' : MODE, inputs: VIEW==='seg' ? segInputs() : inputs(), updated_at:new Date().toISOString(), updated_by: (window.me&&me.id)||null };
   let r;
   if(cur && !asNew) r = await db.schema('acct').from('bio_scenarios').update(row).eq('id', cur.id).select('id, name, mode, inputs').single();
   else r = await db.schema('acct').from('bio_scenarios').insert(row).select('id, name, mode, inputs').single();
@@ -3562,7 +3745,9 @@ async function load(id){
   if(!id){ cur=null; return; }
   if(dirty && cur && !confirm('You have unsaved changes to “'+cur.name+'”. Load another scenario and lose them?')){ $('sc_sel').value=cur.id; return; }
   const x=scen.find(s=>s.id===id); if(!x) return;
-  cur=x; apply(x.inputs||{}); $('i_name').value=x.name; setMode(x.mode||'rev'); dirty=false; $('b_save').textContent='💾 Save'; remember(); note('Loaded “'+x.name+'”.');
+  cur=x; $('i_name').value=x.name;
+  if(x.mode==='seg'){ segApply(x.inputs||{}); setView('seg'); } else { apply(x.inputs||{}); setMode(x.mode||'rev'); setView('bio'); }
+  dirty=false; $('b_save').textContent='💾 Save'; remember(); note('Loaded “'+x.name+'”.');
 }
 async function del(){
   if(!cur){ note('Pick a saved scenario first.'); return; }
@@ -3572,6 +3757,7 @@ async function del(){
   cur=null; $('sc_sel').value=''; await listScen(); dirty=true; markDirty(); note('Deleted. The inputs are still on screen — Save as new to keep them.');
 }
 function print(){
+  if(VIEW==='seg'){ segPrint($('i_name').value.trim() || ((MRPX.by[parseInt($('x_seg').value,10)]||{}).name||'') + ' · ' + $('x_ml').value + ' ml'); return; }
   const m=model(); const name=$('i_name').value.trim() || ('BIO pricing · '+m.ml+' ml');
   const modeLbl={rev:'Target MRP → maximum UK price', fwd:'UK quote → MRP and margin', both:'MRP pinned and UK quote tested'}[MODE];
   const inp=KEYS.map(k=>{ const e=$(k); const lbl=(e.closest('.fld')||{}).querySelector ? (e.closest('.fld').querySelector('label')||{}).textContent : k; return `<tr><td>${esc(lbl||k)}</td><td style="text-align:right">${esc(e.tagName==='SELECT' ? e.options[e.selectedIndex].text : e.value)}</td></tr>`; }).join('');
@@ -3594,17 +3780,20 @@ function print(){
 }
 async function open(){
   const B=document.getElementById('fd-body'); B.innerHTML='<div id="bio-root">'+HTML+'</div>';
-  document.querySelectorAll('#bio-root .calc input, #bio-root .calc select').forEach(e=>{ e.addEventListener('input',render); e.addEventListener('change',render); });
+  document.querySelectorAll('#bio_biopanel .calc input, #bio_biopanel .calc select').forEach(e=>{ e.addEventListener('input',render); e.addEventListener('change',render); });
+  segOpts(); segApply(XDEF);
+  document.querySelectorAll('#bio_segpanel input, #bio_segpanel select').forEach(e=>{ e.addEventListener('input',segRender); e.addEventListener('change',segRender); e.addEventListener('change',remember); });
   let last=null; try { last=JSON.parse(localStorage.getItem('bio-last')||'null'); } catch(e){}
   await listScen();
-  if(last && last.inputs){ apply(last.inputs); $('i_name').value=last.name||''; cur = last.id ? (scen.find(s=>s.id===last.id)||null) : null; if(cur) $('sc_sel').value=cur.id; setMode(last.mode||'rev'); }
+  if(last && last.inputs){ apply(last.inputs); if(last.seg) segApply(last.seg); $('i_name').value=last.name||''; cur = last.id ? (scen.find(s=>s.id===last.id)||null) : null; if(cur) $('sc_sel').value=cur.id; setMode(last.mode||'rev'); }
   else setMode('rev');
+  setView(last && last.view ? last.view : 'seg');
   dirty=false; $('b_save').textContent='💾 Save';
   if(!fdCan('edit')){ ['b_save','b_del'].forEach(k=>{ const b=$(k); if(b) b.disabled=true; }); note('View only — you can run the calculator; saving scenarios needs edit rights.'); }
   else note(cur ? 'Working on “'+cur.name+'”. Every change recalculates; press Save to keep it.' : (scen.length ? 'Pick a saved scenario, or type inputs and Save as new.' : 'Type your inputs and press Save to keep them as a named scenario.'));
-  document.querySelectorAll('#bio-root .calc input, #bio-root .calc select').forEach(e=>e.addEventListener('change', remember));
+  document.querySelectorAll('#bio_biopanel .calc input, #bio_biopanel .calc select').forEach(e=>e.addEventListener('change', remember));
 }
-return { setMode, reset, size, save, load, del, print, open, render };
+return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
 function fdSaveBar(){
