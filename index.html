@@ -61,13 +61,19 @@
   .welcome{margin:6px 0 18px;}
   .welcome h2{font-size:21px;}
   .welcome p{color:var(--ink-soft); font-size:13px; margin-top:3px;}
-  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:12px;}
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(172px,1fr)); gap:14px;}
   .mod{background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
-       padding:16px 14px; cursor:pointer; transition:transform .08s;}
-  .mod:active{transform:scale(.97);}
-  .mod .ico{font-size:24px;}
-  .mod h3{font-size:14px; margin-top:8px;}
-  .mod p{font-size:11px; color:var(--ink-soft); margin-top:3px;}
+       padding:18px 16px 16px; cursor:pointer; position:relative; overflow:hidden;
+       box-shadow:0 1px 2px rgba(26,26,46,.04); transition:transform .12s, box-shadow .12s, border-color .12s;}
+  .mod:hover{transform:translateY(-2px); box-shadow:0 10px 22px rgba(26,26,46,.10); border-color:#d9c48a;}
+  .mod:active{transform:scale(.98);}
+  .mod .ico{width:44px; height:44px; border-radius:12px; display:grid; place-items:center; font-size:22px; line-height:1;
+       background:linear-gradient(135deg,#fbf4e1,#f1e2b6); border:1px solid #ecdcae;}
+  .mod h3{font-size:14.5px; margin-top:12px; line-height:1.25; letter-spacing:-.01em;}
+  .mod p{font-size:12px; color:var(--ink-soft); margin-top:5px; line-height:1.4;
+       display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;}
+  .mod::after{content:'→'; position:absolute; right:14px; top:18px; color:var(--gold); font-weight:700; opacity:0; transform:translateX(-4px); transition:opacity .12s, transform .12s;}
+  .mod:hover::after{opacity:1; transform:none;}
   .mod.soon{opacity:.45; cursor:default;}
   .mod.soon .tag{display:inline-block; margin-top:6px; font-size:9px; font-weight:700;
        letter-spacing:.6px; background:var(--gold-soft); color:var(--gold);
@@ -815,29 +821,29 @@ const ICO_GROWTH =
   '</svg>';
 
 const MODULES = [
-  {key:'sales',   ico:'🧾', name:'Sales & Orders',   desc:'Distributor orders, approval, dispatch', live:true,  open:()=>openOrders()},
-  {key:'party',   ico:'🤝', name:'Party Master & Onboarding', desc:'Distributors, vendors, retailers + applications', live:true,  open:()=>openParties()},
-  {key:'brand',   ico:'🥃', name:'Brands & SKUs',    desc:'Deccan Crest, Frost 91 family, packs',   live:true,  open:()=>openBrands()},
-  {key:'rates',   ico:'💰', name:'MMC Accounts & Distributor Outstanding', desc:'Distributor outstanding, MMC accounts, payment terms',      live:true,  dirOnly:true, open:()=>openRates()},
-  {key:'distdash',ico:'🧑‍💼', name:'Distributor Dashboard', desc:'What each distributor sees: order status, outstanding & due dates, scheme reimbursement, retailer-wise scheme given', live:true, dirOnly:true, open:()=>openDistDash()},
-  {key:'mfg',     ico:'🏭', name:'Manufacturing & Production', desc:'Targets, batches, QC, RM custody, FG stock', live:true, open:()=>openMfg()},
-  {key:'hub',     ico:'🚀', name:'Sales & Marketing Hub', desc:'Team reports & targets, field visits, distributor & retailer-wise sales, schemes, marketing budgets & credit notes', live:true, hubCard:true, noPerm:true, open:()=>openHub()},
+  {key:'sales',   ico:'🧾', name:'Sales & Orders',   desc:'Orders, approval & dispatch', live:true,  open:()=>openOrders()},
+  {key:'party',   ico:'🤝', name:'Party Master & Onboarding', desc:'Distributors, vendors & retailers', live:true,  open:()=>openParties()},
+  {key:'brand',   ico:'🥃', name:'Brands & SKUs',    desc:'Brands, packs & prices',   live:true,  open:()=>openBrands()},
+  {key:'rates',   ico:'💰', name:'MMC Accounts & Distributor Outstanding', desc:'Outstanding, MMC accounts & terms',      live:true,  dirOnly:true, open:()=>openRates()},
+  {key:'distdash',ico:'🧑‍💼', name:'Distributor Dashboard', desc:'What each distributor sees', live:true, dirOnly:true, open:()=>openDistDash()},
+  {key:'mfg',     ico:'🏭', name:'Manufacturing & Production', desc:'Batches, QC, stock & targets', live:true, open:()=>openMfg()},
+  {key:'hub',     ico:'🚀', name:'Sales & Marketing Hub', desc:'Reports, targets, schemes & marketing', live:true, hubCard:true, noPerm:true, open:()=>openHub()},
   {key:'reports', ico:'📈', name:'Sales & Marketing Hub — Sales team, targets & field', desc:'Daily activity, targets & field visits', live:true, noCard:true, open:()=>openReports()},
   {key:'salesrep', ico:'📊', name:'Sales & Marketing Hub — Sales reports & schemes', desc:'Distributor & retailer wise, brand-wise cases, schemes', live:true, noCard:true, open:()=>openSalesRep()},
-  {key:'purchase',ico:'🧺', name:'Purchases & RM Store', desc:'Vendor POs, material requests, store stock', live:true, open:()=>openPurchase()},
-  {key:'mail',    ico:'📬', name:'Department Mail',  desc:'Read, reply & send from your dept inbox',  live:true, open:()=>openMail()},
-  {key:'acct',    ico:'🏦', name:'Accounting',       desc:'Banks, ledger, salary, advances, assets', live:true, finOnly:true, open:()=>openAcct()},
-  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders, manufacturer loans, the actual cost of production — the MRP and duty calculator (every state excise segment, plus the BIO planning model) and the trade scheme calculator', live:true, dirOnly:true, open:()=>openFinDash()},
+  {key:'purchase',ico:'🧺', name:'Purchases & RM Store', desc:'Vendor POs & store stock', live:true, open:()=>openPurchase()},
+  {key:'mail',    ico:'📬', name:'Department Mail',  desc:'Your department inbox',  live:true, open:()=>openMail()},
+  {key:'acct',    ico:'🏦', name:'Accounting',       desc:'Banks, ledger, salary & assets', live:true, finOnly:true, open:()=>openAcct()},
+  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'P&L, cash flow, costing & calculators', live:true, dirOnly:true, open:()=>openFinDash()},
   {key:'petty',   ico:'💵', name:'Petty Cash',       desc:'Cash box — day-to-day cash expenses & approvals', live:true, pettyOnly:true, noCard:true, open:()=>openPetty()},
-  {key:'tasks',   ico:'✅', name:'Tasks',            desc:'Delegation & follow-up, duties, lapses', live:true,  open:()=>openTasks()},
-  {key:'calendar',ico:'📅', name:'Calendar',         desc:'Events + task, renewal & PO dates',      live:true,  open:()=>openCalendar()},
-  {key:'meetings',ico:'📝', name:'Meetings',         desc:'Agendas, minutes, participants, views',  live:true,  open:()=>openMeetings()},
+  {key:'tasks',   ico:'✅', name:'Tasks',            desc:'Delegation, follow-up & duties', live:true,  open:()=>openTasks()},
+  {key:'calendar',ico:'📅', name:'Calendar',         desc:'Events, renewals & due dates',      live:true,  open:()=>openCalendar()},
+  {key:'meetings',ico:'📝', name:'Meetings',         desc:'Agendas, minutes & actions',  live:true,  open:()=>openMeetings()},
   {key:'mkt',     ico:ICO_GROWTH, name:'Sales & Marketing Hub — Marketing', desc:'Marketing budget, spends & requests', live:true, mktOnly:true, noCard:true, open:()=>openMkt()},
-  {key:'notif',   ico:'🔔', name:'Notification Centre', desc:'Tasks, emails, to-dos & approvals',  live:true,  open:()=>openNotifCentre()},
-  {key:'comp',    ico:'📜', name:'License & Renewal',desc:'Licences, permits, registrations, expiries', live:true,  open:()=>openComp()},
-  {key:'docs',    ico:'🗂️', name:'Documents',        desc:'Agreements & important papers — upload, scan, print', live:true, docsOnly:true, open:()=>openDocs()},
-  {key:'contacts',ico:'📇', name:'Contact Book',     desc:'Live from the ERP — retailers, vendors, distributors & staff, plus your own contacts; WhatsApp messages to groups, birthday reminders', live:true, open:()=>openContacts()},
-  {key:'control', ico:'⚙️', name:'Control Panel',    desc:'Users, roles, permissions & Recently deleted',             live:true,  dirOnly:true, open:()=>openAdmin()},
+  {key:'notif',   ico:'🔔', name:'Notification Centre', desc:'Tasks, mails & approvals',  live:true,  open:()=>openNotifCentre()},
+  {key:'comp',    ico:'📜', name:'License & Renewal',desc:'Licences, permits & expiries', live:true,  open:()=>openComp()},
+  {key:'docs',    ico:'🗂️', name:'Documents',        desc:'Agreements & important papers', live:true, docsOnly:true, open:()=>openDocs()},
+  {key:'contacts',ico:'📇', name:'Contact Book',     desc:'Everyone in the ERP · WhatsApp groups', live:true, open:()=>openContacts()},
+  {key:'control', ico:'⚙️', name:'Control Panel',    desc:'Users, roles & permissions',             live:true,  dirOnly:true, open:()=>openAdmin()},
 ];
 const PERM_ACTIONS = ['view','add','edit','admin'];
 
@@ -3807,6 +3813,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
+/* v149 home cards shortened */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
