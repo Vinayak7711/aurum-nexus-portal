@@ -3813,7 +3813,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened */
+/* v149 home cards shortened · v150 scheme slabs auto-order */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -4041,7 +4041,14 @@ function updateEligibility(force){
     $('benefit-'+i).textContent = Number.isFinite(r.qty)&&Number.isFinite(r.rate) ? money(r.qty*(r.rate+(r.qty>=state.buzzMin&&Number.isFinite(state.buzzRate)?state.buzzRate:0))) : '—'; });
 }
 function rangeText(i){ const q=state.rows[i].qty, next=state.rows[i+1]?.qty; return next ? q+'–'+(next-1)+' cases' : q+'+ cases'; }
-function addSlab(){ const r=state.rows.at(-1); state.rows.push({ qty:(Number.isSafeInteger(r.qty)?r.qty:0)+10, share:0, rate:Number.isFinite(r.rate)?r.rate:0, partial:0 }); renderSlabs(); render(); markDirty(); }
+function addSlab(){ const r=state.rows.at(-1); state.rows.push({ qty:(Number.isSafeInteger(r.qty)?r.qty:0)+10, share:0, rate:0, partial:0 }); renderSlabs(); render(); markDirty();
+  const inp=document.querySelector('#sch_slabRows tr:last-child [data-field=qty]'); if(inp){ inp.focus(); inp.select(); } note('New slab added — type its minimum cases per bill (e.g. 3) and it moves into the right place between the other slabs on its own.'); }
+// v150: slabs are kept in order of their minimum bill — a slab typed with a lower minimum moves up to where it belongs
+function sortSlabs(keepRow){
+  const order=state.rows.slice().sort((a,b)=>(Number.isFinite(a.qty)?a.qty:Infinity)-(Number.isFinite(b.qty)?b.qty:Infinity));
+  const changed=order.some((r,i)=>r!==state.rows[i]); if(!changed) return false;
+  state.rows=order; renderSlabs(); render(); const i=state.rows.indexOf(keepRow); const inp=document.querySelector('#sch_slabRows tr:nth-child('+(i+1)+') [data-field=qty]'); if(inp) inp.focus(); return true;
+}
 // ---- render ----
 const cls=(el,good)=>{ el.style.color = good ? 'var(--s3)' : 'var(--bad)'; };
 function render(){
@@ -4075,7 +4082,7 @@ function render(){
 function markDirty(){ dirty=true; const b=$('b_save'); if(b) b.textContent = cur ? '💾 Save changes' : '💾 Save'; }
 function note(t, bad){ const n=$('sc_msg'); if(n){ n.textContent=t||''; n.style.color = bad ? '#b3261e' : '#777'; } }
 function snapshot(){ return { state:JSON.parse(JSON.stringify(state)), scope:{...scope}, win:{...win} }; }
-function applySnap(o){ if(!o) return; if(o.state){ state={...defaultState(), ...o.state, rows:(o.state.rows||defaultState().rows).map(r=>({...r, partial:r.partial??0}))}; } if(o.scope) scope={...o.scope}; if(o.win) win={...o.win}; loadControls(); renderSlabs(); }
+function applySnap(o){ if(!o) return; if(o.state){ state={...defaultState(), ...o.state, rows:(o.state.rows||defaultState().rows).map(r=>({...r, partial:r.partial??0})).sort((a,b)=>(Number.isFinite(a.qty)?a.qty:Infinity)-(Number.isFinite(b.qty)?b.qty:Infinity))}; } if(o.scope) scope={...o.scope}; if(o.win) win={...o.win}; loadControls(); renderSlabs(); }
 function loadControls(){ document.querySelectorAll('#sch_root [data-key]').forEach(el=>el.value=state[el.dataset.key]??''); document.querySelectorAll('#sch_root [data-scenario]').forEach(el=>el.value=state.scenarios[+el.dataset.scenario]??''); $('scope_kind').value=scope.kind; fillScope(); $('w_from').value=win.from||''; $('w_to').value=win.to||''; }
 function remember(){ try { localStorage.setItem('sch-last', JSON.stringify({ ...snapshot(), name:$('i_name').value, id:cur?cur.id:null })); } catch(e){} }
 async function listScen(){
@@ -4141,6 +4148,8 @@ async function open(){
   root.querySelectorAll('[data-key]').forEach(el=>el.addEventListener('input',()=>{ state[el.dataset.key]=numValue(el); if(el.dataset.key==='buzzMin'||el.dataset.key==='buzzRate') updateEligibility(); render(); markDirty(); remember(); }));
   root.querySelectorAll('[data-scenario]').forEach(el=>el.addEventListener('input',()=>{ state.scenarios[+el.dataset.scenario]=numValue(el); render(); markDirty(); remember(); }));
   $('slabRows').addEventListener('input',e=>{ const el=e.target; if(!el.matches('[data-row]')) return; state.rows[+el.dataset.row][el.dataset.field]=numValue(el); render(); markDirty(); remember(); });
+  $('slabRows').addEventListener('change',e=>{ const el=e.target; if(!el.matches('[data-field=qty]')) return; const row=state.rows[+el.dataset.row]; if(sortSlabs(row)){ note('Slab moved to its place by minimum cases per bill — now set its sales share so the shares total 100%.'); remember(); } });
+  $('slabRows').addEventListener('keydown',e=>{ if(e.key==='Enter' && e.target.matches('[data-field=qty]')) e.target.blur(); });
   $('slabRows').addEventListener('click',e=>{ const b=e.target.closest('[data-delete]'); if(!b||state.rows.length<=1) return; state.rows.splice(+b.dataset.delete,1); renderSlabs(); render(); markDirty(); remember(); });
   await listScen();
   if(last&&last.id){ cur=scen.find(s=>s.id===last.id)||null; if(cur) $('sc_sel').value=cur.id; }
