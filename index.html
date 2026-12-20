@@ -203,6 +203,8 @@
 #bio-root svg{display:block;width:100%;height:auto;overflow:visible;} #bio-root .tick{font-size:11px;fill:var(--text-muted);} #bio-root .lbl{font-size:12px;fill:var(--text-secondary);} #bio-root .val{font-size:11px;font-weight:600;} #bio-root .grid-l{stroke:var(--line-soft);stroke-width:1;}
 #bio-root details.bio-det{border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--surface-1);margin:10px 0;} #bio-root details.bio-det summary{cursor:pointer;font-weight:600;font-size:.92rem;color:var(--s1);}
 #bio-root a{color:var(--s1);}
+#bio-root .tag{display:inline-block;border-radius:5px;padding:4px 8px;font-size:.76rem;font-weight:650;} #bio-root .tag.good{background:#e6f5ef;color:#14725a;} #bio-root .tag.bad{background:#fff0ef;color:#b33535;} #bio-root .tag.neutral{background:#e8eef3;color:#647581;}
+#bio-root table.sch-slabs td{vertical-align:middle;} #bio-root input[type=month]{padding:7px 9px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:.9rem;width:100%;background:var(--surface-0);box-sizing:border-box;}
 
 </style>
 </head>
@@ -620,6 +622,7 @@
       <button class="chip" id="fd-cf" onclick="fdTab('cf')">Cash Flow</button>
       <button class="chip" id="fd-cop" onclick="fdTab('cop')">Cost of production</button>
       <button class="chip" id="fd-bio" onclick="fdTab('bio')">MRP and duty calculator</button>
+      <button class="chip" id="fd-sch" onclick="fdTab('sch')">Scheme calculator</button>
     </div>
     <div id="fd-body"></div>
   </section>
@@ -824,7 +827,7 @@ const MODULES = [
   {key:'purchase',ico:'🧺', name:'Purchases & RM Store', desc:'Vendor POs, material requests, store stock', live:true, open:()=>openPurchase()},
   {key:'mail',    ico:'📬', name:'Department Mail',  desc:'Read, reply & send from your dept inbox',  live:true, open:()=>openMail()},
   {key:'acct',    ico:'🏦', name:'Accounting',       desc:'Banks, ledger, salary, advances, assets', live:true, finOnly:true, open:()=>openAcct()},
-  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders, manufacturer loans, the actual cost of production — and the MRP and duty calculator (every state excise segment, plus the BIO planning model)', live:true, dirOnly:true, open:()=>openFinDash()},
+  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders, manufacturer loans, the actual cost of production — the MRP and duty calculator (every state excise segment, plus the BIO planning model) and the trade scheme calculator', live:true, dirOnly:true, open:()=>openFinDash()},
   {key:'petty',   ico:'💵', name:'Petty Cash',       desc:'Cash box — day-to-day cash expenses & approvals', live:true, pettyOnly:true, noCard:true, open:()=>openPetty()},
   {key:'tasks',   ico:'✅', name:'Tasks',            desc:'Delegation & follow-up, duties, lapses', live:true,  open:()=>openTasks()},
   {key:'calendar',ico:'📅', name:'Calendar',         desc:'Events + task, renewal & PO dates',      live:true,  open:()=>openCalendar()},
@@ -863,7 +866,7 @@ const SECTIONS = {
              ['ac-adv','Advances'],['ac-assets','Assets']],
   rates:    [['rt-out','Outstanding'],['rt-cm','MMC accounts'],['rt-led','Distributor ledger']],
   findash:  [['fd-ov','Overview'],['fd-asm','Assumptions'],['fd-com','Revenue (commission & sales)'],['fd-sh','Shareholders'],['fd-ln','Manufacturer loans'],
-             ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow'],['fd-cop','Cost of production'],['fd-bio','MRP and duty calculator']],
+             ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow'],['fd-cop','Cost of production'],['fd-bio','MRP and duty calculator'],['fd-sch','Scheme calculator']],
 };
 // view id -> module key, so sections can be applied whenever a screen opens
 const VIEW_MOD = { parties:'party', mfg:'mfg',
@@ -3804,6 +3807,343 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
+/* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
+   Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
+   Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
+const SCH = (() => {
+const $=id=>document.getElementById('sch_'+id);
+const nf=new Intl.NumberFormat('en-IN',{maximumFractionDigits:2}), f2=new Intl.NumberFormat('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const money=n=>(n<0?'−':'')+'₹'+nf.format(Math.abs(n)), money2=n=>(n<0?'−':'')+'₹'+f2.format(Math.abs(n)), qty=n=>nf.format(n), pct=n=>qty(n)+'%';
+// ---- engine (as on the original calculator) ----
+const defaultState=()=>({ volume:5000, budget:250, margin:300, marketing:0, buzzRate:75, buzzMin:25, participation:100, other:0,
+  scenarios:[2000,3000,5000], rows:[{qty:5,share:40,rate:200,partial:0},{qty:10,share:40,rate:250,partial:0},{qty:25,share:10,rate:300,partial:0},{qty:50,share:10,rate:500,partial:0}] });
+function eligibility(row,next,min){ if(row.qty>=min) return {kind:'full',pct:100}; if(next&&next.qty<=min) return {kind:'none',pct:0}; return {kind:'partial',pct:row.partial}; }
+function validate(s){
+  const errs=[]; const num=n=>typeof n==='number'&&Number.isFinite(n); const nonneg=n=>num(n)&&n>=0; const posint=n=>Number.isSafeInteger(n)&&n>0;
+  for(const [k,label] of [['volume','Monthly sales'],['buzzMin','Buzz minimum invoice quantity']]) if(!posint(s[k])) errs.push(label+' must be a positive whole number.');
+  for(const [k,label] of [['budget','Scheme budget'],['margin','Basic margin'],['marketing','Marketing spend'],['buzzRate','Buzz rate'],['other','Other fixed costs']]) if(!nonneg(s[k])) errs.push(label+' must be a non-negative number.');
+  if(!nonneg(s.participation)||s.participation>100) errs.push('Buzz participation must be between 0% and 100%.');
+  if(!Array.isArray(s.rows)||!s.rows.length){ errs.push('Add at least one slab.'); return errs; }
+  let sum=0;
+  s.rows.forEach((r,i)=>{
+    if(!posint(r.qty)) errs.push('Slab '+(i+1)+': minimum quantity must be a positive whole number.');
+    else if(i&&r.qty<=s.rows[i-1].qty) errs.push('Slab '+(i+1)+': minimum quantities must be strictly increasing.');
+    if(!nonneg(r.share)||r.share>100) errs.push('Slab '+(i+1)+': sales share must be between 0% and 100%.'); else sum+=r.share;
+    if(!nonneg(r.rate)) errs.push('Slab '+(i+1)+': regular rate must be non-negative.');
+    if(!nonneg(r.partial)||r.partial>100) errs.push('Slab '+(i+1)+': partial Buzz eligibility must be between 0% and 100%.');
+  });
+  if(Math.abs(sum-100)>1e-6) errs.push('Sales shares total '+sum.toLocaleString('en-IN',{maximumFractionDigits:4})+'%; they must total exactly 100%.');
+  if(!Array.isArray(s.scenarios)||s.scenarios.length!==3||s.scenarios.some(v=>!posint(v))) errs.push('Each comparison target must be a positive whole number.');
+  return errs;
+}
+function calculate(state,volume=state.volume){
+  const rows=state.rows.map((r,i)=>{ const el=eligibility(r,state.rows[i+1],state.buzzMin); const cases=volume*r.share/100; const regular=cases*r.rate; const eligibleCases=cases*el.pct/100; const buzzCases=eligibleCases*state.participation/100; const buzz=buzzCases*state.buzzRate; const total=regular+buzz; return {...r,eligibility:el,cases,regular,eligibleCases,buzzCases,buzz,total,weighted:total/volume}; });
+  const sum=k=>rows.reduce((a,r)=>a+r[k],0); const regular=sum('regular'),buzz=sum('buzz'),total=regular+buzz;
+  const regularAvg=regular/volume,buzzAvg=buzz/volume,avg=total/volume;
+  const budget=volume*state.budget,saving=budget-total,gross=volume*state.margin,contribution=gross-total,contributionCase=contribution/volume,fixed=state.marketing+state.other,balance=contribution-fixed;
+  const breakeven=contributionCase>0?Math.max(0,Math.ceil(fixed/contributionCase-1e-10)):fixed===0&&contributionCase>=0?0:null;
+  return {volume,rows,regular,buzz,total,regularAvg,buzzAvg,avg,eligibleCases:sum('eligibleCases'),buzzCases:sum('buzzCases'),budget,saving,gross,contribution,contributionCase,fixed,balance,breakeven,budgetPerCase:state.budget-avg};
+}
+// ---- state ----
+let state=defaultState(), scope={ kind:'all', id:'' }, win={ from:'', to:'' }, erp=null, cur=null, dirty=false, scen=[];
+const numValue=el=>el.value===''?null:Number(el.value);
+function ym(d){ return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
+function monLabel(m){ const [y,mo]=m.split('-').map(Number); return new Date(y,mo-1,1).toLocaleDateString('en-IN',{month:'short',year:'numeric'}); }
+function nextMonth(m){ const [y,mo]=m.split('-').map(Number); return ym(new Date(y,mo,1)); }
+function monthsBetween(a,b){ const out=[]; let m=a; while(m<=b && out.length<36){ out.push(m); m=nextMonth(m); } return out; }
+function scopeLabel(){ if(scope.kind==='all') return 'Whole company'; if(scope.kind==='seg'){ const c=(M.cats||[]).find(c=>c.id===scope.id); return 'Segment · '+(c?c.name+' ('+c.id+')':scope.id); } if(scope.kind==='brand'){ const b=(M.brands||[]).find(b=>b.id===scope.id); return 'Brand · '+(b?b.name:'—'); } const k=(M.skus||[]).find(s=>s.id===scope.id); return 'SKU · '+(k?k.sku_code:'—'); }
+function inScope(r){ if(scope.kind==='all') return true; if(scope.kind==='seg') return r.cat===scope.id; if(scope.kind==='brand') return r.brand_id===scope.id; return r.sku_id===scope.id; }
+// ---- page ----
+const HTML=`<div class="bio-bar">
+  <div class="fld" style="flex:1;min-width:220px;"><label>Scheme / scenario name</label><input type="text" id="sch_i_name" maxlength="80" placeholder="e.g. DC Jan-27 scheme 200/250/300/500"></div>
+  <div class="fld" style="min-width:230px;"><label>Saved scenarios</label><select id="sch_sc_sel" onchange="SCH.load(this.value)"><option value="">— pick one —</option></select></div>
+  <div class="bio-btns">
+    <button class="btn gold sm" id="sch_b_save" onclick="SCH.save(false)">💾 Save</button>
+    <button class="btn ghost sm" onclick="SCH.save(true)">Save as new</button>
+    <button class="btn ghost sm" id="sch_b_del" onclick="SCH.del()" style="color:#b3261e;">🗑</button>
+    <button class="btn ghost sm" onclick="SCH.print()">🖨 Print / PDF</button>
+    <button class="btn ghost sm" id="sch_b_csv" onclick="SCH.csv()">⬇ CSV</button>
+    <button class="btn ghost sm" onclick="SCH.reset()">Reset to defaults</button>
+  </div>
+  <div id="sch_sc_msg" style="width:100%;font-size:12px;color:#777;"></div>
+</div>
+
+<div class="calc">
+  <div class="grouptitle">Scope and the ERP figures to plan from</div>
+  <div class="grid">
+    <div class="fld"><label>Plan the scheme for</label><select id="sch_scope_kind" onchange="SCH.scopeKind(this.value)"><option value="all">Whole company</option><option value="seg">A segment (MML / IMFL / BIO …)</option><option value="brand">A brand</option><option value="sku">One SKU</option></select></div>
+    <div class="fld" id="sch_scope_w"><label id="sch_scope_l">Which one</label><select id="sch_scope_id" onchange="SCH.scopeId(this.value)"></select></div>
+    <div class="fld"><label>Look at sales from</label><input type="month" id="sch_w_from" onchange="SCH.winChange()"></div>
+    <div class="fld"><label>…to (inclusive)</label><input type="month" id="sch_w_to" onchange="SCH.winChange()"></div>
+    <div class="fld" style="display:flex;flex-direction:column;justify-content:end;"><button class="btn gold sm" id="sch_b_pull" onclick="SCH.pull()" style="width:100%;">⬇ Pull from ERP</button><div class="hint">Approved bills, secondary sales, cost of production and the scheme masters. Read only — nothing you do here changes the ERP.</div></div>
+  </div>
+  <div id="sch_erp" style="margin-top:12px;font-size:.86rem;color:var(--text-secondary);">Pick a scope and press <b>Pull from ERP</b> — it fills monthly sales, the basic margin per case and the slab mix from your actual figures. You can overtype any of them.</div>
+</div>
+
+<div class="answer">
+  <div class="cap" id="sch_cap">Scheme cost per case against the ceiling</div>
+  <div class="big">
+    <div><div class="v" id="sch_k_reg">—</div><div class="l">Regular average / case<br><span id="sch_k_regf"></span></div></div>
+    <div><div class="v" id="sch_k_buzz">—</div><div class="l">Buzz average / case<br><span id="sch_k_buzzf"></span></div></div>
+    <div><div class="v" id="sch_k_avg" style="color:var(--s1)">—</div><div class="l">Combined average / case<br><span id="sch_k_avgf"></span></div></div>
+    <div><div class="v" id="sch_k_tot">—</div><div class="l">Total scheme expenditure<br><span id="sch_k_totf"></span></div></div>
+    <div><div class="v" id="sch_k_bal">—</div><div class="l">Balance after fixed costs<br><span id="sch_k_balf"></span></div></div>
+  </div>
+  <div class="verdict ok" id="sch_status">—</div>
+</div>
+<div class="callout bad" id="sch_errors" style="display:none"></div>
+
+<div class="calc">
+  <div class="grouptitle">Planning inputs</div>
+  <div class="grid">
+    <div class="fld"><label>Monthly tentative sales (cases)</label><input type="number" id="sch_volume" data-key="volume" min="1" step="1"><div class="hint" id="sch_h_volume">Cases you expect to bill in the month</div></div>
+    <div class="fld"><label>Scheme budget / case (₹)</label><input type="number" id="sch_budget" data-key="budget" min="0" step="0.01"><div class="hint">The ceiling you want the combined average to stay under</div></div>
+    <div class="fld"><label>Basic margin / case (₹)</label><input type="number" id="sch_margin" data-key="margin" min="0" step="0.01"><div class="hint" id="sch_h_margin">Basic price per case less the actual cost of production</div></div>
+    <div class="fld"><label>Monthly marketing spend (₹)</label><input type="number" id="sch_marketing" data-key="marketing" min="0" step="0.01"></div>
+    <div class="fld"><label>Additional Buzz / case (₹)</label><input type="number" id="sch_buzzRate" data-key="buzzRate" min="0" step="0.01"><div class="hint">Extra incentive on qualifying bills in the last seven days</div></div>
+    <div class="fld"><label>Buzz minimum single bill (cases)</label><input type="number" id="sch_buzzMin" data-key="buzzMin" min="1" step="1"></div>
+    <div class="fld"><label>Eligible cases claiming Buzz (%)</label><input type="number" id="sch_participation" data-key="participation" min="0" max="100" step="0.01"><div class="hint">100% models full participation</div></div>
+    <div class="fld"><label>Other fixed monthly costs (₹)</label><input type="number" id="sch_other" data-key="other" min="0" step="0.01"></div>
+  </div>
+</div>
+
+<div class="calc">
+  <div class="grouptitle" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><span>Scheme slabs — minimum cases per bill, share of all cases sold, regular incentive per case</span>
+    <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><span id="sch_shareBadge" class="tag"></span><select id="sch_import" onchange="SCH.importScheme(this.value)" style="font:inherit;font-size:.78rem;padding:4px 6px;border:1px solid var(--line);border-radius:6px;"><option value="">Import slabs from an ERP scheme…</option></select><button class="btn ghost sm" onclick="SCH.addSlab()">+ Add slab</button></span></div>
+  <div class="tblwrap"><table class="sch-slabs"><thead><tr><th>#</th><th>Min. cases / bill</th><th>Sales share (%)</th><th>Regular / case (₹)</th><th>Buzz-eligible share</th><th class="n">Max. benefit at min. bill</th><th></th></tr></thead><tbody id="sch_slabRows"></tbody>
+  <tfoot><tr><td colspan="2" id="sch_slabCount"></td><td id="sch_shareTotal"></td><td colspan="4" id="sch_slabFooter"></td></tr></tfoot></table></div>
+  <div class="hint">Maximum bill benefit includes Buzz when the minimum bill qualifies. Buzz is additional to the regular rate during the last seven days. If the Buzz minimum falls inside a slab's range, type the share of that slab's cases sold on qualifying bills.</div>
+</div>
+
+<div class="calc">
+  <div class="grouptitle">Monthly expenditure by slab <span id="sch_detailSubtitle" style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-secondary);margin-left:8px;"></span></div>
+  <div class="tblwrap"><table><thead><tr><th>Purchase range</th><th class="n">Sales share</th><th class="n">Projected cases</th><th class="n">Regular cost</th><th class="n">Buzz cases</th><th class="n">Buzz cost</th><th class="n">Total cost</th><th class="n">Weighted ₹/case</th></tr></thead><tbody id="sch_detailRows"></tbody><tfoot id="sch_detailTotal"></tfoot></table></div>
+  <div class="hint">Projected cases may be fractional. Calculations use unrounded values; displayed amounts are rounded.</div>
+</div>
+
+<div class="calc">
+  <div class="grouptitle">Budget &amp; contribution — after schemes and the fixed costs you typed</div>
+  <div class="tblwrap"><table><tbody id="sch_summary"></tbody></table></div>
+  <div class="hint">Budget used: <b id="sch_meterText">—</b> · Fixed-cost break-even: <b id="sch_breakEven">—</b></div>
+</div>
+
+<div class="calc">
+  <div class="grouptitle">Sales volume comparison — the same slab mix and Buzz assumptions at three monthly targets</div>
+  <div class="tblwrap"><table><thead><tr><th>Monthly target (cases)</th><th class="n"><input type="number" id="sch_s0" data-scenario="0" min="1" step="1" style="width:110px;text-align:right;"></th><th class="n"><input type="number" id="sch_s1" data-scenario="1" min="1" step="1" style="width:110px;text-align:right;"></th><th class="n"><input type="number" id="sch_s2" data-scenario="2" min="1" step="1" style="width:110px;text-align:right;"></th></tr></thead><tbody id="sch_scenarioRows"></tbody></table></div>
+</div>
+
+<details class="bio-det"><summary>Calculation method &amp; assumptions</summary><ul style="font-size:.86rem;">
+<li>Sales share is the percentage of total cases, not of retailers or bills. Each bill earns only the highest applicable regular slab rate. Cases below the first slab are not included unless modelled with a zero-rate slab.</li>
+<li>Expected cases = monthly cases × sales share ÷ 100. Regular cost = expected cases × regular rate. Buzz cases = expected cases × Buzz-eligible share × claiming participation; Buzz cost = Buzz cases × Buzz rate.</li>
+<li>Combined weighted average = (regular cost + Buzz cost) ÷ monthly cases. Budget remaining = monthly cases × budget rate − scheme cost.</li>
+<li>Contribution = monthly cases × basic margin − total scheme expenditure. Balance after fixed costs = contribution − marketing and other fixed costs. Break-even cases = fixed costs ÷ contribution per case, rounded up.</li>
+<li>Where the Buzz minimum lies inside a slab, eligibility is not known from the minimum quantity alone: the partial slab's qualifying share defaults to 0% — change it to what you expect. For the maximum cost set it to 100% and participation to 100%.</li>
+<li>Pull from ERP: monthly sales = average cases per month on approved / dispatched bills in the window for the chosen scope; basic margin = basic price per case (Brands &amp; SKUs) less the actual cost of production per case (Cost of production tab), weighted by cases sold per SKU; slab mix = share of cases on secondary-sale bills (retailer × distributor × day) falling in each slab. Eligibility is per single bill, not cumulative. This is a planning forecast, not claim accounting.</li>
+</ul></details>`;
+
+// ---- scope / window ----
+function fillScope(){
+  const s=$('scope_id'); const k=scope.kind;
+  $('scope_w').style.display = k==='all' ? 'none' : '';
+  let opts='';
+  if(k==='seg') opts=(M.cats||[]).map(c=>`<option value="${c.id}">${esc(c.name)} (${esc(c.id)})</option>`).join('');
+  if(k==='brand') opts=(M.brands||[]).filter(b=>b.is_active!==false).map(b=>`<option value="${b.id}">${esc(b.name)} · ${esc(b.category_id||'')}</option>`).join('');
+  if(k==='sku') opts=(M.skus||[]).filter(x=>x.is_active!==false).map(x=>`<option value="${x.id}">${esc(x.sku_code)}</option>`).join('');
+  s.innerHTML=opts; if(scope.id && [...s.options].some(o=>o.value===scope.id)) s.value=scope.id; else scope.id=s.value||'';
+  $('scope_l').textContent = k==='seg' ? 'Segment' : k==='brand' ? 'Brand' : 'SKU';
+}
+function scopeKind(k){ scope.kind=k; scope.id=''; fillScope(); erp=null; $('erp').innerHTML='Scope changed — press <b>Pull from ERP</b> to refresh the figures for '+esc(scopeLabel())+'.'; markDirty(); remember(); }
+function scopeId(v){ scope.id=v; erp=null; $('erp').innerHTML='Scope changed — press <b>Pull from ERP</b> to refresh the figures for '+esc(scopeLabel())+'.'; markDirty(); remember(); }
+function winChange(){ win.from=$('w_from').value; win.to=$('w_to').value; remember(); }
+function defaultWindow(){ const now=new Date(); const to=ym(new Date(now.getFullYear(), now.getMonth()-1, 1)); const from=ym(new Date(now.getFullYear(), now.getMonth()-3, 1)); return { from, to }; }
+// ---- the ERP pull: reads only ----
+async function pull(){
+  const b=$('b_pull'); b.disabled=true; const box=$('erp');
+  if(!win.from||!win.to||win.from>win.to){ box.innerHTML='<span style="color:#b3261e">Pick a from-month and a to-month first (from must not be after to).</span>'; b.disabled=false; return; }
+  box.innerHTML='Reading approved bills, secondary sales, cost of production and scheme masters…';
+  try {
+    await loadMasters();
+    const months=monthsBetween(win.from, win.to); const pFrom=win.from+'-01', pTo=nextMonth(win.to)+'-01';
+    const [d, c] = await Promise.all([ db.schema('sales').rpc('scheme_planner_data', { p_from:pFrom, p_to:pTo }), db.schema('mfg').rpc('cost_of_production', { p_from:pFrom, p_to:copMonthEnd(win.to) }) ]);
+    if(d.error) throw new Error(d.error.message);
+    const data=d.data||{};
+    // cost of production per SKU / brand over the same window (copCompute needs the window in FD.cop)
+    let cop=null; if(!c.error && c.data){ FD.cop=FD.cop||{}; const hadFrom=FD.cop.from, hadTo=FD.cop.to; FD.cop.from=win.from; FD.cop.to=win.to; try { cop=copCompute(c.data); } catch(e){ cop=null; } FD.cop.from=hadFrom; FD.cop.to=hadTo; }
+    const skuById={}; (M.skus||[]).forEach(s=>skuById[s.id]=s); const brandById={}; (M.brands||[]).forEach(x=>brandById[x.id]=x);
+    // 1. monthly cases in scope
+    const prim=(data.primary||[]).filter(inScope); const perMonth={}; months.forEach(m=>perMonth[m]=0); let bySku={};
+    prim.forEach(r=>{ perMonth[r.month]=(perMonth[r.month]||0)+Number(r.cases||0); bySku[r.sku_id]=(bySku[r.sku_id]||0)+Number(r.cases||0); });
+    const totCases=Object.values(perMonth).reduce((a,v)=>a+v,0); const monthsWithSales=months.filter(m=>perMonth[m]>0).length;
+    const avgCases=months.length?totCases/months.length:0; const lastM=months[months.length-1]; const bestM=months.reduce((b,m)=>perMonth[m]>(perMonth[b]||0)?m:b, months[0]);
+    // 2. basic margin per case = basic price per case − cost of production per case, weighted by cases sold per SKU
+    let wBasic=0, wCost=0, wCases=0, noCost=[], noBasic=[]; const rowsM=[];
+    Object.entries(bySku).forEach(([id,cases])=>{ const k=skuById[id]; if(!k) return; const basic=k.basic_price_case==null?null:Number(k.basic_price_case);
+      let cost=null, src='';
+      if(cop){ const s=cop.bySku[id]; if(s&&s.cases>0){ cost=s.perCase; src='SKU'; }
+        else { const bname=(k.brand&&k.brand.name)||(brandById[k.brand_id]||{}).name||''; const br=cop.byBrand[bname]; if(br&&br.bottles>0&&Number(k.units_per_case)>0){ cost=br.perBottle*Number(k.units_per_case); src='brand avg'; } } }
+      if(basic==null) noBasic.push(k.sku_code); if(cost==null) noCost.push(k.sku_code);
+      if(basic!=null && cost!=null){ wBasic+=basic*cases; wCost+=cost*cases; wCases+=cases; }
+      rowsM.push({ code:k.sku_code, cases, basic, cost, src }); });
+    const marginCase = wCases>0 ? (wBasic-wCost)/wCases : null;
+    // 3. slab mix from secondary-sale bills in scope
+    const sec=(data.secondary||[]).filter(inScope); const bills={}; sec.forEach(r=>{ const key=r.date+'|'+r.party_id+'|'+r.retailer_id; bills[key]=(bills[key]||0)+Number(r.cases||0); });
+    const billSizes=Object.values(bills); const secCases=billSizes.reduce((a,v)=>a+v,0);
+    let mix=null; if(billSizes.length && state.rows.length){ const shares=state.rows.map(()=>0); let below=0; billSizes.forEach(c=>{ let idx=-1; state.rows.forEach((r,i)=>{ if(c>=r.qty) idx=i; }); if(idx<0) below+=c; else shares[idx]+=c; }); const inSlabs=secCases-below; mix={ shares:shares.map(v=>inSlabs>0?v/inSlabs*100:0), below, bills:billSizes.length, cases:secCases }; }
+    erp={ months, perMonth, avgCases, lastM, bestM, totCases, monthsWithSales, marginCase, rowsM, noCost, noBasic, mix, schemes:data.schemes||[], scope:scopeLabel() };
+    // apply (editable afterwards)
+    if(avgCases>0){ state.volume=Math.round(avgCases); $('volume').value=state.volume; }
+    if(marginCase!=null && marginCase>=0){ state.margin=Math.round(marginCase*100)/100; $('margin').value=state.margin; }
+    if(mix && mix.cases>0){ const sh=mix.shares.map(v=>Math.round(v*100)/100); const diff=100-sh.reduce((a,v)=>a+v,0); const big=sh.indexOf(Math.max(...sh)); sh[big]=Math.round((sh[big]+diff)*100)/100; state.rows.forEach((r,i)=>r.share=sh[i]); renderSlabs(); }
+    $('h_volume').textContent = avgCases>0 ? 'ERP: avg '+qty(Math.round(avgCases))+' cases/month over '+months.length+' months ('+erp.scope+')' : 'Cases you expect to bill in the month';
+    $('h_margin').textContent = marginCase!=null ? 'ERP: ₹'+f2.format(wBasic/wCases)+' basic − ₹'+f2.format(wCost/wCases)+' cost of production per case' : 'Basic price per case less the actual cost of production';
+    // import list
+    const imp=$('import'); imp.innerHTML='<option value="">Import slabs from an ERP scheme…</option>'+erp.schemes.map(s=>`<option value="${s.id}">${esc(s.code)} · ${esc(s.name)} (${stDmy(s.date_from)} – ${stDmy(s.date_to)})</option>`).join('');
+    erpPanel(); render(); markDirty(); remember();
+  } catch(e){ box.innerHTML='<span style="color:#b3261e">Could not read the ERP: '+esc(e.message||String(e))+'</span>'; }
+  b.disabled=false;
+}
+function erpPanel(){
+  if(!erp){ $('erp').innerHTML=''; return; }
+  const m=erp.months.map(x=>`<tr><td>${monLabel(x)}</td><td class="n">${qty(Math.round(erp.perMonth[x]||0))}</td></tr>`).join('');
+  const rm=erp.rowsM.sort((a,b)=>b.cases-a.cases).map(r=>`<tr><td>${esc(r.code)}</td><td class="n">${qty(Math.round(r.cases))}</td><td class="n">${r.basic==null?'—':money2(r.basic)}</td><td class="n">${r.cost==null?'—':money2(r.cost)}${r.src==='brand avg'?' <span style="font-size:.7rem;color:var(--text-muted)">brand avg</span>':''}</td><td class="n">${r.basic!=null&&r.cost!=null?money2(r.basic-r.cost):'—'}</td></tr>`).join('');
+  const mix=erp.mix ? `<p style="margin:8px 0 4px"><b>Slab mix</b> from ${qty(erp.mix.bills)} secondary-sale bills (${qty(Math.round(erp.mix.cases*100)/100)} cases): ${state.rows.map((r,i)=>r.qty+'+ cases '+erp.mix.shares[i].toFixed(1)+'%').join(' · ')}${erp.mix.below>0?' · '+qty(Math.round(erp.mix.below*100)/100)+' cases were on bills below the first slab (earn nothing, left out of the mix)':''}. Applied to the sales-share column — overtype if your plan differs.</p>` : '<p style="margin:8px 0 4px">No secondary-sale bills in this window for this scope, so the slab mix was left as typed.</p>';
+  const warn=[]; if(erp.noCost.length) warn.push('no cost of production found for '+erp.noCost.join(', ')+' (not produced in this window — those SKUs are left out of the margin)'); if(erp.noBasic.length) warn.push('no basic price for '+erp.noBasic.join(', ')); if(erp.marginCase!=null && erp.marginCase<0) warn.push('the ERP margin is negative ('+money2(erp.marginCase)+' / case) — the cost of production exceeds the basic price on the SKUs sold; check the Cost of production tab (the margin input was left as typed)'); if(erp.monthsWithSales<erp.months.length) warn.push((erp.months.length-erp.monthsWithSales)+' of the '+erp.months.length+' months had no approved bills — the monthly average includes them');
+  $('erp').innerHTML=`<p style="margin:0 0 6px"><b>${esc(erp.scope)}</b> · ${monLabel(erp.months[0])} – ${monLabel(erp.months[erp.months.length-1])} · ${qty(Math.round(erp.totCases))} cases on approved bills, average <b>${qty(Math.round(erp.avgCases))}</b> / month (best ${monLabel(erp.bestM)}: ${qty(Math.round(erp.perMonth[erp.bestM]||0))}). ${erp.marginCase!=null?'Basic margin <b>'+money2(erp.marginCase)+'</b> / case.':'Basic margin could not be worked out — type it.'}</p>
+    <details class="bio-det" style="margin:6px 0"><summary>How these were worked out</summary>
+    <div style="display:grid;grid-template-columns:minmax(160px,1fr) 2fr;gap:14px;margin-top:8px;"><div class="tblwrap" style="margin:0"><table><thead><tr><th>Month</th><th class="n">Cases</th></tr></thead><tbody>${m}</tbody></table></div>
+    <div class="tblwrap" style="margin:0"><table><thead><tr><th>SKU</th><th class="n">Cases</th><th class="n">Basic / case</th><th class="n">Cost of production</th><th class="n">Margin</th></tr></thead><tbody>${rm||'<tr><td colspan="5">No SKU sales in scope</td></tr>'}</tbody></table></div></div>
+    ${mix}${warn.length?'<p style="margin:6px 0 0;color:var(--warn)">⚠ '+warn.map(esc).join('; ')+'.</p>':''}
+    <p style="margin:6px 0 0;color:var(--text-muted)">Read only — these figures were only copied into the inputs above; nothing in the ERP has been changed.</p></details>`;
+}
+function importScheme(id){
+  if(!id||!erp) return; const s=erp.schemes.find(x=>x.id===id); if(!s) return;
+  const slabs=(s.slabs||[]).filter(x=>Number(x.min)>0).sort((a,b)=>Number(a.min)-Number(b.min));
+  if(!slabs.length){ note('That scheme has no per-case slabs to import.', true); return; }
+  const n=slabs.length; state.rows=slabs.map((x,i)=>({ qty:Number(x.min), share: i===0 ? 100-(n-1)*Math.floor(100/n) : Math.floor(100/n), rate:Number(x.value||0), partial:0 }));
+  renderSlabs(); render(); markDirty(); note('Slabs imported from '+s.code+' — now set the sales share of each slab (or pull from ERP to fill the mix). The ERP scheme itself is untouched.'); $('import').value='';
+}
+// ---- slabs UI ----
+function cellInput(i,field,value,min,max,step,suffix){ return `<span style="display:flex;align-items:center;gap:4px;"><input type="number" min="${min}" ${max!==null?'max="'+max+'" ':''}step="${step}" data-row="${i}" data-field="${field}" value="${Number.isFinite(value)?value:''}" style="width:96px;padding:5px 7px;border:1px solid var(--line);border-radius:6px;font:inherit;text-align:right;">${suffix?'<span style="font-size:.78rem;color:var(--text-muted)">'+suffix+'</span>':''}</span>`; }
+function renderSlabs(){
+  $('slabRows').innerHTML=state.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${cellInput(i,'qty',r.qty,1,null,1)}</td><td>${cellInput(i,'share',r.share,0,100,.01,'%')}</td><td>${cellInput(i,'rate',r.rate,0,null,.01)}</td><td id="sch_elig-${i}"></td><td class="n" id="sch_benefit-${i}">—</td><td><button class="btn ghost sm" data-delete="${i}" ${state.rows.length===1?'disabled':''} title="Remove slab" style="color:#b3261e;padding:2px 8px;">×</button></td></tr>`).join('');
+  updateEligibility(true);
+}
+function updateEligibility(force){
+  state.rows.forEach((r,i)=>{ const el=eligibility(r,state.rows[i+1],state.buzzMin), cell=$('elig-'+i); if(!cell) return;
+    if(force||cell.dataset.kind!==el.kind){ cell.dataset.kind=el.kind; cell.innerHTML= el.kind==='partial' ? cellInput(i,'partial',r.partial,0,100,.01,'%') : el.kind==='full' ? '<span class="tag good">100% eligible</span>' : '<span class="tag neutral">Not eligible</span>'; }
+    $('benefit-'+i).textContent = Number.isFinite(r.qty)&&Number.isFinite(r.rate) ? money(r.qty*(r.rate+(r.qty>=state.buzzMin&&Number.isFinite(state.buzzRate)?state.buzzRate:0))) : '—'; });
+}
+function rangeText(i){ const q=state.rows[i].qty, next=state.rows[i+1]?.qty; return next ? q+'–'+(next-1)+' cases' : q+'+ cases'; }
+function addSlab(){ const r=state.rows.at(-1); state.rows.push({ qty:(Number.isSafeInteger(r.qty)?r.qty:0)+10, share:0, rate:Number.isFinite(r.rate)?r.rate:0, partial:0 }); renderSlabs(); render(); markDirty(); }
+// ---- render ----
+const cls=(el,good)=>{ el.style.color = good ? 'var(--s3)' : 'var(--bad)'; };
+function render(){
+  if(!$('volume')) return;
+  updateEligibility();
+  const share=state.rows.reduce((a,r)=>a+(Number.isFinite(r.share)?r.share:0),0), shareOk=Math.abs(share-100)<1e-6;
+  $('slabCount').textContent=state.rows.length+' slab'+(state.rows.length===1?'':'s'); $('shareTotal').textContent=pct(Math.round(share*100)/100);
+  $('shareBadge').textContent=pct(Math.round(share*100)/100)+' allocated'; $('shareBadge').className='tag '+(shareOk?'good':'bad'); $('slabFooter').textContent=shareOk?'Sales share fully allocated.':'Adjust shares to total 100%.';
+  const issues=validate(state); const eb=$('errors'); eb.style.display=issues.length?'':'none'; eb.innerHTML=issues.length?'<b>Check your inputs</b><ul style="margin:4px 0 0;padding-left:18px;">'+issues.map(e=>'<li>'+esc(e)+'</li>').join('')+'</ul>':'';
+  $('b_csv').disabled=!!issues.length;
+  if(issues.length){ ['k_reg','k_buzz','k_avg','k_tot','k_bal'].forEach(k=>$(k).textContent='—'); $('status').textContent='Inputs need attention'; $('status').className='verdict bad'; $('detailRows').innerHTML='<tr><td colspan="8" style="text-align:center;color:var(--text-muted)">Complete valid inputs to calculate results.</td></tr>'; $('detailTotal').innerHTML=''; $('scenarioRows').innerHTML=''; $('summary').innerHTML=''; return; }
+  const c=calculate(state), below=c.avg<state.budget-1e-8, at=Math.abs(c.avg-state.budget)<1e-8;
+  $('status').className='verdict '+(below?'ok':at?'mid':'bad');
+  $('status').innerHTML=(below?'<b>'+money2(state.budget-c.avg)+' / case below budget</b>':at?'<b>At the scheme budget limit</b>':'<b>'+money2(c.avg-state.budget)+' / case over budget</b>')+' — '+qty(c.volume)+' cases at a combined '+money2(c.avg)+' per case against a ceiling of '+money2(state.budget)+'. Contribution after schemes '+money(c.contribution)+' ('+money2(c.contributionCase)+' / case).';
+  $('k_reg').textContent=money2(c.regularAvg); $('k_regf').textContent=money(c.regular)+' regular cost';
+  $('k_buzz').textContent=money2(c.buzzAvg); $('k_buzzf').textContent=qty(Math.round(c.buzzCases*100)/100)+' Buzz cases · '+money(c.buzz);
+  $('k_avg').textContent=money2(c.avg); $('k_avgf').textContent=money2(state.budget)+' ceiling'; cls($('k_avg'), !(c.avg>state.budget+1e-8));
+  $('k_tot').textContent=money(c.total); $('k_totf').textContent=qty(c.volume)+' projected cases';
+  $('k_bal').textContent=money(c.balance); $('k_balf').textContent='after '+money(c.fixed)+' fixed costs'; cls($('k_bal'), c.balance>=-1e-7);
+  $('detailSubtitle').textContent=qty(c.volume)+' cases · '+pct(state.participation)+' eligible-case Buzz participation';
+  $('detailRows').innerHTML=c.rows.map((r,i)=>`<tr><td><b>${rangeText(i)}</b></td><td class="n">${pct(r.share)}</td><td class="n">${qty(Math.round(r.cases*100)/100)}</td><td class="n">${money(r.regular)}</td><td class="n">${qty(Math.round(r.buzzCases*100)/100)}</td><td class="n">${money(r.buzz)}</td><td class="n">${money(r.total)}</td><td class="n">${money2(r.weighted)}</td></tr>`).join('');
+  $('detailTotal').innerHTML=`<tr class="total"><td>Total / average</td><td class="n">100%</td><td class="n">${qty(c.volume)}</td><td class="n">${money(c.regular)}</td><td class="n">${qty(Math.round(c.buzzCases*100)/100)}</td><td class="n">${money(c.buzz)}</td><td class="n">${money(c.total)}</td><td class="n">${money2(c.avg)}</td></tr>`;
+  const sgn=v=>v>=-1e-7?'var(--s3)':'var(--bad)';
+  $('summary').innerHTML=[['Budget ceiling',money(c.budget)],['Budget remaining',money(c.saving),sgn(c.saving)],['Gross basic margin',money(c.gross)],['After schemes',money(c.contribution),sgn(c.contribution)],['Contribution / case',money2(c.contributionCase),sgn(c.contributionCase)],['Marketing + other fixed costs',money(c.fixed)],['<b>Balance after fixed costs</b>','<b>'+money(c.balance)+'</b>',sgn(c.balance)]].map(r=>`<tr><td>${r[0]}</td><td class="n" style="${r[2]?'color:'+r[2]:''}">${r[1]}</td></tr>`).join('');
+  const usage=c.budget>0?100*c.total/c.budget:c.total>0?Infinity:0; $('meterText').textContent=Number.isFinite(usage)?pct(Math.round(usage*10)/10):'over a zero budget'; $('breakEven').textContent=c.breakeven===null?'not achievable':qty(c.breakeven)+' cases';
+  const cs=state.scenarios.map(v=>calculate(state,v));
+  const lines=[['Regular scheme expenditure','regular',money],['Buzz-eligible cases','eligibleCases',v=>qty(Math.round(v*100)/100)],['Buzz claiming cases','buzzCases',v=>qty(Math.round(v*100)/100)],['Additional Buzz expenditure','buzz',money],['Total scheme expenditure','total',money,true],['Regular average / case','regularAvg',money2],['Buzz average / case','buzzAvg',money2],['Combined average / case','avg',money2,true],['Budget ceiling','budget',money],['Budget remaining','saving',money,false,true],['Basic margin total','gross',money],['Contribution after scheme','contribution',money,false,true],['Contribution / case','contributionCase',money2,false,true],['Marketing + other fixed costs','fixed',money],['Balance after fixed costs','balance',money,true,true]];
+  $('scenarioRows').innerHTML=lines.map(([label,k,fmt,hi,sign])=>`<tr${hi?' class="sub"':''}><td>${label}</td>${cs.map(a=>`<td class="n"${sign?' style="color:'+sgn(a[k])+'"':''}>${fmt(a[k])}</td>`).join('')}</tr>`).join('');
+}
+// ---- scenarios (the calculator's own store) ----
+function markDirty(){ dirty=true; const b=$('b_save'); if(b) b.textContent = cur ? '💾 Save changes' : '💾 Save'; }
+function note(t, bad){ const n=$('sc_msg'); if(n){ n.textContent=t||''; n.style.color = bad ? '#b3261e' : '#777'; } }
+function snapshot(){ return { state:JSON.parse(JSON.stringify(state)), scope:{...scope}, win:{...win} }; }
+function applySnap(o){ if(!o) return; if(o.state){ state={...defaultState(), ...o.state, rows:(o.state.rows||defaultState().rows).map(r=>({...r, partial:r.partial??0}))}; } if(o.scope) scope={...o.scope}; if(o.win) win={...o.win}; loadControls(); renderSlabs(); }
+function loadControls(){ document.querySelectorAll('#sch_root [data-key]').forEach(el=>el.value=state[el.dataset.key]??''); document.querySelectorAll('#sch_root [data-scenario]').forEach(el=>el.value=state.scenarios[+el.dataset.scenario]??''); $('scope_kind').value=scope.kind; fillScope(); $('w_from').value=win.from||''; $('w_to').value=win.to||''; }
+function remember(){ try { localStorage.setItem('sch-last', JSON.stringify({ ...snapshot(), name:$('i_name').value, id:cur?cur.id:null })); } catch(e){} }
+async function listScen(){
+  const { data } = await db.schema('acct').from('scheme_scenarios').select('id, name, scope, inputs, updated_at').order('name');
+  scen=data||[]; const s=$('sc_sel'); if(!s) return;
+  s.innerHTML='<option value="">— pick one —</option>'+scen.map(x=>`<option value="${x.id}" ${cur&&cur.id===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
+}
+async function save(asNew){
+  if(!fdCan('edit')){ note('View only — saving a scenario needs Financial Dashboard edit rights.', true); return; }
+  let name=$('i_name').value.trim();
+  if(asNew||!cur){ const n=prompt('Name for this scheme scenario:', name || (scopeLabel()+' · '+state.rows.map(r=>r.rate).join('/'))); if(n===null) return; name=n.trim(); if(!name) return; $('i_name').value=name; }
+  const snap=snapshot(); const row={ name, scope:snap.scope, inputs:{ state:snap.state, win:snap.win }, updated_at:new Date().toISOString(), updated_by:(window.me&&me.id)||null };
+  let r; if(cur&&!asNew) r=await db.schema('acct').from('scheme_scenarios').update(row).eq('id',cur.id).select('id, name, scope, inputs').single(); else r=await db.schema('acct').from('scheme_scenarios').insert(row).select('id, name, scope, inputs').single();
+  if(r.error){ note('Could not save: '+r.error.message, true); return; }
+  cur=r.data; dirty=false; $('b_save').textContent='💾 Save'; await listScen(); remember(); note('Saved “'+name+'” · '+new Date().toLocaleString('en-IN')+' — only this calculator\'s scenario was written; the ERP data is untouched.');
+}
+async function load(id){
+  if(!id){ cur=null; return; }
+  if(dirty&&cur&&!confirm('You have unsaved changes to “'+cur.name+'”. Load another scenario and lose them?')){ $('sc_sel').value=cur.id; return; }
+  const x=scen.find(s=>s.id===id); if(!x) return;
+  cur=x; applySnap({ state:(x.inputs||{}).state, scope:x.scope, win:(x.inputs||{}).win }); $('i_name').value=x.name; erp=null; $('erp').innerHTML='Loaded “'+esc(x.name)+'”. Press <b>Pull from ERP</b> to refresh the figures from current sales.'; render(); dirty=false; $('b_save').textContent='💾 Save'; remember(); note('Loaded “'+x.name+'”.');
+}
+async function del(){
+  if(!cur){ note('Pick a saved scenario first.'); return; }
+  if(!confirm('Delete the scenario “'+cur.name+'”?')) return;
+  const { error }=await db.schema('acct').from('scheme_scenarios').delete().eq('id',cur.id); if(error){ note('Could not delete: '+error.message, true); return; }
+  cur=null; $('sc_sel').value=''; await listScen(); dirty=true; markDirty(); note('Deleted. The inputs are still on screen — Save as new to keep them.');
+}
+function reset(){ if(dirty&&!confirm('Reset every input and the slabs to the defaults?')) return; state=defaultState(); scope={kind:'all',id:''}; win=defaultWindow(); erp=null; cur=null; $('sc_sel').value=''; $('i_name').value=''; loadControls(); renderSlabs(); $('erp').innerHTML='Defaults loaded. Pick a scope and press <b>Pull from ERP</b>.'; $('h_volume').textContent='Cases you expect to bill in the month'; $('h_margin').textContent='Basic price per case less the actual cost of production'; render(); dirty=false; $('b_save').textContent='💾 Save'; note('Defaults loaded.'); remember(); }
+// ---- print / csv ----
+function print(){
+  const issues=validate(state); if(issues.length){ note('Fix the inputs first — '+issues[0], true); return; }
+  const c=calculate(state); const name=$('i_name').value.trim()||scopeLabel();
+  const inp=[['Scope',scopeLabel()],['Monthly tentative sales',qty(state.volume)+' cases'],['Scheme budget / case',money2(state.budget)],['Basic margin / case',money2(state.margin)],['Monthly marketing spend',money(state.marketing)],['Additional Buzz / case',money2(state.buzzRate)],['Buzz minimum single bill',state.buzzMin+' cases'],['Eligible cases claiming Buzz',pct(state.participation)],['Other fixed monthly costs',money(state.other)]].map(r=>`<tr><td>${esc(r[0])}</td><td style="text-align:right">${esc(r[1])}</td></tr>`).join('');
+  const body=`<h1>Trade scheme — ${esc(name)}</h1><h2>${esc(scopeLabel())} · Aurum Spirits India Limited · ${new Date().toLocaleDateString('en-IN')}</h2>
+    <div style="border:2px solid #1a4d8f;border-radius:10px;padding:12px 14px;margin:10px 0;"><table style="border:0;"><tr>${[['Regular average / case',money2(c.regularAvg)],['Buzz average / case',money2(c.buzzAvg)],['Combined average / case',money2(c.avg)],['Total scheme expenditure',money(c.total)],['Balance after fixed costs',money(c.balance)]].map(k=>`<td style="border:0;padding:4px 12px 4px 0;"><div style="font-size:19px;font-weight:700;">${k[1]}</div><div style="font-size:11px;color:#555;">${k[0]}</div></td>`).join('')}</tr></table><div style="margin-top:8px;font-size:12.5px;">${$('status').innerHTML}</div></div>
+    <h3>Scheme slabs</h3><table><thead><tr><th>#</th><th>Min. cases / bill</th><th>Sales share</th><th>Regular / case</th><th>Buzz-eligible</th><th>Max. benefit at min. bill</th></tr></thead><tbody>${c.rows.map((r,i)=>`<tr><td>${i+1}</td><td>${r.qty}</td><td>${pct(r.share)}</td><td>${money2(r.rate)}</td><td>${pct(r.eligibility.pct)}</td><td>${money(r.qty*(r.rate+(r.qty>=state.buzzMin?state.buzzRate:0)))}</td></tr>`).join('')}</tbody></table>
+    <h3>Monthly expenditure by slab</h3><table><thead><tr><th>Purchase range</th><th>Share</th><th>Cases</th><th>Regular cost</th><th>Buzz cases</th><th>Buzz cost</th><th>Total</th><th>₹ / case</th></tr></thead><tbody>${$('detailRows').innerHTML}${$('detailTotal').innerHTML}</tbody></table>
+    <h3>Budget &amp; contribution</h3><table><tbody>${$('summary').innerHTML}</tbody></table><p style="font-size:12px;">Budget used ${esc($('meterText').textContent)} · fixed-cost break-even ${esc($('breakEven').textContent)}.</p>
+    <h3>Sales volume comparison</h3><table><thead><tr><th>Monthly target</th>${state.scenarios.map(v=>`<th>${qty(v)} cases</th>`).join('')}</tr></thead><tbody>${$('scenarioRows').innerHTML}</tbody></table>
+    <h3>Inputs used</h3><table><tbody>${inp}</tbody></table>
+    ${erp?`<p style="font-size:11.5px;color:#555;">ERP figures pulled for ${esc(erp.scope)}, ${monLabel(erp.months[0])} – ${monLabel(erp.months[erp.months.length-1])}: ${qty(Math.round(erp.totCases))} cases on approved bills, average ${qty(Math.round(erp.avgCases))} / month${erp.marginCase!=null?', basic margin '+money2(erp.marginCase)+' / case':''}.</p>`:''}
+    <p style="font-size:11px;color:#777;margin-top:14px;">Planning forecast, not claim accounting. Eligibility is per single bill; each bill earns only the highest applicable slab.</p>`;
+  printHtml('Trade scheme — '+name, body);
+}
+function csv(){
+  if(validate(state).length) return;
+  const c=calculate(state); const values=[['Aurum Spirits - Trade Scheme Calculator'],['Scope',scopeLabel()],['Monthly cases',state.volume],['Scheme budget per case (INR)',state.budget],['Basic margin per case (INR)',state.margin],['Marketing spend (INR)',state.marketing],['Other fixed monthly costs (INR)',state.other],['Buzz rate per case (INR)',state.buzzRate],['Buzz minimum cases per invoice',state.buzzMin],['Eligible cases claiming Buzz (%)',state.participation],[],
+    ['Minimum invoice cases','Sales share %','Regular rate INR/case','Buzz eligible share %','Projected cases','Regular cost INR','Buzz eligible cases','Buzz claiming cases','Buzz cost INR','Total cost INR','Weighted INR/case'],
+    ...c.rows.map(r=>[r.qty,r.share,r.rate,r.eligibility.pct,r.cases,r.regular,r.eligibleCases,r.buzzCases,r.buzz,r.total,r.weighted]),['TOTAL',100,'','',c.volume,c.regular,c.eligibleCases,c.buzzCases,c.buzz,c.total,c.avg],[],
+    ['Monthly comparison',...state.scenarios],...[['Regular scheme cost','regular'],['Buzz eligible cases','eligibleCases'],['Buzz claiming cases','buzzCases'],['Buzz cost','buzz'],['Total scheme cost','total'],['Regular average','regularAvg'],['Buzz average','buzzAvg'],['Combined average','avg'],['Budget ceiling','budget'],['Budget remaining','saving'],['Gross margin','gross'],['Contribution after scheme','contribution'],['Contribution per case','contributionCase'],['Fixed costs','fixed'],['Balance after fixed costs','balance'],['Break-even cases','breakeven']].map(([label,k])=>[label,...state.scenarios.map(v=>calculate(state,v)[k]??'Not achievable')])];
+  const text=values.map(row=>row.map(x=>'"'+String(typeof x==='number'?Math.round(x*1e8)/1e8:x).replaceAll('"','""')+'"').join(',')).join('\r\n');
+  const url=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/csv;charset=utf-8'})); const a=document.createElement('a'); a.href=url; a.download='Aurum_Spirits_Scheme_'+(($('i_name').value.trim()||scopeLabel()).replace(/[^\w]+/g,'_'))+'.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); note('CSV exported.');
+}
+// ---- open ----
+async function open(){
+  const B=document.getElementById('fd-body'); B.innerHTML='<div id="bio-root"><div id="sch_root">'+HTML+'</div></div>';
+  try { await loadMasters(); } catch(e){}
+  let last=null; try { last=JSON.parse(localStorage.getItem('sch-last')||'null'); } catch(e){}
+  win=defaultWindow();
+  if(last){ applySnap(last); if(last.name) $('i_name').value=last.name; } else { loadControls(); renderSlabs(); }
+  const root=document.getElementById('sch_root');
+  root.querySelectorAll('[data-key]').forEach(el=>el.addEventListener('input',()=>{ state[el.dataset.key]=numValue(el); if(el.dataset.key==='buzzMin'||el.dataset.key==='buzzRate') updateEligibility(); render(); markDirty(); remember(); }));
+  root.querySelectorAll('[data-scenario]').forEach(el=>el.addEventListener('input',()=>{ state.scenarios[+el.dataset.scenario]=numValue(el); render(); markDirty(); remember(); }));
+  $('slabRows').addEventListener('input',e=>{ const el=e.target; if(!el.matches('[data-row]')) return; state.rows[+el.dataset.row][el.dataset.field]=numValue(el); render(); markDirty(); remember(); });
+  $('slabRows').addEventListener('click',e=>{ const b=e.target.closest('[data-delete]'); if(!b||state.rows.length<=1) return; state.rows.splice(+b.dataset.delete,1); renderSlabs(); render(); markDirty(); remember(); });
+  await listScen();
+  if(last&&last.id){ cur=scen.find(s=>s.id===last.id)||null; if(cur) $('sc_sel').value=cur.id; }
+  render(); dirty=false; $('b_save').textContent='💾 Save';
+  if(!fdCan('edit')){ ['b_save','b_del'].forEach(k=>{ const b=$(k); if(b) b.disabled=true; }); note('View only — you can run the calculator and pull ERP figures; saving scenarios needs edit rights.'); }
+  else note(cur ? 'Working on “'+cur.name+'”. Every change recalculates; press Save to keep it.' : (scen.length ? 'Pick a saved scenario, or set a scope, pull from ERP and Save as new.' : 'Set a scope, press Pull from ERP, adjust and Save to keep it as a named scenario.'));
+}
+return { open, pull, scopeKind, scopeId, winChange, importScheme, addSlab, save, load, del, reset, print, csv, render };
+})();
+
 function fdSaveBar(){
   const el = $('fd-savebar'); if (!el) return;
   el.innerHTML = fdCan('edit') ? `${FD.dirty ? '<span style="font-size:12px;color:#b8860b;margin-right:8px;">● Unsaved changes</span>' : ''}<button class="btn gold sm" onclick="fdSave()" ${FD.dirty?'':'disabled'}>💾 Save</button>` : '';
@@ -3938,10 +4278,11 @@ function fdMmcAddRow(){
 
 function fdTab(t, keep){
   FD.tab = t;
-  ['ov','asm','com','sh','ln','pl','bs','cf','cop','bio'].forEach(k => { const c = $('fd-'+k); if (c) c.classList.toggle('on', k===t); });
+  ['ov','asm','com','sh','ln','pl','bs','cf','cop','bio','sch'].forEach(k => { const c = $('fd-'+k); if (c) c.classList.toggle('on', k===t); });
   const B = $('fd-body'); if (!FD.data){ B.innerHTML = ''; return; }
   if (t === 'cop'){ fdCop(); return; }   // v136: cost of production — its own loader
   if (t === 'bio'){ BIO.open(); return; }   // v144: BIO pricing calculator
+  if (t === 'sch'){ SCH.open(); return; }   // v148: trade scheme calculator
   const R = fdCompute(FD.data); FD.R = R;
   const D = FD.data, ed = fdCan('edit');
   const qh = FD_Q.map(q=>`<th class="amount">${q}</th>`).join('');
