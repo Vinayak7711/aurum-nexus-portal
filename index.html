@@ -2946,8 +2946,8 @@ const SEG = [
    D:(mc,L,up)=>Math.max(mc*2.5,(250*L)*pf(up)), E:(mc,L,D)=>mc*4.5, f:['Excise duty = higher of MC × 2.5 or ₹250 per proof litre (live site; its panel says 2.2)','MRP ex-VAT = MC × 4.5'] },
  { id:11,  grp:'IMFL (Spirit)', name:'Civilian', t:'dom', str:true,
    D:(mc,L,up)=> mc>=L*260 ? mc*3 : Math.max(mc*4.5,(750*L)*pf(up)),
-   E:(mc,L,D)=> mc>=L*260 ? mc*5+(mc-L*260)*4 : (mc < D/4.5 ? 2*mc+D : mc*6.5),
-   f:['Cut-off = ₹260 per bulk litre','Below the cut-off: duty = higher of MC × 4.5 or ₹750 per proof litre; MRP ex-VAT = MC × 6.5 (or 2 × MC + duty when the floor binds)','At or above the cut-off: duty = MC × 3; MRP ex-VAT = MC × 5 + (MC − cut-off) × 4  (as the live site computes it)'] },
+   E:(mc,L,D)=> mc>=L*260 ? mc*5+(mc-L*260)*4 : 2*mc+D,
+   f:['Cut-off = ₹260 per bulk litre','Below the cut-off: duty = higher of MC × 4.5 or ₹750 per proof litre; MRP ex-VAT = 2 × MC + duty (the site adds the rounded duty, so this is MC × 6.5 to the paisa)','At or above the cut-off: duty = MC × 3; MRP ex-VAT = MC × 5 + (MC − cut-off) × 4  (as the live site computes it)'] },
  { id:16,  grp:'IMFL (Spirit)', name:'Canteen Store Dept. (IMFL)', t:'dom', str:true,
    D:(mc,L,up)=>Math.max(mc*1.8,(180*L)*pf(up)), E:(mc,L,D)=>slab(mc,L,3.8,120,5), f:['Excise duty = higher of MC × 1.8 or ₹180 per proof litre','MRP ex-VAT = MC × 3.8, plus (MC − cut-off) × 5 above a cut-off of ₹120 per bulk litre'] },
  { id:17,  grp:'IMFL (Spirit)', name:'Canteen Store Dept. (RUM)', t:'dom', str:true,
@@ -2983,11 +2983,11 @@ const SEG = [
 const by={}; SEG.forEach(s=>by[s.id]=s);
 // one calculation, every line rounded to two decimals as the state site does
 function calc(id, v){
-  const s=by[id]; if(!s) return null; const L=v.ml/1000, vat=v.vat/100;
-  if(s.t==='dom'){ const D=r2(s.D(v.mc,L,v.str==null?25:v.str)); const E=r2(s.E(v.mc,L,D)); const F=r2(E*vat); const G=r2(E+F);
+  const s=by[id]; if(!s) return null; const L=v.ml/1000;   // VAT is taken as E × percent ÷ 100 (integer percent), as the site does
+  if(s.t==='dom'){ const D=r2(s.D(v.mc,L,v.str==null?25:v.str)); const E=r2(s.E(v.mc,L,D)); const F=r2(E*v.vat/100); const G=r2(E+F);
     return { t:'dom', lines:[['D','Excise duty',D],['E','MRP (excluding VAT)',E],['F','VAT @ '+v.vat+'%',F],['G','MRP (including all taxes)',G]], mrp:G, duty:D, mrpEx:E, vatAmt:F }; }
   const av = v.av>0 ? v.av : v.mc;
-  const E=r2(s.E(v.mc,L,av)); const F=r2(s.F(v.mc,L,E)); const H=r2(av*v.cust/100); const G=r2(F*vat+H*vat); const I=r2(F+G+H);
+  const E=r2(s.E(v.mc,L,av)); const F=r2(s.F(v.mc,L,E)); const H=r2(av*v.cust/100); const G=r2(F*v.vat/100+H*v.vat/100); const I=r2(F+G+H);
   return { t:'imp', lines:[['E','Excise duty / special fee',E],['F','MRP (excluding VAT)',F],['G','VAT @ '+v.vat+'%',G],['H','Customs duty @ '+v.cust+'%',H],['I','MRP (including all taxes)',I]], mrp:I, duty:E, mrpEx:F, customs:H, vatAmt:G };
 }
 // reverse: the manufacturing cost that gives a target MRP (bisection on the forward model)
@@ -3067,7 +3067,7 @@ function model(){
   const fi = av - mc;                            // implied freight + insurance (negative = AV below MC)
   const fee=r2(Math.max(mc*1.5,FLOOR));
   const mrpEx=r2(mc*3.5+Math.max(0,mc-CUT)*4);
-  const cd=r2(av*cMrp), vatAmt=r2((mrpEx+cd)*vat);
+  const cd=r2(av*F('i_cmrp')/100), vatAmt=r2(mrpEx*F('i_vat')/100+cd*F('i_vat')/100);   // v146: same operand order as the state site
   const mrpImplied=r2(mrpEx+cd+vatAmt);          // what the state formula gives for this MC — line by line as the state site rounds it
   if(MODE==='fwd'){ MRP=mrpImplied; $('i_mrp').value=MRP.toFixed(2); }
 
@@ -3082,9 +3082,9 @@ function model(){
   R.fi  = R.av - R.mc;
   R.fee = r2(Math.max(R.mc*1.5,FLOOR));
   R.mrpEx = r2(R.mc*3.5+Math.max(0,R.mc-CUT)*4);
-  R.cd  = r2(R.av*cMrp);                          // customs as the MRP formula counts it
+  R.cd  = r2(R.av*F('i_cmrp')/100);               // customs as the MRP formula counts it
   R.cdAct = R.av*cAct;                            // customs you would actually write a cheque for
-  R.vat = r2((R.mrpEx+R.cd)*vat);
+  R.vat = r2(R.mrpEx*F('i_vat')/100+R.cd*F('i_vat')/100);
   R.cost = R.av+R.cdAct+F('i_land')+R.fee+F('i_oh');
 
   // ---- the actual set: every line from the UK price you typed ----
