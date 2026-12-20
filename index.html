@@ -163,6 +163,47 @@
   .subtabs{display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap;}
   h4.sec{margin:18px 0 8px; font-size:14px;}
   .amount{font-variant-numeric:tabular-nums; text-align:right;}
+#bio-root{--surface-0:#f7f7f5;--surface-1:#ffffff;--surface-2:#f0efec;--line:#dcdbd6;--line-soft:#e8e7e2;--text-primary:#0b0b0b;--text-secondary:#52514e;--text-muted:#78776f;--s1:#1a4d8f;--s2:#eb6834;--s3:#1a7f37;--good:#1a7f4b;--warn:#b06a00;--bad:#c0392b;--accent-bg:#eaf2fd;color:var(--text-primary);font-size:14px;line-height:1.55;max-width:1100px;}
+#bio-root h2{font-size:1.15rem;margin:30px 0 4px;padding-top:12px;border-top:1px solid var(--line);} #bio-root h2 .num{color:var(--s1);margin-right:10px;}
+#bio-root h3{font-size:.98rem;margin:20px 0 6px;} #bio-root p{margin:0 0 10px;max-width:80ch;} #bio-root ul,#bio-root ol{max-width:80ch;padding-left:21px;} #bio-root li{margin-bottom:5px;}
+#bio-root .lede{color:var(--text-secondary);}
+#bio-root .callout{border-left:4px solid var(--s1);background:var(--accent-bg);border-radius:0 10px 10px 0;padding:12px 16px;margin:14px 0;}
+#bio-root .callout.warn{border-left-color:var(--warn);background:#fff6e6;} #bio-root .callout.good{border-left-color:var(--good);background:#eaf7ee;} #bio-root .callout.bad{border-left-color:var(--bad);background:#fdecea;}
+#bio-root .callout p:last-child{margin-bottom:0;}
+#bio-root .bio-bar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:6px 0 14px;}
+#bio-root .bio-btns{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-bottom:2px;}
+#bio-root .modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px;margin-bottom:16px;}
+#bio-root .mode{background:var(--surface-0);border:2px solid var(--line);border-radius:11px;padding:11px 13px;cursor:pointer;text-align:left;font:inherit;color:var(--text-secondary);}
+#bio-root .mode:hover{border-color:var(--text-muted);} #bio-root .mode.on{border-color:var(--s1);background:var(--accent-bg);color:var(--text-primary);}
+#bio-root .mode b{display:block;font-size:.92rem;margin-bottom:2px;} #bio-root .mode span{font-size:.76rem;color:var(--text-secondary);line-height:1.35;display:block;} #bio-root .mode.on b{color:var(--s1);}
+#bio-root .calc{background:var(--surface-1);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:16px 0;}
+#bio-root .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:12px;}
+#bio-root .fld label{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:var(--text-secondary);margin:0 0 4px;font-weight:600;}
+#bio-root .fld input,#bio-root .fld select{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:8px;background:var(--surface-0);color:var(--text-primary);font:inherit;font-size:.9rem;margin:0;box-sizing:border-box;}
+#bio-root .fld input:focus,#bio-root .fld select:focus{outline:2px solid var(--s1);outline-offset:-1px;}
+#bio-root .fld input[readonly]{background:var(--surface-2);color:var(--text-muted);cursor:not-allowed;}
+#bio-root .fld.live input,#bio-root .fld.live select{border-color:var(--s1);box-shadow:0 0 0 3px rgba(26,77,143,.14);}
+#bio-root .fld .hint{font-size:.68rem;color:var(--text-muted);margin-top:3px;line-height:1.3;}
+#bio-root .sizes{display:flex;gap:4px;margin-top:5px;} #bio-root .sz{flex:1;font:inherit;font-size:.72rem;padding:3px 0;border:1px solid var(--line);border-radius:6px;background:var(--surface-0);cursor:pointer;color:var(--text-secondary);} #bio-root .sz.on{background:var(--s1);color:#fff;border-color:var(--s1);}
+#bio-root .grouptitle{font-size:.7rem;text-transform:uppercase;letter-spacing:.07em;color:var(--s1);font-weight:700;margin:18px 0 8px;padding-bottom:5px;border-bottom:1px solid var(--line-soft);} #bio-root .grouptitle:first-child{margin-top:0;}
+#bio-root .answer{background:linear-gradient(135deg,#e6eef9,var(--surface-1));border:2px solid var(--s1);border-radius:14px;padding:18px 20px;margin:14px 0;}
+#bio-root .answer .cap{font-size:.72rem;text-transform:uppercase;letter-spacing:.07em;color:var(--s1);font-weight:700;margin-bottom:10px;}
+#bio-root .big{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;}
+#bio-root .big div .v{font-size:1.7rem;font-weight:700;letter-spacing:-.02em;line-height:1.08;} #bio-root .big div .l{font-size:.76rem;color:var(--text-secondary);margin-top:4px;}
+#bio-root .verdict{margin-top:14px;padding:11px 14px;border-radius:10px;font-size:.9rem;}
+#bio-root .verdict.ok{background:#dcefe3;color:var(--good);} #bio-root .verdict.mid{background:#fbe9cc;color:var(--warn);} #bio-root .verdict.bad{background:#f9dcd8;color:var(--bad);}
+#bio-root .tblwrap{overflow-x:auto;margin:12px 0;border:1px solid var(--line);border-radius:11px;background:var(--surface-1);}
+#bio-root table{border-collapse:collapse;width:100%;font-size:.85rem;background:transparent;}
+#bio-root th,#bio-root td{padding:7px 11px;text-align:left;border:0;border-bottom:1px solid var(--line-soft);vertical-align:middle;background:transparent;color:var(--text-primary);}
+#bio-root th{background:var(--surface-2);font-weight:600;font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--text-secondary);white-space:nowrap;}
+#bio-root td.n,#bio-root th.n{text-align:right;white-space:nowrap;} #bio-root tbody tr:last-child td{border-bottom:none;}
+#bio-root tr.total td{font-weight:700;background:var(--surface-2);} #bio-root tr.sub td{background:#edf3fb;font-weight:600;} #bio-root tr.hi td{background:#e3f3e9;}
+#bio-root figure{margin:16px 0;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:15px 17px;}
+#bio-root figcaption{font-size:.77rem;color:var(--text-muted);margin-top:10px;line-height:1.5;} #bio-root .figtitle{font-size:.95rem;font-weight:650;margin-bottom:3px;} #bio-root .figsub{font-size:.8rem;color:var(--text-secondary);margin-bottom:12px;}
+#bio-root svg{display:block;width:100%;height:auto;overflow:visible;} #bio-root .tick{font-size:11px;fill:var(--text-muted);} #bio-root .lbl{font-size:12px;fill:var(--text-secondary);} #bio-root .val{font-size:11px;font-weight:600;} #bio-root .grid-l{stroke:var(--line-soft);stroke-width:1;}
+#bio-root details.bio-det{border:1px solid var(--line);border-radius:10px;padding:8px 14px;background:var(--surface-1);margin:10px 0;} #bio-root details.bio-det summary{cursor:pointer;font-weight:600;font-size:.92rem;color:var(--s1);}
+#bio-root a{color:var(--s1);}
+
 </style>
 </head>
 <body>
@@ -578,6 +619,7 @@
       <button class="chip" id="fd-bs" onclick="fdTab('bs')">Balance Sheet</button>
       <button class="chip" id="fd-cf" onclick="fdTab('cf')">Cash Flow</button>
       <button class="chip" id="fd-cop" onclick="fdTab('cop')">Cost of production</button>
+      <button class="chip" id="fd-bio" onclick="fdTab('bio')">BIO pricing calculator</button>
     </div>
     <div id="fd-body"></div>
   </section>
@@ -782,7 +824,7 @@ const MODULES = [
   {key:'purchase',ico:'🧺', name:'Purchases & RM Store', desc:'Vendor POs, material requests, store stock', live:true, open:()=>openPurchase()},
   {key:'mail',    ico:'📬', name:'Department Mail',  desc:'Read, reply & send from your dept inbox',  live:true, open:()=>openMail()},
   {key:'acct',    ico:'🏦', name:'Accounting',       desc:'Banks, ledger, salary, advances, assets', live:true, finOnly:true, open:()=>openAcct()},
-  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders, manufacturer loans — and the actual cost of production, brand- and SKU-wise', live:true, dirOnly:true, open:()=>openFinDash()},
+  {key:'findash', ico:'📉', name:'Financial Dashboard', desc:'Commission income, P&L, balance sheet, cash flow, shareholders, manufacturer loans, the actual cost of production — and the BIO pricing calculator', live:true, dirOnly:true, open:()=>openFinDash()},
   {key:'petty',   ico:'💵', name:'Petty Cash',       desc:'Cash box — day-to-day cash expenses & approvals', live:true, pettyOnly:true, noCard:true, open:()=>openPetty()},
   {key:'tasks',   ico:'✅', name:'Tasks',            desc:'Delegation & follow-up, duties, lapses', live:true,  open:()=>openTasks()},
   {key:'calendar',ico:'📅', name:'Calendar',         desc:'Events + task, renewal & PO dates',      live:true,  open:()=>openCalendar()},
@@ -821,7 +863,7 @@ const SECTIONS = {
              ['ac-adv','Advances'],['ac-assets','Assets']],
   rates:    [['rt-out','Outstanding'],['rt-cm','MMC accounts'],['rt-led','Distributor ledger']],
   findash:  [['fd-ov','Overview'],['fd-asm','Assumptions'],['fd-com','Revenue (commission & sales)'],['fd-sh','Shareholders'],['fd-ln','Manufacturer loans'],
-             ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow'],['fd-cop','Cost of production']],
+             ['fd-pl','P&L'],['fd-bs','Balance Sheet'],['fd-cf','Cash Flow'],['fd-cop','Cost of production'],['fd-bio','BIO pricing calculator']],
 };
 // view id -> module key, so sections can be applied whenever a screen opens
 const VIEW_MOD = { parties:'party', mfg:'mfg',
@@ -2885,6 +2927,684 @@ function copCsv(){
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'cost-of-production-' + FD.cop.from + '-to-' + FD.cop.to + '.csv'; a.click();
 }
 
+/* ===== BIO pricing calculator (Financial Dashboard tab) — Scotch / bottled-in-origin into Maharashtra.   v144
+   Ported from the stand-alone price calculator v7; the state MRP formula, the three modes and the margin bases are unchanged. */
+const BIO = (() => {
+const $=id=>document.getElementById('bio_'+id);
+const F=id=>parseFloat($(id).value)||0;
+const inr=n=>'₹'+n.toLocaleString('en-IN',{maximumFractionDigits:2,minimumFractionDigits:2});
+const inr0=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const gbp=n=>'£'+n.toFixed(2);
+let MODE='rev';
+
+function setMode(m){
+  MODE=m;
+  ['rev','fwd','both'].forEach(k=>$('m_'+k).classList.toggle('on',m===k));
+  $('i_mrp').readOnly = (m==='fwd');
+  $('i_uk').readOnly  = (m==='rev');
+  $('w_mrp').classList.toggle('live', m!=='fwd');
+  $('w_uk').classList.toggle('live',  m!=='rev');
+  $('h_mrp').textContent = m==='fwd' ? 'Calculated from your UK price'
+                         : m==='both'? 'Pinned — the price point you are targeting'
+                         : 'Shelf price including all taxes';
+  $('h_uk').textContent  = m==='rev' ? 'Calculated from your target MRP'
+                         : m==='both'? 'Pinned — type any quote to test it'
+                         : 'What the distillery quoted you';
+  $('box_both').style.display = (m==='both') ? 'block' : 'none';
+  render();
+}
+
+function model(){
+  const ml=F('i_ml'), BL=ml/1000, CUT=BL*210, FLOOR=450*BL;
+  const vat=F('i_vat')/100, cMrp=F('i_cmrp')/100, cAct=F('i_cact')/100;
+  const dist=F('i_dist')/100, ret=F('i_ret')/100;
+  const cases=F('i_cases'), bpc=F('i_bpc'), bottles=Math.max(1,cases*bpc);
+  const usdc=F('i_usdc'), gbpc=F('i_gbpc'), gbps=F('i_gbps');
+  const ins=F('i_ins')/100;
+  const K=F('i_freight')*usdc/bottles;          // ocean freight, INR per bottle
+  let mc, MRP;
+
+  const avManual = $('i_avmode').value==='manual';
+  const avTyped  = F('i_av');                    // assessable value you type, ₹ per bottle
+
+  if(MODE==='both') MRP=F('i_mrp');              // both pinned: MRP typed, MC from the UK price
+  if(MODE==='rev'){
+    MRP=F('i_mrp');
+    const rhs=MRP/(1+vat);
+    if(avManual){
+      // Assessable Value is fixed, so customs duty in the formula is fixed too.
+      const mrpExNeeded = rhs - cMrp*avTyped;
+      mc = (mrpExNeeded > 3.5*CUT) ? (mrpExNeeded + 4*CUT)/7.5 : mrpExNeeded/3.5;
+    } else {
+      const c=cMrp/(1-ins);
+      let mcA=(rhs + 4*CUT - c*K)/(7.5 + c);     // branch: MC above cut-off
+      if(mcA>CUT) mc=mcA;
+      else mc=(rhs - c*K)/(3.5 + c);             // branch: MC at or below cut-off
+    }
+  } else {
+    // UK quote -> manufacturing cost per bottle in INR
+    const basis=$('i_ukbasis').value, cur=$('i_ukcur').value;
+    let per=F('i_uk');
+    if(basis==='case') per=per/Math.max(1,bpc);
+    if(basis==='container') per=per/bottles;
+    mc = per * (cur==='USD'? usdc : gbpc);
+  }
+  if(!isFinite(mc)) mc=0;
+  mc=Math.max(0,mc);
+
+  // A typed Assessable Value is used exactly as typed, just as the official form treats field B.
+  const av = avManual ? avTyped : mc + (K + ins*mc)/(1-ins);
+  const fi = av - mc;                            // implied freight + insurance (negative = AV below MC)
+  const fee=Math.max(mc*1.5,FLOOR);
+  const mrpEx=mc*3.5+Math.max(0,mc-CUT)*4;
+  const cd=av*cMrp, vatAmt=(mrpEx+cd)*vat;
+  const mrpImplied=mrpEx+cd+vatAmt;              // what the state formula gives for this MC
+  if(MODE==='fwd'){ MRP=mrpImplied; $('i_mrp').value=MRP.toFixed(2); }
+
+  // ---- the regulatory set: every line back-solved from the MRP you pinned ----
+  const solveMC=M=>{const rhs=M/(1+vat);
+    if(avManual){const need=rhs-cMrp*avTyped; return Math.max(0, need>3.5*CUT ? (need+4*CUT)/7.5 : need/3.5);}
+    const c=cMrp/(1-ins);
+    const a=(rhs+4*CUT-c*K)/(7.5+c); return Math.max(0, a>CUT ? a : (rhs-c*K)/(3.5+c));};
+  const R={};
+  R.mc  = (MODE==='both') ? solveMC(MRP) : mc;
+  R.av  = avManual ? avTyped : R.mc + (K+ins*R.mc)/(1-ins);
+  R.fi  = R.av - R.mc;
+  R.fee = Math.max(R.mc*1.5,FLOOR);
+  R.mrpEx = R.mc*3.5+Math.max(0,R.mc-CUT)*4;
+  R.cd  = R.av*cMrp;                              // customs as the MRP formula counts it
+  R.cdAct = R.av*cAct;                            // customs you would actually write a cheque for
+  R.vat = (R.mrpEx+R.cd)*vat;
+  R.cost = R.av+R.cdAct+F('i_land')+R.fee+F('i_oh');
+
+  // ---- the actual set: every line from the UK price you typed ----
+  const A={mc,fi,av,fee,mrpEx,cd,cdAct:av*cAct,vat:vatAmt,
+           cost:av+av*cAct+F('i_land')+fee+F('i_oh')};
+
+  const costBasis=$('i_costbasis').value;
+  const cost=(MODE==='both'&&costBasis==='mrp')?R.cost:A.cost;
+  const S=MRP/(1+vat);
+  const basis=$('i_basis').value;
+  const realise=s=>{
+    const t=ret+dist+s;
+    if(basis==='A') return S - MRP*t;
+    if(basis==='B') return S*(1-t);
+    return (S/(1+ret))*(1-s)/(1+dist);
+  };
+  return {ml,BL,CUT,FLOOR,vat,cMrp,cAct,dist,ret,cases,bpc,bottles,usdc,gbpc,gbps,ins,K,
+          MRP,fi,mc,av,fee,mrpEx,cd,vatAmt,cost,S,realise,basis,mrpImplied,R,A,costBasis};
+}
+
+// The declared manufacturing cost the state formula needs to produce a given MRP.
+function mcForMRP(m,MRP){
+  const rhs=MRP/(1+m.vat), c=m.cMrp/(1-m.ins);
+  const a=(rhs + 4*m.CUT - c*m.K)/(7.5 + c);
+  return a>m.CUT ? a : (rhs - c*m.K)/(3.5 + c);
+}
+// Landed cost for a given declared manufacturing cost (INR/bottle). Monotonic in mc.
+function costOf(m,mc){
+  const fi=(m.K+m.ins*mc)/(1-m.ins), av=mc+fi;
+  return av+av*m.cAct+F('i_land')+Math.max(mc*1.5,m.FLOOR)+F('i_oh');
+}
+// Highest MC you can pay and still hit targetMargin, given a get fixed by the MRP.
+function mcForMargin(m,getv,targetMargin){
+  const targetCost=getv*(1-targetMargin);
+  if(costOf(m,0)>targetCost) return null;          // unreachable at any price
+  let lo=0,hi=20000;
+  for(let k=0;k<90;k++){const mid=(lo+hi)/2; if(costOf(m,mid)<targetCost) lo=mid; else hi=mid;}
+  return lo;
+}
+
+function render(){
+  if(!$('i_mrp')) return;
+  const m=model();
+  const sch=F('i_sch')/100, tgt=F('i_tgt')/100;
+  const perBtlGbp=m.mc/m.gbpc, perBtlUsd=m.mc/m.usdc;
+  const pc=v=>inr0(v*m.bpc), pk=v=>inr0(v*m.bottles);   // per case, per container
+
+  // keep the non-driving field in sync
+  if(MODE==='rev'){
+    const basis=$('i_ukbasis').value, cur=$('i_ukcur').value;
+    let v = cur==='USD'? perBtlUsd : perBtlGbp;
+    if(basis==='case') v*=m.bpc;
+    if(basis==='container') v*=m.bottles;
+    $('i_uk').value = basis==='container'? Math.round(v) : v.toFixed(basis==='case'?2:4);
+  }
+
+  // headline
+  const d=m.realise(sch), mg=d>0?(d-m.cost)/d:-1;
+  if(MODE==='rev'){
+    $('r_cap').textContent='Your maximum UK buying price — FOB, ex-bond, duty-suspended';
+    $('r_a').textContent=gbp(perBtlGbp);           $('r_al').textContent='per '+m.ml+' ml bottle';
+    $('r_b').textContent=gbp(perBtlGbp*m.bpc);     $('r_bl').textContent='per case of '+m.bpc;
+    $('r_c').textContent='£'+Math.round(perBtlGbp*m.bottles).toLocaleString('en-GB');
+    $('r_cl').textContent='per container ('+m.cases.toLocaleString('en-IN')+' cases)';
+    $('r_d').textContent='$'+perBtlUsd.toFixed(2); $('r_dl').textContent='per bottle if you invoice in USD';
+    $('r_e').textContent=inr0(d); $('r_el').textContent='your GET per bottle (basis '+m.basis+')';
+    $('r_e').style.color = mg<0?'var(--bad)':'var(--s3)';
+  } else {
+    $('r_cap').textContent='What that UK quote produces in Maharashtra';
+    $('r_a').textContent=inr0(m.MRP);              $('r_al').textContent='MRP on the shelf, all taxes in';
+    $('r_b').textContent=(mg*100).toFixed(1)+'%';  $('r_bl').textContent='your margin at a '+(sch*100).toFixed(0)+'% scheme';
+    $('r_c').textContent=inr0(m.cost);             $('r_cl').textContent='your landed cost per bottle';
+    $('r_d').textContent='£'+Math.round(perBtlGbp*m.bottles).toLocaleString('en-GB');
+    $('r_dl').textContent='you pay the distillery (container)';
+    $('r_e').textContent=inr0(d); $('r_el').textContent='your GET per bottle (basis '+m.basis+')';
+    $('r_e').style.color = mg<0?'var(--bad)':'var(--s3)';
+  }
+  $('h_basis').innerHTML = m.basis==='A'
+    ? 'Each margin is a flat percentage of the full tax-inclusive MRP, subtracted from what reaches the trade. The harshest of the three, because VAT is inside the base.'
+    : m.basis==='B'
+    ? 'Each margin is a flat percentage of the ex-VAT "basic price" — the MRP with the state\'s VAT taken out first. Common wording in trade contracts.'
+    : 'Each party marks up on its own buying cost, compounding up the chain. The gentlest of the three.';
+
+  if(MODE==='both'){
+    const beMc=mcForMargin(m,d,0), tgMc=mcForMargin(m,d,tgt);
+    $('r_cap').textContent='MRP pinned at '+inr0(m.MRP)+' — what your UK quote actually earns you';
+    $('r_a').textContent=inr0(d);        $('r_al').textContent='your GET per bottle — fixed by the MRP';
+    $('r_b').textContent=inr0(m.cost);   $('r_bl').textContent='your landed cost — set by the UK price';
+    $('r_c').textContent=(mg*100).toFixed(1)+'%'; $('r_cl').textContent='your gross margin';
+    $('r_c').style.color = mg<0?'var(--bad)':'var(--s3)';
+    $('r_d').textContent=gbp(perBtlGbp); $('r_dl').textContent='the UK price you typed';
+    $('r_e').textContent = beMc==null?'—':gbp(beMc/m.gbpc);
+    $('r_el').textContent='break-even UK price'; $('r_e').style.color='var(--s2)';
+
+    const rows=[['Break-even — you make nothing',beMc],
+                [`For your ${(tgt*100).toFixed(1)}% target margin`,tgMc],
+                ['The quote you typed',m.mc]];
+    $('t_both').innerHTML=rows.map((r,i)=>{
+      if(r[1]==null) return `<tr><td>${r[0]}</td><td class="n" colspan="3" style="color:var(--bad)">impossible at any price — your costs exceed the get before you buy a drop</td></tr>`;
+      const hi=i===2?' class="hi"':'';
+      return `<tr${hi}><td>${i===2?'<strong>'+r[0]+'</strong>':r[0]}</td><td class="n">${gbp(r[1]/m.gbpc)}</td>`+
+             `<td class="n">${gbp(r[1]*m.bpc/m.gbpc)}</td><td class="n">£${Math.round(r[1]*m.bottles/m.gbpc).toLocaleString('en-GB')}</td></tr>`;
+    }).join('');
+    $('box_both').className='callout '+(mg<0?'bad':mg<tgt?'warn':'good');
+    $('bb_head').innerHTML = beMc==null
+      ? `At ${inr0(m.MRP)} on basis ${m.basis} with a ${(sch*100).toFixed(0)}% scheme, there is no UK price that works — the fee, duty and landing costs alone exceed your get.`
+      : mg<0
+      ? `You are paying ${gbp(perBtlGbp)} and losing ${inr(m.cost-d)} a bottle. You need to be at <strong>${gbp(beMc/m.gbpc)} or below</strong> just to break even`
+        + (tgMc!=null?`, and <strong>${gbp(tgMc/m.gbpc)}</strong> to hit your ${(tgt*100).toFixed(1)}% target.`:`.`)
+      : `You are paying ${gbp(perBtlGbp)} and earning ${inr(d-m.cost)} a bottle (${(mg*100).toFixed(1)}%). You have <strong>${gbp((beMc-m.mc)/m.gbpc)} a bottle of headroom</strong> before you break even.`;
+    const VS=[['Declared manufacturing cost',m.R.mc,m.A.mc],
+              ['Freight + insurance',m.R.fi,m.A.fi],
+              ['Assessable value (CIF)',m.R.av,m.A.av],
+              [`Customs duty @ ${(m.cMrp*100).toFixed(1)}% — as the MRP formula counts it`,m.R.cd,m.A.cd],
+              [`Customs duty @ ${(m.cAct*100).toFixed(1)}% — what you actually pay`,m.R.cdAct,m.A.cdAct],
+              ['Excise duty / special fee',m.R.fee,m.A.fee],
+              [`VAT @ ${(m.vat*100).toFixed(0)}%`,m.R.vat,m.A.vat],
+              ['Landing, CHA, bond, stickering',F('i_land'),F('i_land')],
+              ['Licence + label amortised',F('i_oh'),F('i_oh')]];
+    $('t_vs').innerHTML=VS.map(r=>{
+      const dd=r[2]-r[1], z=Math.abs(dd)<0.005;
+      const col=z?'var(--text-muted)':(dd>0?'var(--bad)':'var(--s3)');
+      return `<tr><td>${r[0]}</td><td class="n">${inr(r[1])}</td><td class="n">${inr(r[2])}</td>`+
+             `<td class="n" style="color:${col}">${z?'—':(dd>0?'+':'−')+inr(Math.abs(dd)).slice(1)}</td><td class="n" style="color:${col}">${z?'—':(dd>0?'+':'−')+pk(Math.abs(dd)).slice(1)}</td></tr>`;
+    }).join('')
+    +`<tr class="total"><td>Total landed cost</td><td class="n">${inr(m.R.cost)}</td><td class="n">${inr(m.A.cost)}</td>`
+    +`<td class="n" style="color:${m.A.cost>m.R.cost?'var(--bad)':'var(--s3)'}">${(m.A.cost>m.R.cost?'+':'−')+inr(Math.abs(m.A.cost-m.R.cost)).slice(1)}</td><td class="n">${(m.A.cost>m.R.cost?'+':'−')+pk(Math.abs(m.A.cost-m.R.cost)).slice(1)}</td></tr>`
+    +`<tr class="sub"><td>MRP the state formula returns</td><td class="n">${inr0(m.MRP)}</td><td class="n">${inr0(m.mrpImplied)}</td>`
+    +`<td class="n">${(m.mrpImplied>m.MRP?'+':'−')+inr0(Math.abs(m.mrpImplied-m.MRP)).slice(1)}</td><td class="n"></td></tr>`;
+    $('vs_h1').innerHTML='As per the MRP'+(m.costBasis==='mrp'?' <span style="color:var(--s1)">◀ in use</span>':'');
+    $('vs_h2').innerHTML='As per your quote'+(m.costBasis==='actual'?' <span style="color:var(--s1)">◀ in use</span>':'');
+    $('vs_note').innerHTML = m.costBasis==='mrp'
+      ? `Your margin above is built on the <strong>left</strong> column — the duty, fee and VAT the state's formula implies for an MRP of ${inr0(m.MRP)}. That is the regulatory view, and it is what the excise file will say. Switch "Compute duty, fee &amp; VAT from" to <em>my actual UK purchase</em> to see the cash view instead.`
+      : `Your margin above is built on the <strong>right</strong> column — what you would actually pay on a CIF of ${inr(m.A.av)}. Customs is charged on your real assessable value, not on your MRP, so this is the cash view. Switch back to <em>the MRP</em> for the regulatory view.`;
+    const gap=m.mrpImplied-m.MRP;
+    $('bb_rec').innerHTML = Math.abs(gap)<m.MRP*0.01
+      ? `<strong>Reconciled.</strong> A declared manufacturing cost of ${inr(m.mc)} produces an MRP of ${inr0(m.mrpImplied)} under the state formula — which is the ${inr0(m.MRP)} you have pinned. These two numbers agree.`
+      : `<strong>These two numbers do not yet agree.</strong> The state fixes MRP from the manufacturing cost you declare. At ${gbp(perBtlGbp)} the declared cost would be ${inr(m.mc)}, and the formula returns an MRP of <strong>${inr0(m.mrpImplied)}</strong> — not the ${inr0(m.MRP)} you pinned. To sell at ${inr0(m.MRP)} the declared cost has to be about <strong>${inr(mcForMRP(m,m.MRP))}</strong>, i.e. ${gbp(mcForMRP(m,m.MRP)/m.gbpc)} a bottle. Either move the MRP to ${inr0(m.mrpImplied)}, or settle with your excise consultant what "manufacturing cost" means for an imported product — if it is the landed cost rather than the invoice value, the two reconcile differently.`;
+  } else { $('r_c').style.color=''; }
+  const vb=$('r_verdict');
+  vb.className='verdict '+(mg<0?'bad':mg<0.10?'mid':'ok');
+  vb.innerHTML = mg<0
+    ? `<b>You lose ${inr(m.cost-d)} a bottle</b> at a ${(sch*100).toFixed(0)}% scheme — ${inr0((m.cost-d)*m.bpc)} a case, ${inr0((m.cost-d)*m.bottles)} a container. Cut the scheme, or raise the MRP, or buy cheaper.`
+    : `At a ${(sch*100).toFixed(0)}% scheme you earn <b>${inr(d-m.cost)} a bottle — ${(mg*100).toFixed(1)}%</b>, ${inr0((d-m.cost)*m.bpc)} a case, or ${inr0((d-m.cost)*m.bottles)} on the container. You pay the supplier about £${Math.round(perBtlGbp*m.bottles/m.gbps*m.gbpc).toLocaleString('en-GB')} at spot.`;
+
+  // MIP reassurance / flag
+  const cifUsd=m.av/m.usdc;
+  $('mip_txt').innerHTML = `Your CIF works out at <strong>$${cifUsd.toFixed(2)} per ${m.ml} ml bottle</strong>. If Scotch were inside the CETA Minimum Import Price regime you would need $6.00 — but it is not (see the reality check). Bourbon, gin, vodka, rum and brandy <em>are</em>, so if you ever add those to the range this becomes a hard floor.`;
+
+  const X = (MODE==='both' && m.costBasis==='mrp') ? m.R : m.A;
+  const avMan = $('i_avmode').value==='manual';
+  const fromMRP = (MODE==='both' && m.costBasis==='mrp');
+
+  // build table
+  const rows=[
+    ['A','Manufacturing Cost (you declare this)', fromMRP?'back-solved from the MRP you pinned':'the figure everything flows from',X.mc],
+    ['B','Assessable Value (CIF at the port)','MC + freight + insurance',X.av],
+    ['E','Excise duty / special fee','max(MC × 1.5, ₹450 × '+m.BL.toFixed(3)+')',X.fee],
+    ['F','MRP excluding VAT', X.mc>m.CUT ? 'MC × 3.5 + (MC − '+m.CUT.toFixed(2)+') × 4' : 'MC × 3.5', X.mrpEx],
+    ['H','Customs duty in the formula','AV × '+(m.cMrp*100).toFixed(1)+'%',X.cd],
+    ['G','VAT','(F + H) × '+(m.vat*100).toFixed(0)+'%',X.vat]
+  ];
+  $('t_build').innerHTML=rows.map(r=>`<tr><td>${r[0]}</td><td><strong>${r[1]}</strong></td><td style="font-size:.82rem;color:var(--text-secondary)">${r[2]}</td><td class="n">${inr(r[3])}</td><td class="n">${pc(r[3])}</td><td class="n">${pk(r[3])}</td></tr>`).join('')
+    +`<tr class="total"><td>I</td><td><strong>MRP including all taxes</strong></td><td style="font-size:.82rem">F + G + H</td><td class="n">${inr(X.mrpEx+X.vat+X.cd)}</td><td class="n">${pc(X.mrpEx+X.vat+X.cd)}</td><td class="n">${pk(X.mrpEx+X.vat+X.cd)}</td></tr>`;
+  const flr=450*m.BL, bind=flr/1.5;
+  $('floor1').innerHTML=`<strong>The ₹450 per bulk litre floor is doing the damage.</strong> The special fee is the <em>higher</em> of 150% of manufacturing cost or ₹450/BL. At ${m.ml} ml that floor is <strong>${inr(flr)}</strong>, and it binds until manufacturing cost exceeds <strong>${inr(bind)}</strong> a bottle. You are at ${inr(X.mc)}, so the fee is currently ${X.mc*1.5>flr?'<strong>150% of your cost</strong>':'<strong>pinned to the floor</strong>'}.`;
+  $('floor2').innerHTML=`Below ${inr(bind)} you pay the same ${inr(flr)} however cheaply you buy. <strong>Buying cheaper stops saving you money on the fee</strong> — it only shrinks your allowed MRP. That is why low-priced Scotch is punished hardest in Maharashtra, and why the economics improve as you move up the price ladder.`;
+  $('w_av').style.display = (avMan ? '' : 'none');
+  if(avMan && X.fi<0){
+    $('s2warn').style.display='block';
+    $('s2warn').innerHTML=`<strong>Your typed assessable value is below the manufacturing cost.</strong> At an MRP of ${inr0(m.MRP)} the formula needs a declared cost of ${inr(X.mc)}, but you have typed an AV of ${inr(X.av)} — which would mean negative freight. Raise the AV to at least ${inr(X.mc)}, or lower the MRP.`;
+  } else $('s2warn').style.display='none';
+  $('t_mirror').innerHTML=[
+    ['A. Manufacturing Cost',inr(X.mc),1],['B. Assessable Value',inr(X.av),1],
+    ['C. Size of the Bottle (ML)',m.ml+' ML',1],['D. Number of Bottles (Case)',m.bpc,1],
+    ['VAT (%)',(m.vat*100).toFixed(0)+' %',1],['Custom Duty (%)',(m.cMrp*100).toFixed(0)+' %',1],
+    ['E. Excise Duty / Special Fee',inr(X.fee),0],['F. MRP (Excluding VAT)',inr(X.mrpEx),0],
+    ['G. Value Added Tax (VAT)',inr(X.vat),0],['H. Custom Duty',inr(X.cd),0],
+    ['I. MRP (Including All Taxes)',inr(X.mrpEx+X.vat+X.cd),0]
+  ].map(r=>`<tr${r[2]?'':' class="sub"'}><td>${r[2]?'<strong>'+r[0]+'</strong>':r[0]}</td><td class="n">${r[1]}</td></tr>`).join('');
+  $('s2note').innerHTML = fromMRP
+    ? `Built from the <strong>MRP of ${inr0(m.MRP)} you pinned</strong> — line A is back-solved, and line I comes back to your MRP. Your UK quote of ${gbp(perBtlGbp)} would imply a declared cost of ${inr(m.A.mc)} and an MRP of ${inr0(m.mrpImplied)} instead; the variance table above has both.`
+    : MODE==='both'
+    ? `Built from <strong>your UK quote of ${gbp(perBtlGbp)}</strong>, so line I is the MRP that quote produces (${inr0(m.mrpImplied)}), not the ${inr0(m.MRP)} you pinned. Switch "Compute duty, fee &amp; VAT from" to <em>the MRP</em> to build it the other way.`
+    : `Built from a declared manufacturing cost of ${inr(X.mc)}.`;
+
+  // scheme table
+  $('t_sch').innerHTML=[0,.05,.10,.15,.20].map(s=>{
+    const r=m.realise(s), g=r>0?(r-m.cost)/r:-1;
+    const cls=Math.abs(s-sch)<0.001?' class="hi"':'';
+    const col=g<0?'var(--bad)':g<0.10?'var(--warn)':'var(--good)';
+    return `<tr${cls}><td><strong>${(s*100).toFixed(0)}%</strong></td><td class="n">${inr(m.S-r)}</td>`+
+      `<td class="n"><strong>${inr(r)}</strong></td><td class="n">${inr(m.cost)}</td>`+
+      `<td class="n" style="color:${col}">${inr(r-m.cost)}</td><td class="n" style="color:${col}">${pc(r-m.cost)}</td><td class="n" style="color:${col}">${pk(r-m.cost)}</td><td class="n" style="color:${col};font-weight:600">${(g*100).toFixed(1)}%</td></tr>`;
+  }).join('');
+
+  // get waterfall
+  const tt=m.ret+m.dist+sch;
+  let W;
+  if(m.basis==='A') W=[['MRP on the shelf','what the consumer pays',m.MRP,m.MRP],
+      ['less VAT to the state',`${(m.vat*100).toFixed(0)}% — ${inr(m.MRP)} ÷ ${(1+m.vat).toFixed(2)}`,-(m.MRP-m.S),m.S],
+      [`less retailer margin`,`${(m.ret*100).toFixed(1)}% × MRP`,-m.ret*m.MRP,m.S-m.ret*m.MRP],
+      [`less distributor margin`,`${(m.dist*100).toFixed(1)}% × MRP`,-m.dist*m.MRP,m.S-(m.ret+m.dist)*m.MRP],
+      [`less retailer scheme`,`${(sch*100).toFixed(1)}% × MRP`,-sch*m.MRP,m.S-tt*m.MRP]];
+  else if(m.basis==='B') W=[['MRP on the shelf','what the consumer pays',m.MRP,m.MRP],
+      ['less VAT to the state',`${(m.vat*100).toFixed(0)}% — ${inr(m.MRP)} ÷ ${(1+m.vat).toFixed(2)}`,-(m.MRP-m.S),m.S],
+      [`less retailer margin`,`${(m.ret*100).toFixed(1)}% × ${inr(m.S)}`,-m.ret*m.S,m.S*(1-m.ret)],
+      [`less distributor margin`,`${(m.dist*100).toFixed(1)}% × ${inr(m.S)}`,-m.dist*m.S,m.S*(1-m.ret-m.dist)],
+      [`less retailer scheme`,`${(sch*100).toFixed(1)}% × ${inr(m.S)}`,-sch*m.S,m.S*(1-tt)]];
+  else {const r1=m.S/(1+m.ret), r2=r1*(1-sch), r3=r2/(1+m.dist);
+      W=[['MRP on the shelf','what the consumer pays',m.MRP,m.MRP],
+      ['less VAT to the state',`${(m.vat*100).toFixed(0)}% — ${inr(m.MRP)} ÷ ${(1+m.vat).toFixed(2)}`,-(m.MRP-m.S),m.S],
+      [`less retailer margin`,`÷ ${(1+m.ret).toFixed(3)} (margin on their cost)`,-(m.S-r1),r1],
+      [`less retailer scheme`,`× ${(1-sch).toFixed(3)}`,-(r1-r2),r2],
+      [`less distributor margin`,`÷ ${(1+m.dist).toFixed(3)} (margin on their cost)`,-(r2-r3),r3]];}
+  $('t_get').innerHTML=W.map((r,i)=>`<tr><td><strong>${r[0]}</strong></td><td style="font-size:.82rem;color:var(--text-secondary)">${r[1]}</td>`+
+      `<td class="n"${i?' style="color:var(--s2)"':''}>${i?'−'+inr(-r[2]).slice(1):inr(r[2])}</td><td class="n">${inr(r[3])}</td><td class="n">${pc(r[3])}</td><td class="n">${pk(r[3])}</td></tr>`).join('')
+    +`<tr class="total"><td><strong>Your get per bottle</strong></td><td style="font-size:.82rem">what reaches you</td><td class="n"></td><td class="n">${inr(d)}</td><td class="n">${pc(d)}</td><td class="n">${pk(d)}</td></tr>`
+    +`<tr><td>less your landed cost</td><td style="font-size:.82rem;color:var(--text-secondary)">CIF + duty + fee + landing</td><td class="n" style="color:var(--s2)">−${inr(m.cost).slice(1)}</td><td class="n">${inr(d-m.cost)}</td><td class="n">${pc(d-m.cost)}</td><td class="n">${pk(d-m.cost)}</td></tr>`
+    +`<tr class="total"><td style="color:${mg<0?'var(--bad)':'var(--good)'}"><strong>Gross margin</strong></td><td style="font-size:.82rem">per bottle, and as % of get</td><td class="n" style="color:${mg<0?'var(--bad)':'var(--good)'}">${inr(d-m.cost)}</td><td class="n" style="color:${mg<0?'var(--bad)':'var(--good)'};font-weight:660">${(mg*100).toFixed(1)}%</td><td class="n">${pc(d-m.cost)}</td><td class="n">${pk(d-m.cost)}</td></tr>`;
+  $('box_get').className='callout '+(mg<0?'bad':mg<0.10?'warn':'good');
+  $('get_txt').innerHTML = `On basis ${m.basis}, your get is <strong>${inr(d)} a bottle</strong> — ${inr0(d*m.bpc)} a case, ${inr0(d*m.bottles)} on a ${m.cases.toLocaleString('en-IN')}-case container. `+
+    (mg<0 ? `That is <strong>${inr(m.cost-d)} short of your ${inr(m.cost)} landed cost</strong>, a loss of ${inr0((m.cost-d)*m.bottles)} per container.`
+          : `Against a landed cost of ${inr(m.cost)} that leaves you <strong>${inr(d-m.cost)} a bottle</strong>, or ${inr0((d-m.cost)*m.bottles)} per container.`);
+
+  // basis comparison
+  const bn={A:['% of the MRP, tax-inclusive','A'],B:['% of the ex-VAT basic price','B'],C:['cascading on cost, compounding','C']};
+  $('t_basis').innerHTML=['A','B','C'].map(b=>{
+    const t2=m.ret+m.dist+sch;
+    const r = b==='A' ? m.S-m.MRP*t2 : b==='B' ? m.S*(1-t2) : (m.S/(1+m.ret))*(1-sch)/(1+m.dist);
+    const g2 = r>0?(r-m.cost)/r:-1;
+    const col=g2<0?'var(--bad)':g2<0.10?'var(--warn)':'var(--good)';
+    return `<tr${b===m.basis?' class="hi"':''}><td><strong>${b}</strong>${b===m.basis?' &nbsp;<span style="font-size:.74rem;color:var(--s1)">in use</span>':''}</td>`+
+      `<td>${bn[b][0]}</td><td class="n"><strong>${inr(r)}</strong></td><td class="n">${pc(r)}</td><td class="n">${pk(r)}</td>`+
+      `<td class="n" style="color:${col};font-weight:600">${(g2*100).toFixed(1)}%</td></tr>`;
+  }).join('');
+
+  // break-even + affordable
+  let lo=0,hi=0.95;
+  for(let k=0;k<60;k++){const mid=(lo+hi)/2; if(m.realise(mid)-m.cost>0) lo=mid; else hi=mid;}
+  const be=lo, need=m.cost/(1-tgt), afford=1-need*(1+m.dist)/(m.S/(1+m.ret));
+  $('box_scheme').className='callout '+(sch>be?'bad':sch>afford?'warn':'good');
+  $('bs1').innerHTML = sch>be
+    ? `<strong>At ${inr0(m.MRP)} you cannot fund a ${(sch*100).toFixed(0)}% scheme.</strong> Break-even is a <strong>${(be*100).toFixed(1)}%</strong> scheme. Past that, every case loses money.`
+    : `<strong>Break-even is a ${(be*100).toFixed(1)}% scheme</strong> at ${inr0(m.MRP)} — your ${(sch*100).toFixed(0)}% setting sits ${(be-sch)>0?'inside':'outside'} it.`;
+  $('bs2').innerHTML = `To hold a <strong>${(tgt*100).toFixed(1)}%</strong> margin at this MRP you can afford a scheme of about <strong>${(afford*100).toFixed(1)}%</strong>.`
+    + (afford<0.19 ? ` A 20% ceiling is not a lever you have at this price point — it is one you would need a higher MRP to pay for.` : ``);
+
+  // chart
+  const X0=62,X1=690,Y0=30,Y1=200, xs=s=>X0+(s/0.25)*(X1-X0);
+  const vals=[]; for(let s=0;s<=0.25001;s+=0.0125){const r=m.realise(s);vals.push([s,r>0?(r-m.cost)/r:-1]);}
+  const lo2=Math.min(-0.12,...vals.map(v=>v[1]))-0.02, hi2=Math.max(0.3,...vals.map(v=>v[1]))+0.03;
+  const ys=g=>Y1-((g-lo2)/(hi2-lo2))*(Y1-Y0);
+  let ax='';
+  for(let g=Math.ceil(lo2*10)/10;g<=hi2;g+=0.1){
+    ax+=`<line class="grid-l" x1="${X0}" y1="${ys(g).toFixed(1)}" x2="${X1}" y2="${ys(g).toFixed(1)}"/>`+
+        `<text x="${X0-9}" y="${(ys(g)+4).toFixed(1)}" text-anchor="end">${(g*100).toFixed(0)}%</text>`;
+  }
+  for(let s=0;s<=0.2501;s+=0.05) ax+=`<text x="${xs(s).toFixed(1)}" y="${Y1+20}" text-anchor="middle">${(s*100).toFixed(0)}%</text>`;
+  ax+=`<text x="${(X0+X1)/2}" y="${Y1+42}" text-anchor="middle" class="lbl">Retailer scheme you fund</text>`;
+  $('c_axis').innerHTML=ax;
+  $('c_line').setAttribute('points',vals.map(v=>`${xs(v[0]).toFixed(1)},${ys(v[1]).toFixed(1)}`).join(' '));
+  const z=$('c_zero'); z.setAttribute('x1',X0);z.setAttribute('x2',X1);z.setAttribute('y1',ys(0).toFixed(1));z.setAttribute('y2',ys(0).toFixed(1));z.setAttribute('stroke','var(--s2)');
+  $('c_pts').innerHTML=`<circle cx="${xs(Math.min(sch,0.25)).toFixed(1)}" cy="${ys(mg).toFixed(1)}" r="6" fill="var(--s1)" stroke="var(--surface-1)" stroke-width="2"><title>Your setting</title></circle>`+
+    (be<=0.25?`<circle cx="${xs(be).toFixed(1)}" cy="${ys(0).toFixed(1)}" r="5" fill="var(--s2)" stroke="var(--surface-1)" stroke-width="2"><title>Break-even</title></circle>`:'');
+  $('c_be').setAttribute('x',(xs(Math.min(be,0.24))+9).toFixed(1));
+  $('c_be').setAttribute('y',(ys(0)-9).toFixed(1));
+  $('c_be').textContent='break-even '+(be*100).toFixed(1)+'%';
+  $('c_sub').textContent=`At MRP ${inr0(m.MRP)}. Blue dot is your current ${(sch*100).toFixed(0)}% setting.`;
+
+  // needed-MRP table (always solved in reverse, whatever the mode)
+  const savedMode=MODE, savedMrp=$('i_mrp').value; MODE='rev';
+  $('t_need').innerHTML=[0,.10,.15,.20].map(s=>{
+    const hit=Math.abs(s-sch)<0.001?' class="hi"':'';
+    $('i_mrp').value=5e6; const big=model(); const bd=big.realise(s);
+    const ceil = bd>0 ? (bd-big.cost)/bd : -1;
+    if(ceil<tgt){
+      return `<tr${hit}><td><strong>${(s*100).toFixed(0)}%</strong></td><td class="n">${(tgt*100).toFixed(1)}%</td>`+
+        `<td class="n" style="color:var(--bad)"><strong>not reachable</strong></td>`+
+        `<td class="n" style="font-size:.8rem;color:var(--text-secondary)">best possible ${(ceil*100).toFixed(1)}%</td></tr>`;
+    }
+    let a=600,b=2e6;
+    for(let k=0;k<90;k++){const mid=(a+b)/2;$('i_mrp').value=mid;const mm=model();const dd=mm.realise(s);
+      if(dd<=0||(dd-mm.cost)/dd<tgt)a=mid;else b=mid;}
+    $('i_mrp').value=a; const mm=model();
+    if(a>50000){
+      return `<tr${hit}><td><strong>${(s*100).toFixed(0)}%</strong></td><td class="n">${(tgt*100).toFixed(1)}%</td>`+
+        `<td class="n" style="color:var(--bad)"><strong>not practical</strong></td>`+
+        `<td class="n" style="font-size:.8rem;color:var(--text-secondary)">needs ${inr0(a)} — ceiling is ${(ceil*100).toFixed(1)}%</td></tr>`;
+    }
+    return `<tr${hit}><td><strong>${(s*100).toFixed(0)}%</strong></td><td class="n">${(tgt*100).toFixed(1)}%</td><td class="n"><strong>${inr0(a)}</strong></td><td class="n">${gbp(mm.mc/mm.gbpc)}</td></tr>`;
+  }).join('');
+  MODE=savedMode; $('i_mrp').value=savedMrp;
+
+  // container table
+  const cl=[['CIF value (assessable)',X.av,'Distillery + carrier'],
+            [`Customs duty @ ${(m.cAct*100).toFixed(1)}%`,X.cdAct,'Indian customs'],
+            ['Landing, CHA, bond, stickering, breakage',F('i_land'),'Various'],
+            ['Maharashtra special fee',X.fee,'State Excise'],
+            ['Licence + label registration amortised',F('i_oh'),'State Excise']];
+  let tot=0, html='';
+  cl.forEach(r=>{tot+=r[1];html+=`<tr><td>${r[0]}</td><td class="n">${inr(r[1])}</td><td class="n">${pc(r[1])}</td><td class="n">${pk(r[1])}</td><td style="font-size:.82rem;color:var(--text-secondary)">${r[2]}</td></tr>`;});
+  html+=`<tr class="total"><td>Total landed cost${MODE==='both'?' — '+(m.costBasis==='mrp'?'as per the MRP':'as per your quote'):''}</td><td class="n">${inr(tot)}</td><td class="n">${pc(tot)}</td><td class="n">${pk(tot)}</td><td></td></tr>`;
+  html+=`<tr class="sub"><td>Your get at a ${(sch*100).toFixed(0)}% scheme (basis ${m.basis})</td><td class="n">${inr(d)}</td><td class="n">${pc(d)}</td><td class="n">${pk(d)}</td><td></td></tr>`;
+  const col=mg<0?'var(--bad)':'var(--good)';
+  html+=`<tr class="total"><td style="color:${col}">Gross margin (${(mg*100).toFixed(1)}%)</td><td class="n" style="color:${col}">${inr(d-tot)}</td><td class="n" style="color:${col}">${pc(d-tot)}</td><td class="n" style="color:${col}">${pk(d-tot)}</td><td></td></tr>`;
+  $('t_cont').innerHTML=html;
+  $('box_fee').innerHTML=`<strong>Note the shape of that table.</strong> Your biggest single cheque is not the whisky and it is not customs — it is the <strong>Maharashtra special fee</strong> at ${inr(X.fee)} a bottle, roughly <strong>${(X.fee/Math.max(1,X.mc)).toFixed(1)}× the declared cost of the goods</strong> and about ${(100*X.fee/tot).toFixed(0)}% of your landed cost.`;
+
+  // reality check
+  $('r_check').textContent=gbp(perBtlGbp);
+  $('r_checklbl').textContent = MODE==='rev' ? 'What your MRP allows' : 'What you are paying';
+  const p=$('p_real');
+  if(perBtlGbp<1.50) p.innerHTML=`At <strong>${gbp(perBtlGbp)}</strong> you are <em>below</em> the realistic floor for genuine bottled-in-origin Scotch. Glass, closure and carton alone run £0.55–0.75. Expect distilleries to decline, or to be offered something that is not Scotch. Raise the MRP or check the VAT rate.`;
+  else if(perBtlGbp<1.85) p.innerHTML=`At <strong>${gbp(perBtlGbp)}</strong> you are at the <strong>very bottom of the Scotch market</strong>. Reachable with a private-label or entry-tier blend bought at volume with plain packaging — it will not buy an age statement or a recognisable name.`;
+  else if(perBtlGbp<2.60) p.innerHTML=`At <strong>${gbp(perBtlGbp)}</strong> you are in the <strong>realistic range for a standard blend</strong> in container volumes. This is a price a distillery can quote against without difficulty.`;
+  else p.innerHTML=`At <strong>${gbp(perBtlGbp)}</strong> you are above standard-blend territory and into <strong>premium blends or entry single malt</strong>. Good news for product quality; check the margin table above still works.`;
+  ['180','375','750','1000'].forEach(s=>{ const b=$('sz_'+s); if(b) b.classList.toggle('on', String(Math.round(m.ml))===s); });
+  markDirty();
+}
+
+const HTML = `<div class="bio-bar">
+  <div class="fld" style="flex:1;min-width:220px;"><label>Product / scenario name</label><input type="text" id="bio_i_name" maxlength="80" placeholder="e.g. Scotch 750 ml at ₹1,550"></div>
+  <div class="fld" style="min-width:230px;"><label>Saved scenarios</label><select id="bio_sc_sel" onchange="BIO.load(this.value)"><option value="">— pick one —</option></select></div>
+  <div class="bio-btns">
+    <button class="btn gold sm" id="bio_b_save" onclick="BIO.save(false)">💾 Save</button>
+    <button class="btn ghost sm" onclick="BIO.save(true)">Save as new</button>
+    <button class="btn ghost sm" id="bio_b_del" onclick="BIO.del()" style="color:#b3261e;">🗑</button>
+    <button class="btn ghost sm" onclick="BIO.print()">🖨 Print / PDF</button>
+    <button class="btn ghost sm" onclick="BIO.reset()">Reset to defaults</button>
+  </div>
+  <div id="bio_sc_msg" style="width:100%;font-size:12px;color:#777;"></div>
+</div>
+
+<div class="answer">
+  <div class="cap" id="bio_r_cap">Your maximum UK buying price — FOB, ex-bond, duty-suspended</div>
+  <div class="big">
+    <div><div class="v" id="bio_r_a">—</div><div class="l" id="bio_r_al">—</div></div>
+    <div><div class="v" id="bio_r_b">—</div><div class="l" id="bio_r_bl">—</div></div>
+    <div><div class="v" id="bio_r_c">—</div><div class="l" id="bio_r_cl">—</div></div>
+    <div><div class="v" id="bio_r_d">—</div><div class="l" id="bio_r_dl">—</div></div>
+    <div><div class="v" id="bio_r_e" style="color:var(--s3)">—</div><div class="l" id="bio_r_el">—</div></div>
+  </div>
+  <div class="verdict" id="bio_r_verdict">—</div>
+</div>
+
+<div class="callout" id="bio_box_both" style="display:none">
+  <p><strong id="bio_bb_head">—</strong></p>
+  <div class="tblwrap" style="margin:12px 0"><table>
+  <thead><tr><th>Negotiating target at this MRP</th><th class="n">per bottle</th><th class="n">per case</th><th class="n">per container</th></tr></thead>
+  <tbody id="bio_t_both"></tbody></table></div>
+  <p id="bio_bb_rec">—</p>
+  <p style="margin:18px 0 6px"><strong>Every expense line, both ways</strong> — the left column is what your pinned MRP implies under the state formula; the right is what your UK quote actually produces.</p>
+  <div class="tblwrap" style="margin:0 0 4px"><table>
+  <thead><tr><th>Expense line, ₹ per bottle</th><th class="n" id="bio_vs_h1">As per the MRP</th><th class="n" id="bio_vs_h2">As per your quote</th><th class="n">Difference / bottle</th><th class="n">Difference / container</th></tr></thead>
+  <tbody id="bio_t_vs"></tbody></table></div>
+  <p style="margin-bottom:0;font-size:.85rem;color:var(--text-secondary)" id="bio_vs_note">—</p>
+</div>
+
+<div class="calc">
+  <div class="modes">
+    <button class="mode on" id="bio_m_rev" onclick="BIO.setMode('rev')"><b>I have a target MRP</b><span>Type the shelf price you want. I solve for the most you can pay the distillery.</span></button>
+    <button class="mode" id="bio_m_fwd" onclick="BIO.setMode('fwd')"><b>I have a UK quote</b><span>Type the price the distillery quoted. I solve for the MRP it produces and your margin.</span></button>
+    <button class="mode" id="bio_m_both" onclick="BIO.setMode('both')"><b>Both pinned</b><span>Fix the MRP at your price point <em>and</em> type any UK quote. I solve for your margin and the most you can pay.</span></button>
+  </div>
+
+  <div class="grouptitle">Your target and the state's rules</div>
+  <div class="grid">
+    <div class="fld" id="bio_w_mrp"><label>Target MRP (₹)</label><input type="number" id="bio_i_mrp" value="1550" step="25"><div class="hint" id="bio_h_mrp">Shelf price including all taxes</div></div>
+    <div class="fld" id="bio_w_uk"><label>UK buying price</label><input type="number" id="bio_i_uk" value="1.62" step="0.01"><div class="hint" id="bio_h_uk">What the distillery quoted you</div></div>
+    <div class="fld" id="bio_w_ukbasis"><label>…measured per</label><select id="bio_i_ukbasis"><option value="bottle" selected>bottle</option><option value="case">case</option><option value="container">container</option></select></div>
+    <div class="fld" id="bio_w_ukcur"><label>…in currency</label><select id="bio_i_ukcur"><option value="GBP" selected>GBP (£)</option><option value="USD">USD ($)</option></select><div class="hint">Converted at the CBIC customs rate</div></div>
+    <div class="fld" id="bio_w_cb"><label>Compute duty, fee &amp; VAT from</label><select id="bio_i_costbasis"><option value="mrp" selected>the MRP (regulatory)</option><option value="actual">my actual UK purchase</option></select><div class="hint">Only bites in "Both pinned" mode, where the two can disagree</div></div>
+    <div class="fld"><label>Assessable value (CIF)</label><select id="bio_i_avmode"><option value="derive" selected>derive: UK price + freight &amp; insurance</option><option value="manual">I'll type it (₹ per bottle)</option></select><div class="hint">Field B on the official calculator</div></div>
+    <div class="fld" id="bio_w_av"><label>…AV, ₹ per bottle</label><input type="number" id="bio_i_av" value="219.28" step="0.01"><div class="hint">Only used when you choose "I'll type it"</div></div>
+    <div class="fld"><label>Bottle size (ml)</label><input type="number" id="bio_i_ml" value="750" step="10">
+      <div class="sizes"><button type="button" class="sz" id="bio_sz_180" onclick="BIO.size(180)">180</button><button type="button" class="sz" id="bio_sz_375" onclick="BIO.size(375)">375</button><button type="button" class="sz on" id="bio_sz_750" onclick="BIO.size(750)">750</button><button type="button" class="sz" id="bio_sz_1000" onclick="BIO.size(1000)">1000</button></div>
+      <div class="hint">Drives the ₹450/bulk-litre floor</div></div>
+    <div class="fld"><label>Maharashtra VAT (%)</label><select id="bio_i_vat"><option value="40" selected>40%</option><option value="35">35%</option><option value="30">30%</option><option value="25">25%</option><option value="20">20%</option></select><div class="hint">Calculator default is 40% — verify yours</div></div>
+    <div class="fld"><label>Customs % in MRP formula</label><select id="bio_i_cmrp"><option value="75" selected>75% (CETA)</option><option value="82.5">82.5% (incl SWS)</option><option value="110">110%</option><option value="150">150% (MFN)</option><option value="165">165% (MFN+SWS)</option></select><div class="hint">The calculator's dropdown stops at 75%</div></div>
+  </div>
+
+  <div class="grouptitle">Trade margins</div>
+  <div class="grid" style="margin-bottom:13px">
+    <div class="fld live" style="grid-column:1/-1"><label>Margin basis — how the retailer margin, distributor margin and scheme are taken</label>
+      <select id="bio_i_basis"><option value="A" selected>A — each is a % of the MRP (tax-inclusive)</option><option value="B">B — each is a % of the ex-VAT basic price</option><option value="C">C — each cascades on cost</option></select>
+      <div class="hint" id="bio_h_basis">—</div></div>
+  </div>
+  <div class="grid">
+    <div class="fld"><label>Distributor margin (%)</label><input type="number" id="bio_i_dist" value="8" step="0.5"></div>
+    <div class="fld"><label>Retailer margin (%)</label><input type="number" id="bio_i_ret" value="10" step="0.5"></div>
+    <div class="fld"><label>Retailer scheme (%)</label><input type="number" id="bio_i_sch" value="10" step="1"><div class="hint">Supplier-funded</div></div>
+    <div class="fld"><label>Your target margin (%)</label><input type="number" id="bio_i_tgt" value="13.5" step="0.5"></div>
+  </div>
+
+  <div class="grouptitle">Costs, currency and freight</div>
+  <div class="grid">
+    <div class="fld"><label>Cases per container</label><input type="number" id="bio_i_cases" value="1100" step="50"></div>
+    <div class="fld"><label>Bottles per case</label><input type="number" id="bio_i_bpc" value="12" step="1"></div>
+    <div class="fld"><label>Ocean freight (USD/container)</label><input type="number" id="bio_i_freight" value="1100" step="50"><div class="hint">e.g. CMA CGM FAK $975 + outport</div></div>
+    <div class="fld"><label>Marine insurance (% of CIF)</label><input type="number" id="bio_i_ins" value="0.75" step="0.05"><div class="hint">Spirits run ~2× general cargo</div></div>
+    <div class="fld"><label>Actual customs paid (%)</label><input type="number" id="bio_i_cact" value="82.5" step="0.5"><div class="hint">75% CETA + 7.5% Social Welfare Surcharge</div></div>
+    <div class="fld"><label>Landing costs (₹/bottle)</label><input type="number" id="bio_i_land" value="22" step="1"><div class="hint">CHA, DTHC, transport, bond, stickering, breakage</div></div>
+    <div class="fld"><label>Licence + label amortised (₹/bottle)</label><input type="number" id="bio_i_oh" value="6" step="1"><div class="hint">FL-1 + label registration over your volume</div></div>
+    <div class="fld"><label>GBP → INR (CBIC customs)</label><input type="number" id="bio_i_gbpc" value="129.55" step="0.05"><div class="hint">CBIC notified import rate</div></div>
+    <div class="fld"><label>GBP → INR (market spot)</label><input type="number" id="bio_i_gbps" value="125.50" step="0.05"><div class="hint">What you actually pay</div></div>
+    <div class="fld"><label>USD → INR (CBIC customs)</label><input type="number" id="bio_i_usdc" value="95.35" step="0.05"></div>
+  </div>
+</div>
+
+<div class="callout warn" id="bio_box_mip"><p style="margin-bottom:0"><strong>Watch this if you go much cheaper.</strong> <span id="bio_mip_txt"></span></p></div>
+
+<h2><span class="num">01</span>How the MRP is built</h2>
+<p>This is the exact chain the state uses. <strong>Manufacturing Cost</strong> is the figure you declare; everything else follows mechanically. Put the MC and Assessable Value below into the <a href="https://scmexcise.mahaonline.gov.in/Utilities/MRPCalculator.aspx" target="_blank" rel="noopener">official calculator</a> and it returns the same MRP.</p>
+<div class="callout" style="margin:14px 0"><p style="margin-bottom:0;font-size:.9rem" id="bio_s2note">—</p></div>
+<div class="callout bad" id="bio_s2warn" style="display:none;margin:14px 0"></div>
+<div class="tblwrap"><table>
+<thead><tr><th>#</th><th>Line</th><th>Formula (verified live)</th><th class="n">₹ / bottle</th><th class="n">₹ / case</th><th class="n">₹ / container</th></tr></thead>
+<tbody id="bio_t_build"></tbody></table></div>
+<div class="callout warn"><p id="bio_floor1">—</p><p style="margin-bottom:0" id="bio_floor2">—</p></div>
+<details class="bio-det"><summary>Check it against the official calculator</summary>
+<p>Type the six inputs below into <a href="https://scmexcise.mahaonline.gov.in/Utilities/MRPCalculator.aspx" target="_blank" rel="noopener">the state's own calculator</a> (choose <em>Import From Out of India → Foreign Liqour</em>) and it returns the five outputs.</p>
+<div class="tblwrap"><table><thead><tr><th>Field on the official form</th><th class="n">Type / expect</th></tr></thead><tbody id="bio_t_mirror"></tbody></table></div>
+<p style="font-size:.84rem;color:var(--text-muted)">Verified against the live site on 10 December 2026 at 180, 700, 750 and 1000 ml and at VAT 20–40% and customs 75–165%. The site rounds intermediate values to two decimals, so expect its MRP to land within about 5 paise of the figure above.</p>
+</details>
+
+<h2><span class="num">02</span>Your get per bottle</h2>
+<p class="lede">"Get" is what actually reaches you after the state, the retailer and the distributor have taken their cut — before your own landed cost.</p>
+<div class="tblwrap"><table>
+<thead><tr><th>Step</th><th>Working</th><th class="n">₹ / bottle</th><th class="n">Running</th><th class="n">₹ / case</th><th class="n">₹ / container</th></tr></thead>
+<tbody id="bio_t_get"></tbody></table></div>
+<div class="callout" id="bio_box_get"><p style="margin-bottom:0" id="bio_get_txt">—</p></div>
+<h3>Why the basis matters</h3>
+<p>The three bases are three genuinely different commercial deals, because VAT sits inside the MRP: charging margins against the full MRP costs you about 1.4 times what it would on the ex-VAT value. Ask your distributor to put the margin basis in writing before signing.</p>
+<div class="tblwrap"><table>
+<thead><tr><th>Basis</th><th>Retailer, distributor and scheme are…</th><th class="n">Your get / bottle</th><th class="n">/ case</th><th class="n">/ container</th><th class="n">Margin</th></tr></thead>
+<tbody id="bio_t_basis"></tbody></table></div>
+<h3>Margin at each scheme level</h3>
+<div class="tblwrap"><table>
+<thead><tr><th>Retailer scheme</th><th class="n">Trade takes</th><th class="n">Your get</th><th class="n">Your landed cost</th><th class="n">Margin ₹ / bottle</th><th class="n">/ case</th><th class="n">/ container</th><th class="n">Margin %</th></tr></thead>
+<tbody id="bio_t_sch"></tbody></table></div>
+<figure>
+  <div class="figtitle">Your gross margin against the scheme you fund</div>
+  <div class="figsub" id="bio_c_sub">—</div>
+  <svg viewBox="0 0 720 250" role="img" aria-label="Importer margin against retailer scheme">
+    <g class="tick" id="bio_c_axis"></g>
+    <polyline id="bio_c_line" fill="none" stroke="var(--s1)" stroke-width="2" stroke-linejoin="round" points=""/>
+    <line id="bio_c_zero" class="grid-l" stroke-dasharray="4 3"/>
+    <g id="bio_c_pts"></g>
+    <text class="val" id="bio_c_be" fill="var(--s2)"></text>
+  </svg>
+  <figcaption>Margin is calculated on your ex-VAT realisation after distributor and retailer margins and the scheme you fund. Change any input above and this redraws.</figcaption>
+</figure>
+<div class="callout" id="bio_box_scheme"><p id="bio_bs1">—</p><p style="margin-bottom:0" id="bio_bs2">—</p></div>
+<h3>What MRP each scheme level needs</h3>
+<div class="tblwrap"><table>
+<thead><tr><th>If you want to run a scheme of…</th><th class="n">…and earn your target margin</th><th class="n">MRP must be about</th><th class="n">UK price / bottle</th></tr></thead>
+<tbody id="bio_t_need"></tbody></table></div>
+
+<h2><span class="num">03</span>The container, end to end</h2>
+<div class="tblwrap"><table>
+<thead><tr><th>Line</th><th class="n">₹ / bottle</th><th class="n">₹ / case</th><th class="n">₹ / container</th><th>Paid to</th></tr></thead>
+<tbody id="bio_t_cont"></tbody></table></div>
+<div class="callout"><p id="bio_box_fee" style="margin-bottom:0">—</p></div>
+
+<h2><span class="num">04</span>Is the UK price realistic?</h2>
+<div class="tblwrap"><table>
+<thead><tr><th>Component of a 750 ml bottle, ex-bond Scotland</th><th class="n">Indicative cost</th></tr></thead>
+<tbody>
+<tr><td>Glass bottle, closure, label, carton</td><td class="n">£0.55 – 0.75</td></tr>
+<tr><td>Liquid — standard blend, 3-year minimum maturation</td><td class="n">£0.55 – 0.90</td></tr>
+<tr><td>Bottling, labour, warehouse out-turn</td><td class="n">£0.20 – 0.30</td></tr>
+<tr><td>Producer margin</td><td class="n">£0.20 – 0.60</td></tr>
+<tr class="total"><td>Realistic FOB range, standard blend, container volumes</td><td class="n">£1.50 – 2.55</td></tr>
+<tr class="hi"><td><strong id="bio_r_checklbl">What your MRP allows</strong></td><td class="n"><strong id="bio_r_check">—</strong></td></tr>
+</tbody></table></div>
+<p id="bio_p_real">—</p>
+<div class="callout good">
+  <p><strong>The CETA Minimum Import Price does not apply to Scotch.</strong> Annex 2A, Section C, paragraph 7(e) lists 27 tariff lines, and the only two under 2208 30 are <strong>2208 30 11 and 2208 30 91 — both "Bourbon Whiskey"</strong>. Scotch sits at 2208 30 12 and 2208 30 92, in staging category <em>"75%, R10 to 40%"</em>, which carries no MIP proviso.</p>
+  <p style="margin-bottom:0">The widely-reported US$6-per-750ml floor would have forced a CIF of at least <strong>₹572 a bottle</strong>. It does not apply — so you are free to buy as cheaply as a distillery will sell.</p>
+</div>
+
+<details class="bio-det" style="margin-top:28px;"><summary>Notes &amp; sources — five things that save real money, what still needs confirming, sources</summary>
+<h3>Five things that save you real money</h3>
+<ol>
+<li><strong>Invoice in USD, not GBP.</strong> CBIC's notified GBP import rate sits about 3% above market spot; the USD rate only about 1.5%. You are assessed on the notified rate, so a GBP invoice inflates your assessable value for nothing — about ₹1.4 lakh of duty on a container.</li>
+<li><strong>Ship a 40 ft high-cube, not a 20 ft.</strong> On current North Europe FAK the 40 ft is cheaper in absolute terms, with more than twice the cube. 1,100 cases is about 94% of a 20 ft's theoretical floor-load maximum.</li>
+<li><strong>Get the customs percentage right in the MRP filing.</strong> The calculator's dropdown stops at 75%, but you will pay 82.5% once the Social Welfare Surcharge is added — about ₹16 a bottle out of your margin. Ask the excise department whether actual duty paid can be entered instead.</li>
+<li><strong>Keep the dutiable freight tight.</strong> Customs is charged on CIF, so every ₹100 of declared freight and insurance costs ₹82.50 in duty. Buy FOB and arrange your own freight; declare actual insurance.</li>
+<li><strong>There is no rush to launch before 1 January 2027.</strong> Duty drops from 75% to 71.11% that day, and again every 1 January after.</li>
+</ol>
+<h3>What still needs confirming</h3>
+<ol>
+<li><strong>The VAT rate on imported foreign liquor.</strong> The calculator defaults to 40% and offers 35, 30, 25 and 20. It moves your UK price by about 10%. Confirm this first.</li>
+<li><strong>What "Manufacturing Cost" means for an imported product.</strong> Modelled as the ex-distillery invoice value, with AV the CIF. If MC must be the full landed cost, your permitted UK price drops.</li>
+<li><strong>Whether the excise department accepts 82.5% customs in the MRP computation</strong> rather than the dropdown's 75%.</li>
+<li><strong>Maharashtra Form L registration fee</strong> — ₹9,29,775 in the formulae PDF; other departmental pages show ₹13,80,000 for Form K. Confirm which applies and whether it is annual.</li>
+<li><strong>Live litigation</strong> — United Spirits and Bacardi are challenging Maharashtra's 2025 liquor policy in the Bombay High Court.</li>
+<li><strong>A separate dispute</strong> (Oct–Nov 2026) has India seeking 150% duties on <em>bulk</em> Scotch. Bottled-in-origin should be unaffected, but it is unresolved.</li>
+</ol>
+<p style="font-size:.87rem;color:var(--text-secondary)">Not legal, tax or investment advice. Treat the output as a planning model and confirm the state rates with a Mumbai excise consultant before committing capital.</p>
+<h3>Sources</h3>
+<ul style="font-size:.85rem">
+<li><a href="https://scmexcise.mahaonline.gov.in/Utilities/MRPCalculator.aspx" target="_blank" rel="noopener">Maharashtra State Excise — official MRP Calculator</a> (Import From Out of India → Foreign Liquor)</li>
+<li><a href="https://stateexcise.maharashtra.gov.in/Site/Upload/Pdf/LATEST%20ED%20and%20MRP%20FORMULAE.pdf" target="_blank" rel="noopener">Maharashtra State Excise — published ED and MRP formulae PDF</a></li>
+<li><a href="https://assets.publishing.service.gov.uk/media/687f692d92957f2ec567c6ad/uk_india_ceta_annex2a_schedules_tariff_commitments_for_goods.pdf" target="_blank" rel="noopener">UK–India CETA Annex 2A</a> — Section C para 2(q) staging, para 7(e) MIP tariff lines</li>
+<li><a href="https://www.maritimegateway.com/cma-cgm-fak-rates-rise-on-north-europe-india-and-pakistan-routes/" target="_blank" rel="noopener">CMA CGM FAK rates, North Europe → India, November 2026</a></li>
+<li><a href="https://msmehta.in/customs-exchange-rate/" target="_blank" rel="noopener">CBIC Notification 30/2026-Customs (N.T.) — exchange rates effective 6 Nov 2026</a></li>
+</ul>
+<p style="font-size:.8rem;color:var(--text-muted)">Formula verified against the live government calculator on 11 November 2026. Customs duty steps down to 71.11% on 1 January 2027. State excise rates reset with each state budget — re-run before you sign.</p>
+</details>
+`;
+
+const DEF={i_mrp:1550,i_uk:1.62,i_ukbasis:'bottle',i_ukcur:'GBP',i_ml:750,i_vat:40,i_cmrp:75,
+  i_avmode:'derive',i_av:219.28,i_costbasis:'mrp',i_basis:'A',i_dist:8,i_ret:10,i_sch:10,i_tgt:13.5,i_cases:1100,i_bpc:12,i_freight:1100,i_ins:0.75,
+  i_cact:82.5,i_land:22,i_oh:6,i_gbpc:129.55,i_gbps:125.5,i_usdc:95.35};
+const KEYS=Object.keys(DEF);
+let cur=null, dirty=false, scen=[];   // current scenario row, unsaved changes, list
+function markDirty(){ dirty=true; const b=$('b_save'); if(b) b.textContent = cur ? '💾 Save changes' : '💾 Save'; }
+function inputs(){ const o={}; KEYS.forEach(k=>{ const e=$(k); o[k]= e.type==='number' ? (parseFloat(e.value)||0) : e.value; }); return o; }
+function apply(o){ KEYS.forEach(k=>{ if(o && o[k]!=null && $(k)) $(k).value=o[k]; }); }
+function reset(){ if(dirty && !confirm('Reset every input to the defaults?')) return; apply(DEF); $('i_name').value=''; cur=null; $('sc_sel').value=''; setMode('rev'); dirty=false; const b=$('b_save'); if(b) b.textContent='💾 Save'; note('Defaults loaded.'); }
+function size(ml){ $('i_ml').value=ml; render(); }
+function note(t, bad){ const n=$('sc_msg'); if(n){ n.textContent=t||''; n.style.color = bad ? '#b3261e' : '#777'; } }
+function remember(){ try { localStorage.setItem('bio-last', JSON.stringify({ mode:MODE, inputs:inputs(), name:$('i_name').value, id:cur?cur.id:null })); } catch(e){} }
+async function listScen(){
+  const { data } = await db.schema('acct').from('bio_scenarios').select('id, name, mode, inputs, updated_at, created_by').order('name');
+  scen = data || []; const s=$('sc_sel'); if(!s) return;
+  s.innerHTML = '<option value="">— pick one —</option>' + scen.map(x=>`<option value="${x.id}" ${cur&&cur.id===x.id?'selected':''}>${esc(x.name)}</option>`).join('');
+}
+async function save(asNew){
+  if(!fdCan('edit')){ note('View only — saving a scenario needs Financial Dashboard edit rights.', true); return; }
+  let name=$('i_name').value.trim();
+  if(asNew || !cur){ const n=prompt('Name for this scenario:', name || ('Scotch ' + $('i_ml').value + ' ml at ₹' + $('i_mrp').value)); if(n===null) return; name=n.trim(); if(!name) return; $('i_name').value=name; }
+  const row={ name, mode:MODE, inputs:inputs(), updated_at:new Date().toISOString(), updated_by: (window.me&&me.id)||null };
+  let r;
+  if(cur && !asNew) r = await db.schema('acct').from('bio_scenarios').update(row).eq('id', cur.id).select('id, name, mode, inputs').single();
+  else r = await db.schema('acct').from('bio_scenarios').insert(row).select('id, name, mode, inputs').single();
+  if(r.error){ note('Could not save: '+r.error.message, true); return; }
+  cur=r.data; dirty=false; $('b_save').textContent='💾 Save'; await listScen(); remember(); note('Saved “'+name+'” · '+new Date().toLocaleString('en-IN'));
+}
+async function load(id){
+  if(!id){ cur=null; return; }
+  if(dirty && cur && !confirm('You have unsaved changes to “'+cur.name+'”. Load another scenario and lose them?')){ $('sc_sel').value=cur.id; return; }
+  const x=scen.find(s=>s.id===id); if(!x) return;
+  cur=x; apply(x.inputs||{}); $('i_name').value=x.name; setMode(x.mode||'rev'); dirty=false; $('b_save').textContent='💾 Save'; remember(); note('Loaded “'+x.name+'”.');
+}
+async function del(){
+  if(!cur){ note('Pick a saved scenario first.'); return; }
+  if(!confirm('Delete the scenario “'+cur.name+'”?')) return;
+  const { error } = await db.schema('acct').from('bio_scenarios').delete().eq('id', cur.id);
+  if(error){ note('Could not delete: '+error.message, true); return; }
+  cur=null; $('sc_sel').value=''; await listScen(); dirty=true; markDirty(); note('Deleted. The inputs are still on screen — Save as new to keep them.');
+}
+function print(){
+  const m=model(); const name=$('i_name').value.trim() || ('BIO pricing · '+m.ml+' ml');
+  const modeLbl={rev:'Target MRP → maximum UK price', fwd:'UK quote → MRP and margin', both:'MRP pinned and UK quote tested'}[MODE];
+  const inp=KEYS.map(k=>{ const e=$(k); const lbl=(e.closest('.fld')||{}).querySelector ? (e.closest('.fld').querySelector('label')||{}).textContent : k; return `<tr><td>${esc(lbl||k)}</td><td style="text-align:right">${esc(e.tagName==='SELECT' ? e.options[e.selectedIndex].text : e.value)}</td></tr>`; }).join('');
+  const grab=id=>{ const el=$(id); return el ? el.outerHTML : ''; };
+  const tbl=(title, bodyId, head)=>`<h3>${title}</h3><table><thead>${head}</thead><tbody>${$(bodyId).innerHTML}</tbody></table>`;
+  const body=`<h1>BIO pricing — ${esc(name)}</h1><h2>${esc(modeLbl)} · Aurum Spirits India Limited · ${new Date().toLocaleDateString('en-IN')}</h2>
+    <div style="border:2px solid #1a4d8f;border-radius:10px;padding:12px 14px;margin:10px 0;"><div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#1a4d8f;font-weight:700;">${esc($('r_cap').textContent)}</div>
+    <table style="border:0;margin-top:6px;"><tr>${['a','b','c','d','e'].map(k=>`<td style="border:0;padding:4px 10px 4px 0;"><div style="font-size:20px;font-weight:700;">${esc($('r_'+k).textContent)}</div><div style="font-size:11px;color:#555;">${esc($('r_'+k+'l').textContent)}</div></td>`).join('')}</tr></table>
+    <div style="margin-top:8px;font-size:12.5px;">${$('r_verdict').innerHTML}</div></div>
+    ${MODE==='both' ? `<h3>Negotiating target at this MRP</h3><table><thead><tr><th>Target</th><th>per bottle</th><th>per case</th><th>per container</th></tr></thead><tbody>${$('t_both').innerHTML}</tbody></table><p style="font-size:12px;">${$('bb_rec').innerHTML}</p>` : ''}
+    ${tbl('How the MRP is built', 't_build', '<tr><th>#</th><th>Line</th><th>Formula</th><th>₹ / bottle</th><th>₹ / case</th><th>₹ / container</th></tr>')}
+    <p style="font-size:12px;">${$('floor1').innerHTML}</p>
+    ${tbl('Your get per bottle', 't_get', '<tr><th>Step</th><th>Working</th><th>₹ / bottle</th><th>Running</th><th>₹ / case</th><th>₹ / container</th></tr>')}
+    ${tbl('Margin at each scheme level', 't_sch', '<tr><th>Scheme</th><th>Trade takes</th><th>Your get</th><th>Landed cost</th><th>Margin ₹ / bottle</th><th>/ case</th><th>/ container</th><th>Margin %</th></tr>')}
+    ${tbl('What MRP each scheme level needs', 't_need', '<tr><th>Scheme</th><th>Target margin</th><th>MRP must be about</th><th>UK price / bottle</th></tr>')}
+    ${tbl('The container, end to end', 't_cont', '<tr><th>Line</th><th>₹ / bottle</th><th>₹ / case</th><th>₹ / container</th><th>Paid to</th></tr>')}
+    <h3>Inputs used</h3><table><tbody>${inp}</tbody></table>
+    <p style="font-size:11px;color:#777;margin-top:14px;">Planning model built on the Maharashtra State Excise MRP formula (Import From Out of India → Foreign Liquor). Not legal or tax advice — confirm the state rates with an excise consultant before committing capital.</p>`;
+  printHtml('BIO pricing — ' + name, body);
+}
+async function open(){
+  const B=document.getElementById('fd-body'); B.innerHTML='<div id="bio-root">'+HTML+'</div>';
+  document.querySelectorAll('#bio-root .calc input, #bio-root .calc select').forEach(e=>{ e.addEventListener('input',render); e.addEventListener('change',render); });
+  let last=null; try { last=JSON.parse(localStorage.getItem('bio-last')||'null'); } catch(e){}
+  await listScen();
+  if(last && last.inputs){ apply(last.inputs); $('i_name').value=last.name||''; cur = last.id ? (scen.find(s=>s.id===last.id)||null) : null; if(cur) $('sc_sel').value=cur.id; setMode(last.mode||'rev'); }
+  else setMode('rev');
+  dirty=false; $('b_save').textContent='💾 Save';
+  if(!fdCan('edit')){ ['b_save','b_del'].forEach(k=>{ const b=$(k); if(b) b.disabled=true; }); note('View only — you can run the calculator; saving scenarios needs edit rights.'); }
+  else note(cur ? 'Working on “'+cur.name+'”. Every change recalculates; press Save to keep it.' : (scen.length ? 'Pick a saved scenario, or type inputs and Save as new.' : 'Type your inputs and press Save to keep them as a named scenario.'));
+  document.querySelectorAll('#bio-root .calc input, #bio-root .calc select').forEach(e=>e.addEventListener('change', remember));
+}
+return { setMode, reset, size, save, load, del, print, open, render };
+})();
+
 function fdSaveBar(){
   const el = $('fd-savebar'); if (!el) return;
   el.innerHTML = fdCan('edit') ? `${FD.dirty ? '<span style="font-size:12px;color:#b8860b;margin-right:8px;">● Unsaved changes</span>' : ''}<button class="btn gold sm" onclick="fdSave()" ${FD.dirty?'':'disabled'}>💾 Save</button>` : '';
@@ -3019,9 +3739,10 @@ function fdMmcAddRow(){
 
 function fdTab(t, keep){
   FD.tab = t;
-  ['ov','asm','com','sh','ln','pl','bs','cf','cop'].forEach(k => { const c = $('fd-'+k); if (c) c.classList.toggle('on', k===t); });
+  ['ov','asm','com','sh','ln','pl','bs','cf','cop','bio'].forEach(k => { const c = $('fd-'+k); if (c) c.classList.toggle('on', k===t); });
   const B = $('fd-body'); if (!FD.data){ B.innerHTML = ''; return; }
   if (t === 'cop'){ fdCop(); return; }   // v136: cost of production — its own loader
+  if (t === 'bio'){ BIO.open(); return; }   // v144: BIO pricing calculator
   const R = fdCompute(FD.data); FD.R = R;
   const D = FD.data, ed = fdCan('edit');
   const qh = FD_Q.map(q=>`<th class="amount">${q}</th>`).join('');
