@@ -2995,7 +2995,7 @@ function solveMC(id, v, target){ const ratio = (v.mc>0 && v.av>0) ? v.av/v.mc : 
 return { SEG, by, calc, solveMC, r2 };
 })();
 
-/* ===== BIO pricing calculator (Financial Dashboard tab) — Scotch / bottled-in-origin into Maharashtra.   v144 · v146 wrapped in the MRP and duty calculator
+/* ===== BIO pricing calculator (Financial Dashboard tab) — Scotch / bottled-in-origin into Maharashtra.   v144 · v146 wrapped in the MRP and duty calculator · v147 only the bottle price difference reaches profit
    Ported from the stand-alone price calculator v7; the state MRP formula, the three modes and the margin bases are unchanged. */
 const BIO = (() => {
 const $=id=>document.getElementById('bio_'+id);
@@ -3086,13 +3086,14 @@ function model(){
   R.cdAct = R.av*cAct;                            // customs you would actually write a cheque for
   R.vat = r2(R.mrpEx*F('i_vat')/100+R.cd*F('i_vat')/100);
   R.cost = R.av+R.cdAct+F('i_land')+R.fee+F('i_oh');
+  R.cashCost = R.cost - R.mc + mc;                // v147: every head as per the MRP, the bottle itself at your actual quote — the only line a better price changes
 
   // ---- the actual set: every line from the UK price you typed ----
   const A={mc,fi,av,fee,mrpEx,cd,cdAct:av*cAct,vat:vatAmt,
            cost:av+av*cAct+F('i_land')+fee+F('i_oh')};
 
   const costBasis=$('i_costbasis').value;
-  const cost=(MODE==='both'&&costBasis==='mrp')?R.cost:A.cost;
+  const cost=(MODE==='both'&&costBasis==='mrp')?R.cashCost:A.cost;
   const S=MRP/(1+vat);
   const basis=$('i_basis').value;
   const realise=s=>{
@@ -3113,6 +3114,7 @@ function mcForMRP(m,MRP){
 }
 // Landed cost for a given declared manufacturing cost (INR/bottle). Monotonic in mc.
 function costOf(m,mc){
+  if(MODE==='both' && m.costBasis==='mrp') return m.R.cost - m.R.mc + mc;   // v147: duties fixed by the pinned MRP; only the bottle price moves
   const fi=(m.K+m.ins*mc)/(1-m.ins), av=mc+fi;
   return av+av*m.cAct+F('i_land')+Math.max(mc*1.5,m.FLOOR)+F('i_oh');
 }
@@ -3195,30 +3197,36 @@ function render(){
       ? `You are paying ${gbp(perBtlGbp)} and losing ${inr(m.cost-d)} a bottle. You need to be at <strong>${gbp(beMc/m.gbpc)} or below</strong> just to break even`
         + (tgMc!=null?`, and <strong>${gbp(tgMc/m.gbpc)}</strong> to hit your ${(tgt*100).toFixed(1)}% target.`:`.`)
       : `You are paying ${gbp(perBtlGbp)} and earning ${inr(d-m.cost)} a bottle (${(mg*100).toFixed(1)}%). You have <strong>${gbp((beMc-m.mc)/m.gbpc)} a bottle of headroom</strong> before you break even.`;
-    const VS=[['Declared manufacturing cost',m.R.mc,m.A.mc],
-              ['Freight + insurance',m.R.fi,m.A.fi],
-              ['Assessable value (CIF)',m.R.av,m.A.av],
-              [`Customs duty @ ${(m.cMrp*100).toFixed(1)}% — as the MRP formula counts it`,m.R.cd,m.A.cd],
-              [`Customs duty @ ${(m.cAct*100).toFixed(1)}% — what you actually pay`,m.R.cdAct,m.A.cdAct],
-              ['Excise duty / special fee',m.R.fee,m.A.fee],
-              [`VAT @ ${(m.vat*100).toFixed(0)}%`,m.R.vat,m.A.vat],
+    const perMRP = m.costBasis==='mrp';   // v147: right column = bottle at your quote, every other head paid as per the MRP
+    const VS=[['Declared manufacturing cost → the bottle price you actually pay',m.R.mc,m.A.mc],
+              ['Freight + insurance',m.R.fi,perMRP?m.R.fi:m.A.fi],
+              ['Assessable value (CIF)',m.R.av,perMRP?m.R.av:m.A.av],
+              [`Customs duty @ ${(m.cMrp*100).toFixed(1)}% — as the MRP formula counts it`,m.R.cd,perMRP?m.R.cd:m.A.cd],
+              [`Customs duty @ ${(m.cAct*100).toFixed(1)}% — what you actually pay`,m.R.cdAct,perMRP?m.R.cdAct:m.A.cdAct],
+              ['Excise duty / special fee',m.R.fee,perMRP?m.R.fee:m.A.fee],
+              [`VAT @ ${(m.vat*100).toFixed(0)}%`,m.R.vat,perMRP?m.R.vat:m.A.vat],
               ['Landing, CHA, bond, stickering',F('i_land'),F('i_land')],
               ['Licence + label amortised',F('i_oh'),F('i_oh')]];
-    $('t_vs').innerHTML=VS.map(r=>{
+    const useCost = perMRP ? m.R.cashCost : m.A.cost;
+    const gain = m.R.cost - useCost;
+    $('t_vs').innerHTML=VS.map((r,i)=>{
       const dd=r[2]-r[1], z=Math.abs(dd)<0.005;
       const col=z?'var(--text-muted)':(dd>0?'var(--bad)':'var(--s3)');
-      return `<tr><td>${r[0]}</td><td class="n">${inr(r[1])}</td><td class="n">${inr(r[2])}</td>`+
+      const same = perMRP && i>0 && i<7;
+      return `<tr><td>${r[0]}${same?' <span style="font-size:.75rem;color:var(--text-muted)">— paid as per the MRP</span>':''}</td><td class="n">${inr(r[1])}</td><td class="n">${inr(r[2])}</td>`+
              `<td class="n" style="color:${col}">${z?'—':(dd>0?'+':'−')+inr(Math.abs(dd)).slice(1)}</td><td class="n" style="color:${col}">${z?'—':(dd>0?'+':'−')+pk(Math.abs(dd)).slice(1)}</td></tr>`;
     }).join('')
-    +`<tr class="total"><td>Total landed cost</td><td class="n">${inr(m.R.cost)}</td><td class="n">${inr(m.A.cost)}</td>`
-    +`<td class="n" style="color:${m.A.cost>m.R.cost?'var(--bad)':'var(--s3)'}">${(m.A.cost>m.R.cost?'+':'−')+inr(Math.abs(m.A.cost-m.R.cost)).slice(1)}</td><td class="n">${(m.A.cost>m.R.cost?'+':'−')+pk(Math.abs(m.A.cost-m.R.cost)).slice(1)}</td></tr>`
+    +`<tr class="total"><td>Total landed cost</td><td class="n">${inr(m.R.cost)}</td><td class="n">${inr(useCost)}</td>`
+    +`<td class="n" style="color:${useCost>m.R.cost?'var(--bad)':'var(--s3)'}">${(useCost>m.R.cost?'+':'−')+inr(Math.abs(gain)).slice(1)}</td><td class="n" style="color:${useCost>m.R.cost?'var(--bad)':'var(--s3)'}">${(useCost>m.R.cost?'+':'−')+pk(Math.abs(gain)).slice(1)}</td></tr>`
+    +`<tr class="hi"><td><strong>Added to your profit</strong> <span style="font-size:.78rem;color:var(--text-secondary)">${perMRP?'— the bottle price difference only; every other head is paid as per the MRP':'— every head recomputed from your quote'}</span></td><td class="n"></td><td class="n"></td>`
+    +`<td class="n" style="color:${gain<0?'var(--bad)':'var(--s3)'};font-weight:700">${(gain<0?'−':'+')+inr(Math.abs(gain)).slice(1)}</td><td class="n" style="color:${gain<0?'var(--bad)':'var(--s3)'};font-weight:700">${(gain<0?'−':'+')+pk(Math.abs(gain)).slice(1)}</td></tr>`
     +`<tr class="sub"><td>MRP the state formula returns</td><td class="n">${inr0(m.MRP)}</td><td class="n">${inr0(m.mrpImplied)}</td>`
     +`<td class="n">${(m.mrpImplied>m.MRP?'+':'−')+inr0(Math.abs(m.mrpImplied-m.MRP)).slice(1)}</td><td class="n"></td></tr>`;
-    $('vs_h1').innerHTML='As per the MRP'+(m.costBasis==='mrp'?' <span style="color:var(--s1)">◀ in use</span>':'');
-    $('vs_h2').innerHTML='As per your quote'+(m.costBasis==='actual'?' <span style="color:var(--s1)">◀ in use</span>':'');
-    $('vs_note').innerHTML = m.costBasis==='mrp'
-      ? `Your margin above is built on the <strong>left</strong> column — the duty, fee and VAT the state's formula implies for an MRP of ${inr0(m.MRP)}. That is the regulatory view, and it is what the excise file will say. Switch "Compute duty, fee &amp; VAT from" to <em>my actual UK purchase</em> to see the cash view instead.`
-      : `Your margin above is built on the <strong>right</strong> column — what you would actually pay on a CIF of ${inr(m.A.av)}. Customs is charged on your real assessable value, not on your MRP, so this is the cash view. Switch back to <em>the MRP</em> for the regulatory view.`;
+    $('vs_h1').innerHTML='As per the MRP'+(perMRP?'':'');
+    $('vs_h2').innerHTML=(perMRP?'What you actually pay':'As per your quote')+' <span style="color:var(--s1)">◀ in use</span>';
+    $('vs_note').innerHTML = perMRP
+      ? `Your margin above is built on the <strong>right</strong> column. Because the MRP is pinned at ${inr0(m.MRP)}, the declared cost, assessable value, customs, excise fee and VAT are all paid as the state formula fixes them for that MRP — a cheaper quote does not reduce them. The only line that moves is the bottle price itself: ${inr(m.R.mc)} declared against ${inr(m.A.mc)} actually paid, so <strong>${inr(Math.abs(gain))} a bottle (${inr0(Math.abs(gain)*m.bpc)} a case, ${inr0(Math.abs(gain)*m.bottles)} a container) ${gain>=0?'goes straight to your profit':'comes off your profit'}</strong>. Switch "Compute duty, fee &amp; VAT from" to <em>my actual UK purchase</em> only if you intend to declare the actual price — the MRP would then be ${inr0(m.mrpImplied)}, not ${inr0(m.MRP)}.`
+      : `Your margin above is built on the <strong>right</strong> column — every head recomputed from a declared cost of ${inr(m.A.mc)} and a CIF of ${inr(m.A.av)}. That only holds if you declare the actual price, in which case the state formula returns ${inr0(m.mrpImplied)}, not the ${inr0(m.MRP)} you pinned. Switch back to <em>the MRP</em> for the view where duties follow the pinned MRP and only the bottle price difference reaches your profit.`;
     const gap=m.mrpImplied-m.MRP;
     $('bb_rec').innerHTML = Math.abs(gap)<m.MRP*0.01
       ? `<strong>Reconciled.</strong> A declared manufacturing cost of ${inr(m.mc)} produces an MRP of ${inr0(m.mrpImplied)} under the state formula — which is the ${inr0(m.MRP)} you have pinned. These two numbers agree.`
@@ -3489,7 +3497,7 @@ const HTML = `<div class="bio-bar">
   <thead><tr><th>Negotiating target at this MRP</th><th class="n">per bottle</th><th class="n">per case</th><th class="n">per container</th></tr></thead>
   <tbody id="bio_t_both"></tbody></table></div>
   <p id="bio_bb_rec">—</p>
-  <p style="margin:18px 0 6px"><strong>Every expense line, both ways</strong> — the left column is what your pinned MRP implies under the state formula; the right is what your UK quote actually produces.</p>
+  <p style="margin:18px 0 6px"><strong>Every expense line, both ways</strong> — the left column is what your pinned MRP implies under the state formula; the right is what you actually pay. Duty, fee, customs and VAT follow the MRP you declare, so a better quote changes only the bottle price line — that difference, and nothing else, is what reaches your profit.</p>
   <div class="tblwrap" style="margin:0 0 4px"><table>
   <thead><tr><th>Expense line, ₹ per bottle</th><th class="n" id="bio_vs_h1">As per the MRP</th><th class="n" id="bio_vs_h2">As per your quote</th><th class="n">Difference / bottle</th><th class="n">Difference / container</th></tr></thead>
   <tbody id="bio_t_vs"></tbody></table></div>
@@ -3509,7 +3517,7 @@ const HTML = `<div class="bio-bar">
     <div class="fld" id="bio_w_uk"><label>UK buying price</label><input type="number" id="bio_i_uk" value="1.62" step="0.01"><div class="hint" id="bio_h_uk">What the distillery quoted you</div></div>
     <div class="fld" id="bio_w_ukbasis"><label>…measured per</label><select id="bio_i_ukbasis"><option value="bottle" selected>bottle</option><option value="case">case</option><option value="container">container</option></select></div>
     <div class="fld" id="bio_w_ukcur"><label>…in currency</label><select id="bio_i_ukcur"><option value="GBP" selected>GBP (£)</option><option value="USD">USD ($)</option></select><div class="hint">Converted at the CBIC customs rate</div></div>
-    <div class="fld" id="bio_w_cb"><label>Compute duty, fee &amp; VAT from</label><select id="bio_i_costbasis"><option value="mrp" selected>the MRP (regulatory)</option><option value="actual">my actual UK purchase</option></select><div class="hint">Only bites in "Both pinned" mode, where the two can disagree</div></div>
+    <div class="fld" id="bio_w_cb"><label>Compute duty, fee &amp; VAT from</label><select id="bio_i_costbasis"><option value="mrp" selected>the MRP — every head as per the MRP, bottle at my quote</option><option value="actual">my actual UK purchase — every head from the quote</option></select><div class="hint">Only bites in "Both pinned" mode. Duty, fee, customs and VAT follow the MRP you declare; only the bottle price itself is what you negotiate.</div></div>
     <div class="fld"><label>Assessable value (CIF)</label><select id="bio_i_avmode"><option value="derive" selected>derive: UK price + freight &amp; insurance</option><option value="manual">I'll type it (₹ per bottle)</option></select><div class="hint">Field B on the official calculator</div></div>
     <div class="fld" id="bio_w_av"><label>…AV, ₹ per bottle</label><input type="number" id="bio_i_av" value="219.28" step="0.01"><div class="hint">Only used when you choose "I'll type it"</div></div>
     <div class="fld"><label>Bottle size (ml)</label><input type="number" id="bio_i_ml" value="750" step="10">
