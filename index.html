@@ -658,7 +658,7 @@
     <p style="font-size:11.5px;color:#666;margin:2px 0 6px;">Untick a section and this person will not see that tab at all. Untick every section of a module and the module disappears from their home screen.</p>
     <div id="secgrid"></div>
     <label style="margin-top:16px;">Company mailboxes this person may send from</label>
-    <p style="font-size:11.5px;color:#666;margin:2px 0 6px;">Tick a mailbox and this person can open it and send from that address using their own login. The signature on anything they send carries <b>their</b> name and designation, so the reader always sees who wrote it. Boxes marked <i>comes with their role</i> were opened by a module permission above — untick one and it is taken away from them anyway.</p>
+    <p style="font-size:11.5px;color:#666;margin:2px 0 6px;">Each person sees only their <b>own</b> mailbox — the one whose address is their login e-mail — and a Director sees every mailbox. Nothing opens by role or module any more. Tick a mailbox here to hand it to this person as well; untick one that <i>opens by itself</i> and it is taken away. The signature on anything they send carries <b>their</b> name and designation, so the reader always sees who wrote it.</p>
     <div id="mbxgrid"></div>
     <div class="switch"><input type="checkbox" id="edit-active"><span>Account active</span></div>
     <div class="row2" style="margin-top:16px;">
@@ -1231,13 +1231,14 @@ function mbxAccessFor(u){
   const explicit = new Set(mbxAssign[u.id] || []);
   const denied   = new Set(mbxDeny[u.id] || []);
   const auto = new Set();
+  // v151: a mailbox opens by itself only for a Director and for its own person — the one it is owned by,
+  // or whose login e-mail is the mailbox address. Everyone else needs a tick here. (Same rule as mail.can_access.)
+  const myMail = String(u.email || '').toLowerCase();
   for (const b of allMailboxes){
     if (b.dir_only) { if (u.role === 'DIRECTOR') auto.add(b.id); continue; }
     if (u.role === 'DIRECTOR') { auto.add(b.id); continue; }
     if (b.owner_id && b.owner_id === u.id) { auto.add(b.id); continue; }
-    if (b.admin_ok && u.role === 'ADMIN') { auto.add(b.id); continue; }
-    if (b.grant_module && b.grant_action &&
-        ((u.permissions_json || {})[b.grant_module] || {})[b.grant_action]) auto.add(b.id);
+    if (!b.owner_id && myMail && String(b.address || '').toLowerCase() === myMail) auto.add(b.id);
   }
   // what they actually end up with
   const on = new Set([...explicit, ...auto].filter(id => !denied.has(id)));
@@ -1247,7 +1248,7 @@ function mbxNamesFor(u){
   const { explicit, auto, on } = mbxAccessFor(u);
   if (u.is_superadmin) return 'all mailboxes';
   const names = allMailboxes.filter(b => on.has(b.id))
-    .map(b => (b.address || b.key) + (explicit.has(b.id) || !auto.has(b.id) ? '' : ' (by role)'));
+    .map(b => (b.address || b.key) + (explicit.has(b.id) || !auto.has(b.id) ? '' : (u.role === 'DIRECTOR' ? ' (Director)' : ' (own)')));
   return names.length ? names.join(', ') : '—';
 }
 function partyLabel(pid){
@@ -1450,8 +1451,8 @@ async function delInvite(iv){
 
 /* ---- add a person ---- */
 // Every box is freely tickable. A tick means "this person may use this mailbox";
-// an empty box means "they may not" — even when their role would have opened it,
-// in which case saving records a switch-off that overrules the role.
+// an empty box means "they may not" — even for their own mailbox or a Director,
+// in which case saving records a switch-off that overrules the automatic rule.
 function mbxBoxes(containerId, on, auto){
   const set  = new Set(on || []);
   const gave = auto || new Set();
@@ -1463,7 +1464,7 @@ function mbxBoxes(containerId, on, auto){
       ? `<div style="display:flex;gap:12px;flex-wrap:wrap;">` + usable.map(b =>
           `<label style="font-weight:normal;font-size:12px;display:flex;gap:5px;align-items:center;">
              <input type="checkbox" class="${containerId}-box" data-mbx="${b.id}" data-auto="${gave.has(b.id)?'1':'0'}" ${set.has(b.id)?'checked':''}>
-             ${esc(b.display || b.key)} <span style="color:#777">&lt;${esc(b.address||'')}&gt;</span>${gave.has(b.id)?' <span style="color:#8a7a55;font-size:10.5px;">(comes with their role — untick to take it away)</span>':''}</label>`
+             ${esc(b.display || b.key)} <span style="color:#777">&lt;${esc(b.address||'')}&gt;</span>${gave.has(b.id)?' <span style="color:#8a7a55;font-size:10.5px;">(opens by itself — their own mailbox, or they are a Director — untick to take it away)</span>':''}</label>`
         ).join('') + `</div>`
       : `<div style="font-size:12px;color:#777;">No shared mailboxes are set up yet.</div>`) +
     (locked.length ? `<div style="font-size:11.5px;color:#777;margin-top:6px;">Director-only: ${esc(locked.map(b=>b.address||b.key).join(', '))} — these cannot be handed out.</div>` : '');
@@ -3813,7 +3814,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -15289,7 +15290,7 @@ async function openMail(){
   const { data, error } = await db.schema('mail').from('mailboxes').select('*').eq('is_active', true).order('key');
   if (error){ $('mail-tabs').innerHTML=''; $('mail-body').innerHTML = `<div class="msg err">Could not load mailboxes: ${esc(error.message)}</div>`; show('mail'); return; }
   mailBoxes = data || [];
-  if (!mailBoxes.length){ $('mail-tabs').innerHTML=''; $('mail-body').innerHTML = '<p style="color:#777">No mailbox is assigned to your role yet — the Director grants department access in the Control Panel.</p>'; show('mail'); return; }
+  if (!mailBoxes.length){ $('mail-tabs').innerHTML=''; $('mail-body').innerHTML = '<p style="color:#777">No mailbox is open to you yet. Your own mailbox — the one whose address is your login e-mail — opens by itself once it is set up; the Director can hand you other mailboxes from the Control Panel.</p>'; show('mail'); return; }
   mailBox = mailBoxes[0].key; mailFolder = 'IN'; mailOpen = null;
   drawMailTabs(); mailList(); show('mail');
 }
