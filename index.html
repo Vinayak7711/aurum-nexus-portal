@@ -3814,7 +3814,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -5243,6 +5243,11 @@ function ddTab(which){
   }
   if (which === 'out'){
     const pays = (D.payments||[]).filter(p=>!['SCHEME','SCHEME_REIMB','CASH_DISC','OTHER_DISC','MKT_CREDIT'].includes(p.mode)), ded = (D.payments||[]).filter(p=>['SCHEME','SCHEME_REIMB','CASH_DISC','OTHER_DISC','MKT_CREDIT'].includes(p.mode));
+    // v152: the cash discount and breakage discount given on the bill itself are deductions too — show them, so the distributor can see why the bill is settled at the net amount
+    for (const o of (D.orders||[])){ if (!o.priced) continue; const d0 = String(o.dispatched_at || o.approved_at || o.order_date || '').slice(0,10);
+      if (Number(o.cd_amount) > 0.005) ded.push({ pay_date: d0, order_id: o.id, label: '💸 Cash discount ' + (Number(o.cd_pct) ? Number(o.cd_pct) + '% ' : '') + (o.cd_on_vat ? 'on basic + VAT' : 'on basic') + (o.cd_on_tcs ? ', TCS on the net' : ''), remarks: o.cd_note || 'given on the bill — deducted from the basic payable', amount: Number(o.cd_amount) });
+      if (Number(o.breakage_discount) > 0.005) ded.push({ pay_date: d0, order_id: o.id, label: '📦 Breakage discount', remarks: o.breakage_note || 'given on the bill — deducted from the basic payable', amount: Number(o.breakage_discount) }); }
+    ded.sort((a,b)=>String(a.pay_date).localeCompare(String(b.pay_date)));
     const soOf = id => ((D.orders||[]).find(o=>o.id===id)||{}).so_no || '';
     B.innerHTML = head + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
       ${tile('Basic outstanding (to MMC)', '₹ '+inr(D.bills.reduce((s,o)=>s+Math.max(0,o.bd.basicLeft),0)), '', 'credit from the sale date')}
@@ -5268,7 +5273,8 @@ function ddTab(which){
     </tbody></table></div>
     ${ded.length?`<h4 class="sec" style="margin-top:14px;">Discounts &amp; scheme amounts adjusted on bills</h4>
     <div class="table-scroll"><table><thead><tr><th>Date</th><th>Bill</th><th>Adjustment</th><th>Remarks</th><th class="amount">Amount ₹</th></tr></thead><tbody>
-      ${ded.map(p=>`<tr><td>${p.pay_date}</td><td>${esc(soOf(p.order_id))}</td><td>${payModeLabel(p.mode)}</td><td style="font-size:11.5px;color:#777">${esc(p.remarks||'')}</td><td class="amount">${inr(p.amount)}</td></tr>`).join('')}
+      ${ded.map(p=>`<tr><td>${p.pay_date}</td><td>${esc(soOf(p.order_id))}</td><td>${p.label ? esc(p.label) : payModeLabel(p.mode)}</td><td style="font-size:11.5px;color:#777">${esc(p.remarks||'')}</td><td class="amount">${inr(p.amount)}</td></tr>`).join('')}
+      <tr style="font-weight:700;background:#faf6ea;"><td colspan="4">Total adjusted</td><td class="amount">${inr(ded.reduce((s,p)=>s+Number(p.amount||0),0))}</td></tr>
     </tbody></table></div>`:''}
     ${(D.credit_notes||[]).length?`<h4 class="sec" style="margin-top:14px;">📣 Marketing credit notes — sampling &amp; retailer promotion vouchers</h4>
     <p style="font-size:12px;color:#555;margin:0 0 8px;">A voucher issued to a retailer is deducted by the retailer from your bill; you deduct the same amount from the basic payable to Aurum — it is adjusted against your oldest open bill once approved. Sampling stock taken from you is valued at MRP less the discount shown on the credit note.</p>
