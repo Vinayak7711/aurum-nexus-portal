@@ -3816,7 +3816,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -6392,28 +6392,42 @@ function recvDraw(){
   const bucket = d => d.late <= 0 ? 0 : d.late <= 30 ? 1 : d.late <= 60 ? 2 : d.late <= 90 ? 3 : 4;
   const AG = [0,0,0,0,0]; dues.forEach(d=>{ AG[bucket(d)] += d.amt; });
 
+  // v155: the Outstanding tab at a glance — one headline strip, two bars (what it is made of, how old it is), then a table that fits the page
+  const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+  const A = window.__distAdvBy || {}; const advBal = Object.values(A).reduce((t,x)=>t+x.bal,0), advN = Object.values(A).filter(x=>x.bal>0.004).length;
+  const notDue = Math.max(0, tot - totOver);
+  const pct = (v, base) => base > 0.004 ? Math.max(0, Math.min(100, v / base * 100)) : 0;
+  const bar = (segs, base) => `<div class="out-bar">${segs.filter(x=>x.v>0.004).map(x=>`<div style="width:${pct(x.v, base).toFixed(2)}%;background:${x.c}" title="${esc(x.l)} ₹ ${inr(x.v)}"></div>`).join('')}</div>`;
+  const legend = segs => `<div class="out-legend">${segs.map(x=>`<span><i style="background:${x.c}"></i>${x.l} <b>₹ ${inr(x.v)}</b>${x.sub?` <em>${x.sub}</em>`:''}</span>`).join('')}</div>`;
+  const comp = [ { l:'Basic', v:bOut, c:'#1c2455', sub: bOver>0.005?'overdue ₹ '+inr(bOver):'' }, { l:'VAT', v:vOut, c:'#0b57d0', sub: vOver>0.005?'overdue ₹ '+inr(vOver):'' }, { l:'Excise & vend fee', v:lOut, c:'#7a5c10', sub: lOver>0.005?'overdue ₹ '+inr(lOver):'' }, { l:'TCS '+(window.__payTerms?.tcsRate ?? 2)+'%', v:tOut, c:'#2e8b57', sub: 'by the '+(window.__payTerms?.tcsDay ?? 5)+'th of the next month' } ];
+  const age = [ { l:'Not due yet', v:AG[0], c:'#9aa5b1' }, { l:'1–30 days late', v:AG[1], c:'#e0a04a' }, { l:'31–60 days', v:AG[2], c:'#d9772f' }, { l:'61–90 days', v:AG[3], c:'#c4511f' }, { l:'Over 90 days', v:AG[4], c:'#b3261e' } ];
+  const kpi = (l, v, c, sub, big) => `<div class="out-kpi${big?' big':''}"><div class="l">${l}</div><div class="v" style="${c?'color:'+c:''}">${v}</div>${sub?`<div class="s">${sub}</div>`:''}</div>`;
   let html = `
-    <p style="font-size:12px;color:#777;margin:0 0 8px;">What every distributor still owes on its approved bills — <b>basic</b> (due ${window.__payTerms?.credit||30} days from the sale), <b>VAT</b> (due on the ${window.__payTerms?.vatDay||19}th of the month after the sale), any <b>excise duty &amp; vend fee</b> not yet paid (due before approval) and <b>TCS ${window.__payTerms?.tcsRate ?? 2}%</b> on the order total incl. VAT (the month's TCS together, by the ${window.__payTerms?.tcsDay ?? 5}th of the next month). Scheme claims of earlier months are deducted automatically on the first bill of each month. All of it is paid by the distributor to MMC.</p>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-      ${tile('Total outstanding from distributors', tot, red(tot))}${tile('Overdue (past its due date)', totOver, totOver>0.005?'#b3261e':'#777')}
-      ${tile('Distributors with dues', Object.keys(byP).length, '', '', false)}${tile('Next payment due', nextDate ? '₹ '+inr(nextAmt) : '—', '#0b57d0', nextDate ? 'on '+nextDate : 'nothing upcoming', false)}
-      ${(() => { const A = window.__distAdvBy || {}; const bal = Object.values(A).reduce((t,a)=>t+a.bal,0), n = Object.values(A).filter(a=>a.bal>0.004).length; return bal > 0.004 ? tile('Advances lying with MMC', bal, '#1a7f37', n + ' distributor' + (n===1?'':'s') + ' · adjusted excise → VAT → basic on the next bill') : ''; })()}
+    <style>
+      .out-kpis{display:grid;grid-template-columns:1.5fr repeat(4,1fr);gap:10px;margin:0 0 10px;} @media(max-width:900px){.out-kpis{grid-template-columns:1fr 1fr;}}
+      .out-kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0;} .out-kpi .l{font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.04em;} .out-kpi .v{font-size:19px;font-weight:700;line-height:1.2;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .out-kpi.big .v{font-size:24px;} .out-kpi .s{font-size:10.5px;color:#777;margin-top:3px;line-height:1.3;}
+      .out-bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#ebe7dc;margin:6px 0 4px;} .out-bar div{height:100%;min-width:2px;}
+      .out-legend{display:flex;gap:6px 16px;flex-wrap:wrap;font-size:11.5px;color:#555;} .out-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle;} .out-legend b{color:#222;} .out-legend em{font-style:normal;color:#999;font-size:10.5px;margin-left:3px;}
+      .out-two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 0 12px;} @media(max-width:900px){.out-two{grid-template-columns:1fr;}}
+      .out-panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;} .out-panel h5{font-size:12px;margin:0;color:#333;} .out-panel h5 span{font-weight:400;color:#999;font-size:11px;}
+      table.out-fit{table-layout:fixed;font-size:12px;} table.out-fit th{white-space:normal;font-size:10px;line-height:1.25;padding:7px 6px;} table.out-fit td{white-space:normal !important;overflow-wrap:anywhere;padding:7px 6px;vertical-align:top;line-height:1.35;} table.out-fit td.amount,table.out-fit th.amount{white-space:nowrap !important;overflow-wrap:normal;} table.out-fit .mini{display:inline-block;width:auto;white-space:nowrap;font-size:10.5px;padding:3px 7px;}
+    </style>
+    <p style="font-size:12px;color:#777;margin:0 0 8px;">What every distributor still owes on its approved bills — <b>basic</b> (due ${window.__payTerms?.credit||30} days from the sale), <b>VAT</b> (by the ${window.__payTerms?.vatDay||19}th of the month after the sale), any <b>excise duty &amp; vend fee</b> not yet paid and <b>TCS ${window.__payTerms?.tcsRate ?? 2}%</b> (the month's TCS together, by the ${window.__payTerms?.tcsDay ?? 5}th of the next month). All of it is paid by the distributor to MMC.</p>
+    <div class="out-kpis">
+      ${kpi('Total outstanding', '₹ '+inr(tot), red(tot), tot>0.004 ? bar([{l:'Not due yet',v:notDue,c:'#9aa5b1'},{l:'Overdue',v:totOver,c:'#b3261e'}], tot) + `<span style="color:#9aa5b1">■</span> not due ₹ ${inr(notDue)} &nbsp; <span style="color:#b3261e">■</span> overdue ₹ ${inr(totOver)}` : 'Every approved bill is fully paid', true)}
+      ${kpi('Overdue — past its due date', '₹ '+inr(totOver), totOver>0.005?'#b3261e':'#1a7f37', totOver>0.005 ? dues.filter(d=>d.late>0).length + ' amount' + (dues.filter(d=>d.late>0).length===1?'':'s') + ' late' : 'nothing is late')}
+      ${kpi('Next payment due', nextDate ? '₹ '+inr(nextAmt) : '—', '#0b57d0', nextDate ? 'on '+dmy(nextDate) + (upcoming.filter(d=>d.due===nextDate).length>1 ? ' · '+upcoming.filter(d=>d.due===nextDate).length+' amounts' : ' · '+esc(upcoming[0].comp)+' · '+esc(upcoming[0].r.o.party?.name||'')) : 'nothing upcoming')}
+      ${kpi('Distributors with dues', String(Object.keys(byP).length), '#1c2455', Object.keys(byP).length ? Object.values(byP).filter(g=>g.list.some(r=>r.overdue>0.005)).length + ' with something overdue' : '')}
+      ${kpi('Advances lying with MMC', '₹ '+inr(advBal), advBal>0.004?'#1a7f37':'#777', advBal>0.004 ? advN + ' distributor' + (advN===1?'':'s') + ' · adjusted on the next bill' : 'none')}
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-      ${tile('Basic outstanding', bOut, red(bOut), 'overdue ₹ '+inr(bOver))}${tile('VAT outstanding', vOut, red(vOut), 'overdue ₹ '+inr(vOver))}${tile('Excise &amp; vend fee unpaid', lOut, red(lOut), 'overdue ₹ '+inr(lOver))}${tile('TCS '+(window.__payTerms?.tcsRate ?? 2)+'% outstanding', tOut, red(tOut), 'overdue ₹ '+inr(tOver)+' · due by the '+(window.__payTerms?.tcsDay ?? 5)+'th of the next month')}
+    <div class="out-two">
+      <div class="out-panel"><h5>What the outstanding is made of <span>basic · VAT · excise &amp; vend fee · TCS</span></h5>${tot>0.004 ? bar(comp, tot) + legend(comp) : '<div style="font-size:12px;color:#1a7f37;margin-top:6px;">Nothing outstanding.</div>'}</div>
+      <div class="out-panel"><h5>How old the money is <span>days past each amount's own due date</span></h5>${tot>0.004 ? bar(age, tot) + legend(age) : '<div style="font-size:12px;color:#1a7f37;margin-top:6px;">Nothing outstanding.</div>'}</div>
     </div>
-    ${tcsMonths.length ? `<h4 class="sec">TCS ${(window.__payTerms?.tcsRate ?? 2)}% — month-wise <span style="font-weight:400;font-size:11.5px;color:#777">(on the order total incl. VAT after scheme deductions; each month's TCS is payable together by the ${(window.__payTerms?.tcsDay ?? 5)}th of the next month)</span></h4>
-    <div class="table-scroll"><table><thead><tr><th>Sale month</th><th class="amount">Bills</th><th class="amount">TCS ₹</th><th class="amount">Paid ₹</th><th class="amount">Still due ₹</th><th>Due on</th></tr></thead><tbody>
-      ${tcsMonths.map(m=>`<tr><td><b>${m.m}</b></td><td class="amount">${m.bills}</td><td class="amount">${inr(m.tcs)}</td><td class="amount" style="color:#0b57d0">${inr(m.paid)}</td><td class="amount" style="font-weight:700;color:${m.left>0.005?'#b3261e':'#1a7f37'}">${inr(m.left)}</td><td style="font-size:12px;color:${m.left>0.005 && m.due<today?'#b3261e':'#555'}">${m.due}${m.left>0.005 && m.due<today?' · overdue':''}</td></tr>`).join('')}
-    </tbody></table></div>` : ''}
-    <h4 class="sec">How old the money is <span style="font-weight:400;font-size:11.5px;color:#777">(days past each amount's own due date — basic, VAT and excise together)</span></h4>
-    <div class="table-scroll"><table><thead><tr><th class="amount">Not due yet ₹</th><th class="amount">1–30 days ₹</th><th class="amount">31–60 days ₹</th><th class="amount">61–90 days ₹</th><th class="amount">Over 90 days ₹</th></tr></thead><tbody>
-      <tr><td class="amount">${inr(AG[0])}</td><td class="amount">${inr(AG[1])}</td><td class="amount">${inr(AG[2])}</td><td class="amount" style="color:#7a5c10">${inr(AG[3])}</td><td class="amount" style="color:#b3261e;font-weight:700">${inr(AG[4])}</td></tr>
-    </tbody></table></div>
-    <h4 class="sec" style="margin-top:14px;">Distributor-wise outstanding</h4>
-    <div class="table-scroll"><table><thead><tr><th>Distributor</th><th class="amount">Open bills</th><th class="amount">Basic ₹</th><th class="amount">VAT ₹</th><th class="amount">Excise &amp; vend fee ₹</th><th class="amount">TCS ₹</th><th class="amount">Total outstanding ₹</th><th class="amount">Overdue ₹</th><th>Next due</th><th>Oldest overdue</th><th></th></tr></thead><tbody>`;
+    <h4 class="sec" style="margin-top:6px;">Distributor-wise outstanding</h4>
+    <div class="table-scroll"><table class="out-fit"><colgroup><col style="width:17%"><col style="width:5%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:11%"><col style="width:10%"><col style="width:13%"><col style="width:7%"></colgroup><thead><tr><th>Distributor</th><th class="amount">Bills</th><th class="amount">Basic ₹</th><th class="amount">VAT ₹</th><th class="amount">Excise &amp; vend fee ₹</th><th class="amount">TCS ₹</th><th class="amount">Total outstanding ₹</th><th class="amount">Overdue ₹</th><th>Next due · oldest overdue</th><th></th></tr></thead><tbody>`;
   const pKeys = Object.keys(byP).sort((x,y)=>{ const ox = byP[x].list.reduce((s,r)=>s+r.overdue,0), oy = byP[y].list.reduce((s,r)=>s+r.overdue,0); return oy-ox || String(byP[x].party?.name).localeCompare(String(byP[y].party?.name)); });
-  if (!pKeys.length) html += `<tr><td colspan="11" style="color:#777">Nothing is outstanding. Every approved bill is fully paid.</td></tr>`;
+  if (!pKeys.length) html += `<tr><td colspan="10" style="color:#777">Nothing is outstanding. Every approved bill is fully paid.</td></tr>`;
   for (const k of pKeys){
     const g = byP[k], L = []; g.list.forEach(r=>r.dues.forEach(d=>L.push(Object.assign({ r }, d))));
     const s = c => L.filter(d=>d.comp===c).reduce((t,d)=>t+d.amt,0);
@@ -6423,29 +6437,32 @@ function recvDraw(){
     const cd = Number(g.party?.credit_days)>0 ? Number(g.party.credit_days) : (window.__payTerms?.credit||30);
     const isOpen = recvOpen === k;
     html += `<tr${over > 0.005 ? ' style="background:#fdf6ee;"' : ''}>
-      <td><b>${esc(g.party?.name||'')}</b> <span style="color:#999;font-size:11px;">${esc(g.party?.code||'')}</span><br><span style="font-size:10.5px;color:#777">${cd} days credit</span>${(window.__distAdvBy||{})[k] && window.__distAdvBy[k].bal > 0.004 ? `<br><span style="font-size:10.5px;color:#1a7f37">advance with MMC ₹ ${inr(window.__distAdvBy[k].bal)}</span>` : ''}</td>
+      <td><b>${esc(g.party?.name||'')}</b><br><span style="color:#999;font-size:10.5px;">${esc(g.party?.code||'')} · ${cd} days credit</span>${(window.__distAdvBy||{})[k] && window.__distAdvBy[k].bal > 0.004 ? `<br><span style="font-size:10.5px;color:#1a7f37">advance with MMC ₹ ${inr(window.__distAdvBy[k].bal)}</span>` : ''}</td>
       <td class="amount">${g.list.length}</td><td class="amount">${inr(s('Basic'))}</td><td class="amount">${inr(s('VAT'))}</td><td class="amount">${inr(s('Excise & vend fee'))}</td><td class="amount">${inr(s('TCS'))}</td>
       <td class="amount"><b>${inr(out)}</b></td>
       <td class="amount" style="color:${over>0.005?'#b3261e':'#777'};font-weight:${over>0.005?'700':'400'}">${inr(over)}</td>
-      <td style="font-size:12px;">${nd ? `${nd.due}<br><span style="color:#777">${esc(nd.comp)} ₹ ${inr(nd.amt)}</span>` : '—'}</td>
-      <td style="font-size:12px;">${worst ? `<span style="color:#b3261e">${worst.late} days late</span><br><span style="color:#777">${esc(worst.comp)} · ${esc(worst.r.o.so_no)}</span>` : '<span style="color:#1a7f37">none</span>'}</td>
+      <td style="font-size:11.5px;">${nd ? `<div><span style="color:#0b57d0;font-weight:600">${dmy(nd.due)}</span> <span style="color:#777">${esc(nd.comp)} ₹ ${inr(nd.amt)}</span></div>` : '<div style="color:#777">nothing upcoming</div>'}${worst ? `<div style="margin-top:2px;"><span style="color:#b3261e;font-weight:600">${worst.late} days late</span> <span style="color:#777">${esc(worst.comp)} · ${esc(worst.r.o.so_no)}</span></div>` : '<div style="margin-top:2px;color:#1a7f37">nothing overdue</div>'}</td>
       <td><button class="mini" onclick="recvToggle('${k}')">${isOpen ? 'Hide bills' : 'Bills…'}</button></td></tr>`;
     if (isOpen){
       const st = d => !d ? '' : d.late > 0 ? `<br><span style="color:#b3261e;font-size:11px;">${d.late} days late</span>` : `<br><span style="color:#777;font-size:11px;">due ${d.late===0?'today':'in '+(-d.late)+' days'}</span>`;
-      html += `<tr><td colspan="11" style="background:#fbf9f4;padding:10px 12px;">
-        <div class="table-scroll"><table><thead><tr><th>Bill</th><th>Sale date</th><th class="amount">Basic ₹</th><th>Basic due on</th><th class="amount">VAT ₹</th><th>VAT due on</th><th class="amount">Excise &amp; vend fee ₹</th><th class="amount">TCS ₹</th><th>TCS due on</th><th class="amount">Total ₹</th><th></th></tr></thead><tbody>` +
+      html += `<tr><td colspan="10" style="background:#fbf9f4;padding:10px 12px;">
+        <div class="table-scroll"><table class="out-fit"><colgroup><col style="width:13%"><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:9%"><col style="width:9%"><col style="width:3%"></colgroup><thead><tr><th>Bill</th><th>Sale date</th><th class="amount">Basic ₹</th><th>Basic due on</th><th class="amount">VAT ₹</th><th>VAT due on</th><th class="amount">Excise &amp; vend fee ₹</th><th class="amount">TCS ₹</th><th>TCS due on</th><th class="amount">Total ₹</th><th></th></tr></thead><tbody>` +
         g.list.sort((x,y)=>(x.dues.map(d=>d.due).sort()[0]||'').localeCompare(y.dues.map(d=>d.due).sort()[0]||'')).map(r=>{
           const dB = r.dues.find(d=>d.comp==='Basic'), dV = r.dues.find(d=>d.comp==='VAT'), dL = r.dues.find(d=>d.comp==='Excise & vend fee'), dT = r.dues.find(d=>d.comp==='TCS');
-          return `<tr><td><b>${esc(r.o.so_no)}</b>${r.o.invoice_no?'<br><span style="font-size:11px;color:#777">Inv '+esc(r.o.invoice_no)+'</span>':''}</td><td>${r.sale}${r.provisional?'<br><span style="font-size:10.5px;color:#777">not dispatched</span>':''}</td>
-            <td class="amount">${dB?inr(dB.amt):'—'}</td><td style="font-size:12px;">${dB?dB.due+st(dB):'<span style="color:#1a7f37">settled</span>'}</td>
-            <td class="amount">${dV?inr(dV.amt):'—'}</td><td style="font-size:12px;">${dV?dV.due+st(dV):'<span style="color:#1a7f37">paid</span>'}</td>
+          return `<tr><td><b>${esc(r.o.so_no)}</b>${r.o.invoice_no?'<br><span style="font-size:11px;color:#777">Inv '+esc(r.o.invoice_no)+'</span>':''}</td><td>${dmy(r.sale)}${r.provisional?'<br><span style="font-size:10.5px;color:#777">not dispatched</span>':''}</td>
+            <td class="amount">${dB?inr(dB.amt):'—'}</td><td style="font-size:12px;">${dB?dmy(dB.due)+st(dB):'<span style="color:#1a7f37">settled</span>'}</td>
+            <td class="amount">${dV?inr(dV.amt):'—'}</td><td style="font-size:12px;">${dV?dmy(dV.due)+st(dV):'<span style="color:#1a7f37">paid</span>'}</td>
             <td class="amount">${dL?inr(dL.amt)+st(dL):'—'}</td>
-            <td class="amount">${dT?inr(dT.amt):'—'}</td><td style="font-size:12px;">${dT?dT.due+st(dT):'<span style="color:#1a7f37">paid</span>'}</td><td class="amount"><b>${inr(r.outstanding)}</b></td>
-            <td style="white-space:nowrap;">${canRcv && (dB||dV||dT) ? `<button class="mini" onclick="mmcRcptOpen('${r.o.id}')">➕ Receive</button> ` : ''}<button class="mini" onclick="openOrders();show('order-detail');openOrderDetail('${r.o.id}')">Open</button></td></tr>`;
+            <td class="amount">${dT?inr(dT.amt):'—'}</td><td style="font-size:12px;">${dT?dmy(dT.due)+st(dT):'<span style="color:#1a7f37">paid</span>'}</td><td class="amount"><b>${inr(r.outstanding)}</b></td>
+            <td>${canRcv && (dB||dV||dT) ? `<button class="mini" onclick="mmcRcptOpen('${r.o.id}')">➕ Receive</button> ` : ''}<button class="mini" onclick="openOrders();show('order-detail');openOrderDetail('${r.o.id}')">Open</button></td></tr>`;
         }).join('') + '</tbody></table></div></td></tr>';
     }
   }
   html += `</tbody></table></div>`;
+  if (tcsMonths.length) html += `<h4 class="sec" style="margin-top:14px;">TCS ${(window.__payTerms?.tcsRate ?? 2)}% — month-wise <span style="font-weight:400;font-size:11.5px;color:#777">(on the order total incl. VAT after scheme deductions; each month's TCS is payable together by the ${(window.__payTerms?.tcsDay ?? 5)}th of the next month)</span></h4>
+    <div class="table-scroll"><table class="out-fit"><thead><tr><th>Sale month</th><th class="amount">Bills</th><th class="amount">TCS ₹</th><th class="amount">Paid ₹</th><th class="amount">Still due ₹</th><th>Due on</th></tr></thead><tbody>
+      ${tcsMonths.map(m=>`<tr><td><b>${m.m}</b></td><td class="amount">${m.bills}</td><td class="amount">${inr(m.tcs)}</td><td class="amount" style="color:#0b57d0">${inr(m.paid)}</td><td class="amount" style="font-weight:700;color:${m.left>0.005?'#b3261e':'#1a7f37'}">${inr(m.left)}</td><td style="font-size:12px;color:${m.left>0.005 && m.due<today?'#b3261e':'#555'}">${dmy(m.due)}${m.left>0.005 && m.due<today?' · overdue':''}</td></tr>`).join('')}
+    </tbody></table></div>`;
   // v138: advances lying with MMC from distributors with no open bill — they are not "outstanding", but the money is sitting there
   { const A = window.__distAdvBy || {}; const idle = Object.entries(A).filter(([pid,a]) => a.bal > 0.004 && !byP[pid]);
     if (idle.length) html += `<h4 class="sec" style="margin-top:14px;">Advances lying with MMC — nothing to adjust them against yet</h4>
@@ -6459,7 +6476,7 @@ function recvDraw(){
   html += `<h4 class="sec" style="margin-top:14px;">When payments fall due</h4>
     <div style="margin:0 0 6px;">${chip('all','All dues')} ${chip('over','Overdue only')} ${chip('next30','Due in the next 30 days')}</div>
     <div class="table-scroll"><table><thead><tr><th>Due date</th><th>Distributor</th><th>Bill</th><th>For</th><th class="amount">Amount ₹</th><th>Status</th></tr></thead><tbody>
-    ${sched.map(d=>`<tr${d.late>0?' style="background:#fdf6ee;"':''}><td>${d.due}</td><td>${esc(d.r.o.party?.name||'')}</td><td><a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${d.r.o.id}')">${esc(d.r.o.so_no)}</a></td><td>${esc(d.comp)}</td><td class="amount"><b>${inr(d.amt)}</b></td>
+    ${sched.map(d=>`<tr${d.late>0?' style="background:#fdf6ee;"':''}><td>${dmy(d.due)}</td><td>${esc(d.r.o.party?.name||'')}</td><td><a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${d.r.o.id}')">${esc(d.r.o.so_no)}</a></td><td>${esc(d.comp)}</td><td class="amount"><b>${inr(d.amt)}</b></td>
       <td style="font-size:12px;color:${d.late>0?'#b3261e':'#555'}">${d.late>0?d.late+' days overdue':d.late===0?'due today':'due in '+(-d.late)+' days'}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#777">Nothing in this view.</td></tr>'}
     ${sched.length?`<tr style="font-weight:700;background:#faf6ea;"><td colspan="4">Total</td><td class="amount">${inr(sched.reduce((s,d)=>s+d.amt,0))}</td><td></td></tr>`:''}
     </tbody></table></div>
