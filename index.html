@@ -5693,8 +5693,8 @@ async function mmcAccounts(B){
   for (let i = 0; i < ids.length; i += 200){
     const chunk = ids.slice(i, i+200);
     const { data: l } = await S.from('order_lines').select('id, order_id, cases').in('order_id', chunk); lines.push(...(l||[]));
-    const { data: p } = await S.from('payments').select('order_id, amount, mode, pay_date, ref_no, pay_via').in('order_id', chunk); pays.push(...(p||[]));
-    const { data: tp } = await S.from('tcs_payments').select('order_id, amount, pay_date, ref_no, pay_via').in('order_id', chunk); tcsAll.push(...(tp||[]));
+    const { data: p } = await S.from('payments').select('id, order_id, amount, mode, pay_date, ref_no, pay_via, cheque_date, bank_name, remarks').in('order_id', chunk); pays.push(...(p||[]));
+    const { data: tp } = await S.from('tcs_payments').select('id, order_id, amount, pay_date, ref_no, pay_via, cheque_date, bank_name, remarks').in('order_id', chunk); tcsAll.push(...(tp||[]));
   }
   for (let i = 0; i < lines.length; i += 200){
     const { data: v } = await S.from('order_values').select('*').in('line_id', lines.slice(i, i+200).map(l=>l.id)); vals.push(...(v||[]));
