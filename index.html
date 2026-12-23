@@ -3816,7 +3816,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -5844,7 +5844,7 @@ async function mmcAccounts(B){
             <span style="color:#555">${esc(a.o.party?.name||'')}</span><br>
             <span style="color:#777;font-size:11px;">${a.o.invoice_no?'Inv '+esc(a.o.invoice_no)+' · ':''}sale ${dmy(a.sale)}${a.provisional?' <span title="approved, not yet dispatched">(approval date)</span>':''} · ${a.cases} cases</span></td>
           <td>${kv('Basic', inr(a.basic))}${kv('Excise + vend fee', inr(a.exc+a.wine))}${kv('VAT', inr(a.vat))}${kv('Total incl. VAT', inr(a.total), '', true)}</td>
-          <td>${kv('Excise + vend fee', inr(a.levyPaid), a.levyLeft>0.005?'#b3261e':'#0b57d0')}${kv('VAT', inr(a.vatPaid), '#0b57d0')}${kv('Basic', inr(a.basicMmc)+(a.basicDirect>0.005?' <span style="color:#777;font-size:10.5px">+'+inr(a.basicDirect)+' direct</span>':''), '#0b57d0')}${a.tcsPaid>0.005?kv('TCS', inr(a.tcsPaid), '#0b57d0'):''}${kv('Paid so far', inr(paid), '#0b57d0', true)}${a.fromAdv>0.005?'<div style="font-size:10.5px;color:#1a7f37;">↩ ₹ '+inr(a.fromAdv)+' from advance</div>':''}${a.o.excise_paid_ref?'<div style="font-size:10.5px;color:#999;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;" title="'+esc(a.o.excise_paid_ref)+'">excise ref '+esc(a.o.excise_paid_ref)+'</div>':''}</td>
+          <td>${kv('Excise + vend fee', inr(a.levyPaid), a.levyLeft>0.005?'#b3261e':'#0b57d0')}${kv('VAT', inr(a.vatPaid), '#0b57d0')}${kv('Basic', inr(a.basicMmc)+(a.basicDirect>0.005?' <span style="color:#777;font-size:10.5px">+'+inr(a.basicDirect)+' direct</span>':''), '#0b57d0')}${a.tcsPaid>0.005?kv('TCS', inr(a.tcsPaid), '#0b57d0'):''}${kv('Paid so far', inr(paid), '#0b57d0', true)}${a.fromAdv>0.005?'<div style="font-size:10.5px;color:#1a7f37;">↩ ₹ '+inr(a.fromAdv)+' from advance</div>':''}${mmcRcptLines(a)}${a.o.excise_paid_ref?'<div style="font-size:10.5px;color:#999;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px;" title="'+esc(a.o.excise_paid_ref)+'">excise ref '+esc(a.o.excise_paid_ref)+'</div>':''}</td>
           <td>${ded>0.005 ? (a.cd>0.005?kv('CD '+a.cdPct+'%', inr(a.cd), '#0b57d0'):'')+(a.breakage>0.005?kv('Breakage', inr(a.breakage), '#b26a00'):'')+(a.schReimb>0.005?kv('Scheme adj.', inr(a.schReimb), '#7a5c10'):'')+((a.disc+a.otherDisc+a.scheme)>0.005?kv('Discounts / scheme', inr(a.disc+a.otherDisc+a.scheme), '#7a5c10'):'')+(a.mktCredit>0.005?kv('Mkt credit', inr(a.mktCredit), '#7a5c10'):'')+kv('Total', inr(ded), '#7a5c10', true) : '<span style="color:#999">none</span>'}</td>
           <td>${due>0.005 ? (a.basicLeft>0.005?kv('Basic · by '+dmy(a.basicDue)+late(a.basicOver, a.basicDue), inr(a.basicLeft), a.basicOver?'#b3261e':''):'')+(a.vatLeft>0.005?kv('VAT · by '+dmy(a.vatDue)+late(a.vatOver, a.vatDue), inr(a.vatLeft), a.vatOver?'#b3261e':''):'')+(a.tcsLeft>0.005?kv('TCS '+a.tcsRate+'% · by '+dmy(a.tcsDue)+late(a.tcsOver, a.tcsDue), inr(a.tcsLeft), a.tcsOver?'#b3261e':''):'')+(a.levyLeft>0.005?kv('Excise + vend fee short', inr(a.levyLeft), '#b3261e'):'')+kv('Still due', inr(due), '#b3261e', true)+(a.discNow>0.005?'<div style="font-size:10.5px;color:#0b57d0;">'+a.pct+'% early-payment discount till '+dmy(a.discUntil)+' → pay ₹ '+inr(a.basicLeft-a.discNow)+'</div>':'') : '<span style="color:#1a7f37;font-weight:600;">✔ fully settled</span>'}</td>
           <td>${due>0.005&&(isDir()||canFinEdit())?`<button class="mini" style="white-space:nowrap" onclick="mmcRcptOpen('${a.o.id}')">➕ Receive</button>`:''}</td></tr>`; }).join('') || '<tr><td colspan="6" style="color:#777">No approved orders in this selection.</td></tr>'; })()}
@@ -5858,6 +5858,51 @@ async function mmcAccounts(B){
 }
 /* ---- Distributor paid MMC on a bill: basic (after cash discount / other discount / scheme) and VAT, with payment details ---- */
 function mmcDueOf(a){ return [a.basicLeft > 0.005 ? a.basicDue : null, a.vatLeft > 0.005 ? a.vatDue : null].filter(Boolean).sort()[0] || '9999-12-31'; }
+// v154: the individual receipts behind a bill, each with edit / delete (Director or Accounting edit) — every change keeps the MMC ledger in step
+const MMC_RCPT_EDITABLE = ['EXCISE_MMC','VAT_MMC','BASIC_MMC','CASH_DISC','OTHER_DISC','SCHEME'];
+window.__mmcPayById = window.__mmcPayById || {};
+function mmcRcptLines(a){
+  const can = isDir() || canFinEdit(); const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+  const L = [];
+  (a.pays||[]).filter(p=>MMC_RCPT_EDITABLE.includes(p.mode)).forEach(p=>{ window.__mmcPayById[p.id] = Object.assign({ _kind:'pay', _so:a.o.so_no }, p); L.push({ id:p.id, kind:'pay', date:p.pay_date, lbl:mmcRcptShort(p.mode), amt:p.amount, ref:p.ref_no, via:p.pay_via }); });
+  (a.tcsPays||[]).forEach(p=>{ window.__mmcPayById[p.id] = Object.assign({ _kind:'tcs', _so:a.o.so_no, mode:'TCS_MMC' }, p); L.push({ id:p.id, kind:'tcs', date:p.pay_date, lbl:'TCS', amt:p.amount, ref:p.ref_no, via:p.pay_via }); });
+  if (!L.length) return '';
+  L.sort((x,y)=>String(x.date).localeCompare(String(y.date)));
+  return `<details style="margin-top:4px;"><summary style="cursor:pointer;font-size:10.5px;color:#0b57d0;">${L.length} receipt${L.length===1?'':'s'} — ${can?'view / edit / delete':'view'}</summary>
+    <div style="margin-top:3px;">${L.map(x=>`<div style="display:flex;gap:6px;align-items:center;font-size:10.5px;line-height:1.5;white-space:nowrap;"><span style="color:#777;min-width:62px;">${dmy(x.date)}</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;">${esc(x.lbl)} <b>₹ ${inr(x.amt)}</b>${x.ref?' <span style="color:#999">· '+esc(x.ref)+'</span>':''}</span>${can?`<button class="mini" style="padding:1px 6px;font-size:10px;" onclick="mmcRcptEdit('${x.id}')" title="Correct this receipt">✎</button><button class="mini" style="padding:1px 6px;font-size:10px;color:#b3261e;" onclick="mmcRcptDel('${x.id}')" title="Delete this receipt">🗑</button>`:''}</div>`).join('')}</div></details>`;
+}
+function mmcRcptShort(m){ return ({ EXCISE_MMC:'Excise + vend fee', VAT_MMC:'VAT', BASIC_MMC:'Basic', CASH_DISC:'Cash discount', OTHER_DISC:'Other discount', SCHEME:'Scheme on bill', TCS_MMC:'TCS' })[m] || m; }
+function mmcRcptEdit(id){
+  const p = window.__mmcPayById[id]; if (!p){ alert('Receipt not found on this screen — reload and try again.'); return; }
+  const money = ['EXCISE_MMC','VAT_MMC','BASIC_MMC','TCS_MMC'].includes(p.mode);
+  const vias = ['NEFT','RTGS','UPI','CARD','CHEQUE','CASH','OTHER'];
+  apprModal('Edit receipt — ' + mmcRcptShort(p.mode) + ' on ' + (p._so||''), `
+    <p style="font-size:12px;color:#777;margin:0 0 8px;">Changing the amount or date updates the bill, the distributor ledger and the MMC ledger together. ${p.mode==='EXCISE_MMC'?'The excise-paid figure on the order is updated too.':''}</p>
+    <div class="row2c"><div><label>Amount ₹</label><input type="number" id="me-amt" step="0.01" min="0.01" value="${Number(p.amount)}"></div><div><label>Date</label><input type="date" id="me-date" value="${String(p.pay_date||'').slice(0,10)}"></div></div>
+    ${money?`<div class="row2c" style="margin-top:8px;"><div><label>Paid by</label><select id="me-via" onchange="document.getElementById('me-cdw').style.display=this.value==='CHEQUE'?'':'none'">${vias.map(v=>`<option ${p.pay_via===v?'selected':''}>${v}</option>`).join('')}</select></div><div><label>Cheque / UTR / reference</label><input type="text" id="me-ref" value="${esc(p.ref_no||'')}"></div></div>
+    <div class="row2c" style="margin-top:8px;"><div id="me-cdw" style="${p.pay_via==='CHEQUE'?'':'display:none'}"><label>Cheque date</label><input type="date" id="me-cdate" value="${String(p.cheque_date||'').slice(0,10)}"></div><div><label>Bank</label><input type="text" id="me-bank" value="${esc(p.bank_name||'')}"></div></div>`:''}
+    <div style="margin-top:8px;"><label>Note</label><input type="text" id="me-note" value="${esc(p.remarks||'')}" placeholder="Why it was corrected (optional)"></div>
+    <div style="margin-top:12px;"><button class="btn gold sm" id="me-save" onclick="mmcRcptSaveEdit('${id}')">💾 Save correction</button> <span id="me-msg" style="font-size:12px;"></span></div>`);
+}
+async function mmcRcptSaveEdit(id){
+  const p = window.__mmcPayById[id]; if (!p) return;
+  const amt = Number($('me-amt').value)||0; if (amt <= 0){ say('me-msg','Enter the amount.',false); return; }
+  const money = ['EXCISE_MMC','VAT_MMC','BASIC_MMC','TCS_MMC'].includes(p.mode);
+  const via = money ? $('me-via').value : (p.pay_via||null), ref = money ? $('me-ref').value.trim() : (p.ref_no||null);
+  if (money && via !== 'CASH' && !ref){ say('me-msg','Enter the cheque / UTR / reference number.',false); return; }
+  $('me-save').disabled = true;
+  const args = { p_amount: amt, p_date: $('me-date').value||null, p_via: via, p_ref: ref||null, p_cheque_date: (money && via==='CHEQUE') ? ($('me-cdate').value||null) : null, p_bank: money ? ($('me-bank').value.trim()||null) : (p.bank_name||null), p_note: $('me-note').value.trim()||null };
+  const { error } = p._kind==='tcs' ? await db.schema('sales').rpc('tcs_receipt_update', Object.assign({ p_id:id }, args)) : await db.schema('sales').rpc('mmc_receipt_update', Object.assign({ p_payment:id }, args));
+  if (error){ $('me-save').disabled = false; say('me-msg', error.message, false); return; }
+  apprModalClose(); await (window.__rcptRefresh || (()=>ratesTab('cm')))();
+}
+async function mmcRcptDel(id){
+  const p = window.__mmcPayById[id]; if (!p) return;
+  if (!confirm('Delete this receipt?\n\n' + mmcRcptShort(p.mode) + ' ₹ ' + inr(p.amount) + ' on ' + (p._so||'') + (p.pay_date?' dated '+p.pay_date:'') + (p.ref_no?' · ref '+p.ref_no:'') + '\n\nThe bill will show this amount as due again and the MMC ledger entry is removed. This cannot be undone.')) return;
+  const { error } = p._kind==='tcs' ? await db.schema('sales').rpc('tcs_receipt_delete', { p_id:id }) : await db.schema('sales').rpc('mmc_receipt_delete', { p_payment:id });
+  if (error){ alert('Could not delete: ' + error.message); return; }
+  await (window.__rcptRefresh || (()=>ratesTab('cm')))();
+}
 function mmcRcptOpen(orderId){
   const all = (window.__mmcAllRows || []).filter(a=>a.basicLeft > 0.005 || a.vatLeft > 0.005 || a.tcsLeft > 0.005);
   const pre = orderId ? all.find(a=>a.o.id===orderId) : null;
@@ -6156,10 +6201,12 @@ async function canMarkReimb(){
   if (window.__canMarkSR == null){ try { const { data } = await db.schema('sales').rpc('can_mark_scheme_reimb'); window.__canMarkSR = !!data; } catch(e){ window.__canMarkSR = false; } }
   return window.__canMarkSR;
 }
-async function distLedger(B){
+async function distLedger(B, opts){
+  opts = opts || {}; if (opts.pid) ledParty = opts.pid;
+  window.__ledRefresh = opts.refresh || (() => ratesTab('led'));
   B.innerHTML = '<p style="font-size:13px;color:#777">Loading…</p>';
   let rows; try { rows = (await distLoadRows()).rows; } catch(e){ B.innerHTML = `<div class="msg err">Could not load: ${esc(e.message||String(e))}</div>`; return; }
-  window.__rcptRefresh = () => ratesTab('led');
+  window.__rcptRefresh = window.__ledRefresh;
   const S = db.schema('sales');
   const [{ data: reimb }, { data: schs }, cnR] = await Promise.all([
     S.from('scheme_reimbursements').select('id, scheme_id, party_id, amount, adjusted_amount, reimb_date, remarks, settled_at'),
@@ -6188,7 +6235,7 @@ async function distLedger(B){
     return { billed, paid, ded, schReimb: sumL(l,'schReimb'), basicLeft: sumL(l,'basicLeft'), out: l.reduce((t,a)=>t+a.outstanding,0), over: l.reduce((t,a)=>t+a.overdue,0) }; };
   const tile = (l, v, c, sub) => `<div class="card" style="flex:1;min-width:140px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">${l}</div><div style="font-size:16px;font-weight:700;${c?'color:'+c:''}">₹ ${inr(v||0)}</div>${sub?`<div style="font-size:10.5px;color:#777">${sub}</div>`:''}</div>`;
   const sel = `<div class="card" style="padding:12px;margin-bottom:10px;"><div class="row2c">
-      <div><label>Distributor</label><select onchange="ledParty=this.value;ratesTab('led')"><option value="">— all distributors (summary) —</option>${parts.map(g=>`<option value="${g.pid}"${ledParty===g.pid?' selected':''}>${esc(g.party?.name||'')} (${esc(g.party?.code||'')})</option>`).join('')}</select></div>
+      <div><label>Distributor</label><select onchange="ledParty=this.value;(window.__ledRefresh||(()=>ratesTab('led')))()"><option value="">— all distributors (summary) —</option>${parts.map(g=>`<option value="${g.pid}"${ledParty===g.pid?' selected':''}>${esc(g.party?.name||'')} (${esc(g.party?.code||'')})</option>`).join('')}</select></div>
       <div></div></div></div>`;
   if (!ledParty){
     const G = parts.filter(g=>g.list.length || g.credit > 0.004 || (g.adv && g.adv.recv > 0.004)).map(g=>Object.assign({ g, advBal: g.adv ? g.adv.bal : 0, advRecv: g.adv ? g.adv.recv : 0 }, pSum(g)));   // summary: distributors with bills, credits or an advance; the picker above lists all
@@ -6211,7 +6258,8 @@ async function distLedger(B){
     E.push({ date:a.sale, ord:0, so:a.o.so_no, oid:a.o.id, type:'Bill', part:`Sale bill ${esc(a.o.so_no)}${a.o.invoice_no?' · Inv '+esc(a.o.invoice_no):''} · ${a.cases} case(s)<br><span style="font-size:10.5px;color:#777">basic ₹ ${inr(a.basic)} · VAT ₹ ${inr(a.vat)} · excise ₹ ${inr(a.exc)} · vend fee ₹ ${inr(a.wine)} · TCS ${a.tcsRate}% ₹ ${inr(a.tcs)} (due ${a.tcsDue})${a.provisional?' · approved, not yet dispatched':''}</span>`,
              dr:{ b:a.basic, v:a.vat, l:a.exc+a.wine, t:a.tcs }, cr:{ b:0, v:0, l:0, t:0 } });
     (a.tcsPays||[]).forEach(p=>{ const inst = [p.pay_via, p.ref_no, p.cheque_date?'dt '+p.cheque_date:'', p.bank_name].filter(Boolean).map(esc).join(' · ');
-      E.push({ date:p.pay_date || a.sale, ord:1, so:a.o.so_no, oid:a.o.id, type:'Payment', mode:'TCS_MMC', part:'TCS paid to MMC' + (inst?` <span style="font-size:10.5px;color:#777">· ${inst}</span>`:'') + (p.remarks?`<br><span style="font-size:10.5px;color:#777">${esc(p.remarks)}</span>`:''), dr:{ b:0, v:0, l:0, t:0 }, cr:{ b:0, v:0, l:0, t:Number(p.amount)||0 } }); });
+      window.__mmcPayById[p.id] = Object.assign({ _kind:'tcs', _so:a.o.so_no, mode:'TCS_MMC' }, p);
+      E.push({ date:p.pay_date || a.sale, ord:1, so:a.o.so_no, oid:a.o.id, pid:p.id, type:'Payment', mode:'TCS_MMC', part:'TCS paid to MMC' + (inst?` <span style="font-size:10.5px;color:#777">· ${inst}</span>`:'') + (p.remarks?`<br><span style="font-size:10.5px;color:#777">${esc(p.remarks)}</span>`:''), dr:{ b:0, v:0, l:0, t:0 }, cr:{ b:0, v:0, l:0, t:Number(p.amount)||0 } }); });
     (a.pays||[]).forEach(p=>{
       const amt = Number(p.amount)||0, m = p.mode, cr = { b:0, v:0, l:0, t:0 };
       let type = 'Payment', part = '';
@@ -6229,7 +6277,8 @@ async function distLedger(B){
         part = `Marketing credit note adjusted against basic — <b>${esc(c.cn_no||'')}</b> ${esc(mktCatLbl(c.category||''))}${c.retailer_name?' · voucher to '+esc(c.retailer_name):''}${c.description?` <span style="font-size:10.5px;color:#777">(${esc(c.description)})</span>`:''}`; }
       else { cr.b = amt; part = esc(m); }
       const note = p.remarks && m!=='SCHEME_REIMB' ? `<br><span style="font-size:10.5px;color:#777">${esc(p.remarks)}</span>` : '';
-      E.push({ date:p.pay_date || a.sale, ord:1, so:a.o.so_no, oid:a.o.id, type, mode:m, part: part + (inst && ['BASIC_MMC','VAT_MMC'].concat(DIRECT).includes(m) ? ` <span style="font-size:10.5px;color:#777">· ${inst}</span>` : '') + note, dr:{ b:0, v:0, l:0, t:0 }, cr });
+      if (MMC_RCPT_EDITABLE.includes(m)) window.__mmcPayById[p.id] = Object.assign({ _kind:'pay', _so:a.o.so_no }, p);
+      E.push({ date:p.pay_date || a.sale, ord:1, so:a.o.so_no, oid:a.o.id, pid: MMC_RCPT_EDITABLE.includes(m) ? p.id : null, type, mode:m, part: part + (inst && ['BASIC_MMC','VAT_MMC'].concat(DIRECT).includes(m) ? ` <span style="font-size:10.5px;color:#777">· ${inst}</span>` : '') + note, dr:{ b:0, v:0, l:0, t:0 }, cr });
     });
   });
   (cns||[]).filter(c=>c.party_id===ledParty && c.status==='APPROVED' && Number(c.amount) - Number(c.adjusted_amount||0) > 0.004).forEach(c=>{
@@ -6257,10 +6306,12 @@ async function distLedger(B){
   const dedBy = {}; ded.forEach(e=>{ const k = e.mode==='SCHEME_CREDIT' ? 'SCHEME_REIMB' : e.mode==='MKT_CREDIT_PENDING' ? 'MKT_CREDIT' : e.mode; dedBy[k] = (dedBy[k]||0) + e.cr.b; });
   const dLbl = { CASH_DISC:'Cash discount', OTHER_DISC:'Other discount', SCHEME:'Scheme on bill', SCHEME_REIMB:'Scheme reimbursement', MKT_CREDIT:'Marketing credit note' };
   const mktPend = cns.filter(c=>c.party_id===ledParty && c.status==='APPROVED' && Number(c.amount)-Number(c.adjusted_amount||0) > 0.004).reduce((t,c)=>t+Number(c.amount)-Number(c.adjusted_amount||0),0);
-  const chip = (k, l) => `<button class="chip${ledComp===k?' on':''}" onclick="ledComp='${k}';ratesTab('led')">${l}</button>`;
+  const chip = (k, l) => `<button class="chip${ledComp===k?' on':''}" onclick="ledComp='${k}';(window.__ledRefresh||(()=>ratesTab('led')))()">${l}</button>`;
+  const canRc = isDir() || canFinEdit();
+  const rcBtns = e => (canRc && e.pid) ? ` <span style="white-space:nowrap"><button class="mini" style="padding:1px 6px;font-size:10px;" onclick="mmcRcptEdit('${e.pid}')" title="Correct this receipt">✎</button> <button class="mini" style="padding:1px 6px;font-size:10px;color:#b3261e;" onclick="mmcRcptDel('${e.pid}')" title="Delete this receipt">🗑</button></span>` : '';
   const typeCol = t => t==='Bill' ? '#333' : t==='Deduction' || t==='Credit' ? '#7a5c10' : t==='Advance' ? '#1a7f37' : '#0b57d0';
   const advBal = g.adv ? g.adv.bal : 0, advRecv = g.adv ? g.adv.recv : 0;
-  B.innerHTML = `<p style="font-size:12px;color:#777;margin:0 0 8px;">Running account of the distributor: every approved bill is a <b>debit</b>; money paid to MMC, every <b>deduction</b> (cash discount, other discount, scheme on the bill, scheme reimbursement adjusted against the basic) and any <b>advance</b> paid to MMC before a bill is a <b>credit</b>. When an advance is adjusted against a bill it moves from the advance to that bill (excise → VAT → basic).</p>${sel}
+  B.innerHTML = `${opts.embedded ? '' : `<p style="font-size:12px;color:#777;margin:0 0 8px;">Running account of the distributor: every approved bill is a <b>debit</b>; money paid to MMC, every <b>deduction</b> (cash discount, other discount, scheme on the bill, scheme reimbursement adjusted against the basic) and any <b>advance</b> paid to MMC before a bill is a <b>credit</b>. When an advance is adjusted against a bill it moves from the advance to that bill (excise → VAT → basic).</p>${sel}`}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
       ${tile('Billed (basic + VAT + excise &amp; vend fee)', sm.billed)}${tile('Paid to MMC / Aurum', sm.paid, '#0b57d0')}${advRecv>0.004 ? tile('Advance lying with MMC', advBal, '#1a7f37', 'received ₹ '+inr(advRecv)+' · adjusted ₹ '+inr(advRecv-advBal)) : ''}${tile('Deductions', sm.ded, '#7a5c10', Object.entries(dedBy).filter(([k,v])=>v>0.004).map(([k,v])=>(dLbl[k]||k)+' ₹ '+inr(v)).join(' · '))}${tile('Outstanding on bills', sm.out, sm.out>0.005?'#b3261e':'#1a7f37', 'basic ₹ '+inr(Math.max(0,sm.basicLeft))+(sm.over>0.005?' · overdue ₹ '+inr(sm.over):'')+(advBal>0.004?' · net of advance '+(sm.out-advBal < -0.005 ? '₹ ('+inr(advBal-sm.out)+') credit' : '₹ '+inr(sm.out-advBal)):''))}${g.credit>0.005?tile('Scheme credit not yet adjusted', g.credit, '#7a5c10', 'adjusted against the next bills'):''}
     </div>
@@ -6269,7 +6320,7 @@ async function distLedger(B){
       ${(canMark && g.credit>0.005 && sm.basicLeft>0.005)?`<button class="btn gold sm" onclick="ledApplyCredit('${g.pid}')">Adjust scheme credit against open bills</button>`:''}
       ${(mktPend>0.005 && sm.basicLeft>0.005 && (isDir()||inAccountsJS()))?`<button class="btn gold sm" onclick="ledApplyMkt('${g.pid}')">Adjust marketing credit notes (₹ ${inr(mktPend)}) against open bills</button>`:''}</div>
     <div class="table-scroll"><table><thead><tr><th>Date</th><th>Bill</th><th>Particulars</th><th>Type</th><th class="amount">Debit ₹</th><th class="amount">Credit ₹</th><th class="amount">Balance ₹</th></tr></thead><tbody>
-    ${L.map(e=>`<tr><td style="white-space:nowrap">${e.date||''}</td><td>${e.oid?`<a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${e.oid}')">${esc(e.so)}</a>`:'—'}</td><td style="font-size:12px;">${e.part}</td><td><span style="font-size:11.5px;font-weight:600;color:${typeCol(e.type)}">${e.type}</span></td><td class="amount">${e.d>0.004?inr(e.d):''}</td><td class="amount" style="color:${typeCol(e.type)}">${e.c>0.004?inr(e.c):''}</td><td class="amount" style="font-weight:600">${inr(e.bal)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:#777">Nothing in this ledger yet.</td></tr>'}
+    ${L.map(e=>`<tr><td style="white-space:nowrap">${e.date||''}</td><td>${e.oid?`<a href="#" onclick="event.preventDefault();openOrders();show('order-detail');openOrderDetail('${e.oid}')">${esc(e.so)}</a>`:'—'}</td><td style="font-size:12px;">${e.part}${rcBtns(e)}</td><td><span style="font-size:11.5px;font-weight:600;color:${typeCol(e.type)}">${e.type}</span></td><td class="amount">${e.d>0.004?inr(e.d):''}</td><td class="amount" style="color:${typeCol(e.type)}">${e.c>0.004?inr(e.c):''}</td><td class="amount" style="font-weight:600">${inr(e.bal)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:#777">Nothing in this ledger yet.</td></tr>'}
     ${L.length?`<tr style="font-weight:700;background:#faf6ea;"><td colspan="4">Total · closing balance</td><td class="amount">${inr(DR)}</td><td class="amount">${inr(CR)}</td><td class="amount" style="color:${DR-CR>0.005?'#b3261e':'#1a7f37'}">${inr(DR-CR)}</td></tr>`:''}
     </tbody></table></div>
     <h4 class="sec" style="margin-top:14px;">Deductions — what was deducted and under what</h4>
@@ -6281,13 +6332,13 @@ async function distLedger(B){
 async function ledApplyMkt(pid){
   const { data, error } = await db.schema('sales').rpc('mkt_cn_apply', { p_party: pid });
   if (error){ alert('Could not adjust: ' + error.message); return; }
-  await ratesTab('led');
+  await (window.__ledRefresh||(()=>ratesTab('led')))();
   alert(Number(data) > 0.004 ? `₹ ${inr(data)} of marketing credit notes adjusted against the open basic.` : 'Nothing could be adjusted — no basic is outstanding on an approved bill.');
 }
 async function ledApplyCredit(pid){
   const { data, error } = await db.schema('sales').rpc('apply_scheme_credit', { p_party: pid });
   if (error){ alert('Could not adjust: ' + error.message); return; }
-  await ratesTab('led');
+  await (window.__ledRefresh||(()=>ratesTab('led')))();
   alert(Number(data) > 0.004 ? `₹ ${inr(data)} of scheme credit adjusted against the open basic.` : 'Nothing could be adjusted — no basic is outstanding on an approved bill.');
 }
 function ledPlain(h){ const d = document.createElement('div'); d.innerHTML = String(h||'').replace(/<br\s*\/?>/gi,' · '); return d.textContent.replace(/\s+/g,' ').trim(); }
@@ -12153,6 +12204,23 @@ async function acctTab(t){
         || '<tr><td colspan="9" style="color:#777">No entries yet.</td></tr>'}
       ${ledBank ? `<tr style="background:#faf6ea;font-weight:600;"><td colspan="5">Opening balance${window.acLedFrom?' on '+window.acLedFrom:' (bank opening balance)'}</td><td></td><td></td><td class="amount">${inr(openBal)}</td><td></td><td></td></tr>` : ''}
       </tbody></table></div>`;   // v70
+    // v154: a distributor's account in Accounting shows its MMC running account (bills, receipts at MMC, deductions, advances) above the bank entries tagged to it
+    if (!isAllLed && sel.slice(0,2) === 'P:'){
+      try { await loadMasters(); } catch(e){}
+      const pm = (M.parties||[]).find(x => x.name === sel.slice(2) && (x.party_type||'DISTRIBUTOR') === 'DISTRIBUTOR');
+      if (pm){
+        const host = document.createElement('div'); host.className = 'card'; host.style.cssText = 'padding:12px 14px;margin:10px 0;';
+        host.innerHTML = '<p style="color:#777;font-size:13px;">Loading the distributor ledger…</p>';
+        const anchor = B.querySelector('h4.sec'); if (anchor) B.insertBefore(host, anchor); else B.appendChild(host);
+        const inner = document.createElement('div');
+        host.innerHTML = `<h4 class="sec" style="margin-top:0;">🤝 ${esc(pm.name)} — distributor ledger <span style="font-weight:400;color:#777;font-size:12px;">bills · receipts at MMC · deductions · advances (the same ledger as MMC Accounts → Distributor ledger)</span></h4>`;
+        host.appendChild(inner);
+        const keepParty = ledParty;
+        try { await distLedger(inner, { pid: pm.id, embedded: true, refresh: () => acctTab('ledger') }); } catch(e){ inner.innerHTML = `<div class="msg err">${esc(e.message||String(e))}</div>`; }
+        ledParty = keepParty;
+        const h = B.querySelectorAll('h4.sec'); const bankH = h[h.length-1]; if (bankH && bankH !== host.firstChild) bankH.insertAdjacentHTML('afterend', '<p style="font-size:11.5px;color:#777;margin:-4px 0 8px;">Entries below are the ones in Aurum\'s own bank books tagged to this distributor (receipts direct from the distributor, refunds). Money the distributor pays to MMC is in the ledger above.</p>');
+      }
+    }
     return;
   }
 
