@@ -3816,7 +3816,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156 secondary sale: scheme given not as per the slab */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -4007,7 +4007,7 @@ async function pull(){
     $('h_volume').textContent = avgCases>0 ? 'ERP: avg '+qty(Math.round(avgCases))+' cases/month over '+months.length+' months ('+erp.scope+')' : 'Cases you expect to bill in the month';
     $('h_margin').textContent = marginCase!=null ? 'ERP: ₹'+f2.format(wBasic/wCases)+' basic − ₹'+f2.format(wCost/wCases)+' cost of production per case' : 'Basic price per case less the actual cost of production';
     // import list
-    const imp=$('import'); imp.innerHTML='<option value="">Import slabs from an ERP scheme…</option>'+erp.schemes.map(s=>`<option value="${s.id}">${esc(s.code)} · ${esc(s.name)} (${stDmy(s.date_from)} – ${stDmy(s.date_to)})</option>`).join('');
+    const imp=$('import'); imp.innerHTML='<option value="">Import slabs from an ERP scheme…</option>'+erp.schemes.filter(s=>s.code!=='NOT-AS-PER-SCHEME').map(s=>`<option value="${s.id}">${esc(s.code)} · ${esc(s.name)} (${stDmy(s.date_from)} – ${stDmy(s.date_to)})</option>`).join('');
     erpPanel(); render(); markDirty(); remember();
   } catch(e){ box.innerHTML='<span style="color:#b3261e">Could not read the ERP: '+esc(e.message||String(e))+'</span>'; }
   b.disabled=false;
@@ -8939,7 +8939,7 @@ function srRetEntries(rid){
     rows.map(x=>{ const k = skuBy[x.sku_id] || {};
       const sch = (window.__ssSchemes||[]).find(q=>q.id===x.scheme_id);
       const schTxt = !x.scheme_given ? '<span style="color:#999">No</span>'
-        : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${sch?esc(sch.code+' — '+sch.name):'(scheme)'}${x.off_slab?' · <span style="color:#b26a00;font-weight:600">not as per the scheme</span>':''}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
+        : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${x.off_slab||schIsNone(sch)?'<span style="color:#b26a00;font-weight:600">Not as per the scheme</span>':esc(schLabel(sch))}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
       return `<tr><td>${schDMY(x.sale_date)}</td><td>${esc(pName(x.party_id))}</td><td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b></td><td>${schTxt}</td>
         <td style="white-space:nowrap">${ssCanChange(x) ? `<button class="mini" onclick="ssEdit('${x.id}')">✏ Edit</button> <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="ssDel('${x.id}')">🗑 Delete</button>` : '<span style="font-size:11px;color:#999">view only</span>'}</td></tr>`; }).join('') +
     `<tr style="background:#faf6ea;font-weight:700;"><td colspan="4">Total</td><td class="amount">${rows.reduce((t,x)=>t+(Number(x.cases)||0),0)}</td><td></td><td></td></tr></tbody></table>`;
@@ -8959,7 +8959,7 @@ function srSecEntries(){
     rows.map(x=>{ const r = retBy[x.retailer_id], k = skuBy[x.sku_id] || {};
       const sch = (window.__ssSchemes||[]).find(q=>q.id===x.scheme_id);
       const schTxt = !x.scheme_given ? '<span style="color:#999">No</span>'
-        : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${sch?esc(sch.code+' — '+sch.name):'(scheme)'}${x.off_slab?' · <span style="color:#b26a00;font-weight:600">not as per the scheme</span>':''}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
+        : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${x.off_slab||schIsNone(sch)?'<span style="color:#b26a00;font-weight:600">Not as per the scheme</span>':esc(schLabel(sch))}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
       return `<tr><td>${schDMY(x.sale_date)}</td><td>${esc(pName(x.party_id))}</td><td>${r ? esc(r.code+' — '+r.name) : '(retailer removed)'}</td>
         <td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b></td><td style="font-size:12.5px;">${schTxt}</td>
         <td style="white-space:nowrap">${ssCanChange(x) ? `<button class="mini" onclick="ssEdit('${x.id}')">Edit</button> <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="ssDel('${x.id}')">🗑 Delete</button>` : ''}</td></tr>`; }).join('') +
@@ -8980,9 +8980,9 @@ async function ssEdit(id){
     $('ss-sku').value = k.id; }
   $('ss-cases').value = x.cases;
   $('ss-sg').value = x.scheme_given ? 'YES' : 'NO';
-  const schV = x.scheme_id ? (x.off_slab ? 'OFF:' : '') + x.scheme_id : '';
+  const schV = x.scheme_id || '';
   ssSchemeOpts(schV);
-  if (schV && ![...$('ss-sch').options].some(o=>o.value===schV)) $('ss-sch').insertAdjacentHTML('beforeend', `<option value="${schV}">(scheme)${x.off_slab?' · not as per the scheme':''}</option>`);
+  if (schV && ![...$('ss-sch').options].some(o=>o.value===schV)){ const s0 = (window.__ssSchemes||[]).find(q=>q.id===schV); $('ss-sch').insertAdjacentHTML('beforeend', `<option value="${schV}">${esc(schLabel(s0))}${s0&&!schIsNone(s0)?' (not running on this date)':''}</option>`); }
   $('ss-sch').value = schV;
   $('ss-stype').value = x.scheme_type || 'CASH';
   $('ss-samt').value = x.scheme_amount ?? ''; $('ss-fqty').value = x.free_qty ?? ''; $('ss-funit').value = x.free_unit || 'CASES'; $('ss-snote').value = x.scheme_note || '';
@@ -9018,28 +9018,28 @@ function ssSchemeOpts(keepId){
   const sel = $('ss-sch'); if (!sel) return;
   const d = ($('ss-date') && $('ss-date').value) || todayISO();
   const cur = keepId || sel.value;
-  const all = window.__ssSchemes || [];
+  const all = (window.__ssSchemes || []).filter(x=>!schIsNone(x)), none = (window.__ssSchemes || []).find(schIsNone);
   const live = all.filter(x=>x.status==='ACTIVE' && x.date_from <= d && x.date_to >= d);
-  const other = all.filter(x=>!live.includes(x));
   const opt = x => `<option value="${x.id}">${esc(x.code)} — ${esc(x.name)} (${stDmy(x.date_from)} → ${stDmy(x.date_to)})</option>`;
-  // v156: "not as per the scheme" — the benefit was given although the retailer had not completed the slab (special case); the slab is not checked
-  const offOpt = x => `<option value="OFF:${x.id}">${esc(x.code)} — ${esc(x.name)} · not as per the scheme (slab not completed)</option>`;
-  sel.innerHTML = '<option value="">— choose the scheme —</option>' +
-    (live.length ? `<optgroup label="As per the scheme slab · running on ${stDmy(d)}">${live.map(opt).join('')}</optgroup>` : '') +
-    (other.length ? `<optgroup label="As per the scheme slab · other schemes (not running on this date)">${other.map(opt).join('')}</optgroup>` : '') +
-    (all.length ? `<optgroup label="Not as per the scheme — given although the slab was not completed">${live.concat(other).map(offOpt).join('')}</optgroup>` : '');
+  // v157: the running schemes (checked against their slabs) and one plain choice — "Not as per the scheme" — for a benefit given outside any slab
+  sel.innerHTML = '<option value="">— choose —</option>' +
+    (live.length ? `<optgroup label="Running on ${stDmy(d)} · checked against the slab">${live.map(opt).join('')}</optgroup>` : '') +
+    (none ? `<optgroup label="Special case"><option value="${none.id}">Not as per the scheme — given although no slab was completed</option></optgroup>` : '');
   if (cur) sel.value = cur;
-  const h = $('ss-sch-hint'); if (h) h.textContent = all.length ? (live.length ? '' : 'No scheme is running on this date — pick from the other schemes if it still applies.') : 'No scheme announced yet — announce one in 🎁 Scheme master first.';
+  const h = $('ss-sch-hint'); if (h) h.textContent = live.length ? '' : (all.length ? 'No scheme is running on this date — a benefit given anyway is recorded as “Not as per the scheme”.' : 'No scheme announced yet — announce one in 🎁 Scheme master, or record the benefit as “Not as per the scheme”.');
 }
 // Is the retailer eligible for the chosen scheme on this bill? Cases of the scheme's brands lifted within the
 // scheme period up to and including this bill must reach the first slab (the database enforces the same rule).
-// v156: what is chosen in the scheme box — the scheme id and whether it was given "not as per the scheme" (off the slab)
-function ssSchPick(){ const v = ($('ss-sch') && $('ss-sch').value) || ''; const off = v.startsWith('OFF:'); return { id: off ? v.slice(4) : v, off }; }
+// v157: the standing head "Not as per the scheme" (code NOT-AS-PER-SCHEME in Scheme master) — a benefit given outside any slab; no slab check
+const SCH_NONE_CODE = 'NOT-AS-PER-SCHEME';
+function schIsNone(s){ return !!s && s.code === SCH_NONE_CODE; }
+function schLabel(s){ return !s ? '(scheme)' : (schIsNone(s) ? 'Not as per the scheme' : s.code + ' — ' + s.name); }
+function ssSchPick(){ const v = ($('ss-sch') && $('ss-sch').value) || ''; return { id: v, off: schIsNone((window.__ssSchemes||[]).find(x=>x.id===v)) }; }
 async function ssSchemeEligibility(){
   const pk = ssSchPick(), sch = (window.__ssSchemes||[]).find(x=>x.id===pk.id);
   const retId = $('ss-ret').value, d = $('ss-date').value || todayISO();
   if (!sch || !retId) return null;
-  if (pk.off) return { ok:true, off:true, msg:`Not as per the scheme — recorded against ${sch.code} as a special case; the slab is not checked and the claim shows as “not as per the scheme” for the Director to approve or reject.` };
+  if (pk.off) return { ok:true, off:true, msg:'Not as per the scheme — no slab is checked. The benefit is recorded as a special case and goes to the Director for approval in Scheme master → Reimbursement → Not as per the scheme.' };
   const lines = ssLines().filter(l=>l.sku && l.cases>0).map(l=>({ sku_id: l.sku, cases: l.cases }));
   const { data, error } = await db.schema('sales').rpc('scheme_bill_check', { p_scheme: sch.id, p_retailer: retId, p_date: d, p_lines: lines, p_exclude: window.__ssEditId || null });
   if (error) return { ok:false, msg: error.message };
@@ -9104,7 +9104,7 @@ async function ssSave(){
   let rows = lines.map(l=>Object.assign({}, base, blank, { sku_id: l.sku, cases: l.cases }));
   if ($('ss-sg') && $('ss-sg').value === 'YES'){
     const pk = ssSchPick(), schId = pk.id, st = $('ss-stype').value;
-    if (!schId){ say('ss-msg','Choose the scheme under which the reimbursement was given (as per the slab, or not as per the scheme).',false); return; }
+    if (!schId){ say('ss-msg','Choose the scheme under which the reimbursement was given, or “Not as per the scheme”.',false); return; }
     const el = await ssSchemeEligibility();
     if (el && !el.ok){ alert(el.msg); say('ss-msg', el.msg, false); return; }
     const sch = (window.__ssSchemes||[]).find(x=>x.id===schId) || {}, brands = sch.brand_ids || [];
@@ -9372,7 +9372,7 @@ async function hubStrip(){
     // 3. field visits today
     jobs.push((async () => { const { data } = await S.from('v_field_visits').select('id, salesman, visit_date').eq('visit_date', today).limit(500); const v = data||[]; return { n: v.length, who: new Set(v.map(x=>x.salesman)).size }; })());
     // 4. schemes running
-    jobs.push((async () => { const { data } = await S.from('schemes').select('id, status, date_to').eq('status','ACTIVE'); return (data||[]).filter(x=>!x.date_to || x.date_to >= today).length; })());
+    jobs.push((async () => { const { data } = await S.from('schemes').select('id, code, status, date_to').eq('status','ACTIVE'); return (data||[]).filter(x=>!schIsNone(x) && (!x.date_to || x.date_to >= today)).length; })());
     // 5. marketing budget this month
     jobs.push((async () => { if (!allowed.includes('marketing')) return null; const { data } = await S.from('v_mkt_budget').select('period, period_type, amount, spent').eq('period', mon); const r = data||[]; return { budget: r.reduce((a,x)=>a+Number(x.amount||0),0), spent: r.reduce((a,x)=>a+Number(x.spent||0),0) }; })());
     const [pri, sec, fv, nsch, mk] = await Promise.all(jobs.map(p => p.catch(() => null)));
@@ -16287,7 +16287,7 @@ async function schRenderMain(){
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin:4px 0;">${M.brands.filter(b=>b.is_active!==false).map(b=>`<label style="font-weight:normal;font-size:12.5px;display:flex;gap:4px;align-items:center;"><input type="checkbox" class="sc-brand" value="${b.id}">${esc(b.name)}</label>`).join('')}</div>
       <div class="row2c" style="margin-top:8px;"><div><label>From date *</label><input type="date" id="sc-from" value="${todayISO()}"></div>
         <div><label>To date *</label><input type="date" id="sc-to"></div></div>
-      <div class="row2c" style="margin-top:8px;"><div><label>Order of application * <span style="font-weight:normal;font-size:11px;color:#777">(1 = applied first)</span></label><input type="number" id="sc-prio" min="1" step="1" value="${((window.__schemes||[]).length?Math.max(0,...(window.__schemes||[]).map(x=>Number(x.priority)||0)):0)+1}"></div>
+      <div class="row2c" style="margin-top:8px;"><div><label>Order of application * <span style="font-weight:normal;font-size:11px;color:#777">(1 = applied first)</span></label><input type="number" id="sc-prio" min="1" step="1" value="${((window.__schemes||[]).filter(x=>!schIsNone(x)).length?Math.max(0,...(window.__schemes||[]).filter(x=>!schIsNone(x)).map(x=>Number(x.priority)||0)):0)+1}"></div>
         <div><label>Reimbursement value is</label><select id="sc-basis" onchange="$('sc-slab-val').placeholder=this.value==='PER_CASE'?'₹ per case (e.g. 350)':'₹ per retailer, fixed (e.g. 2000)'"><option value="PER_RETAILER">Fixed ₹ per retailer (e.g. a free case)</option><option value="PER_CASE">₹ per case, on every counted case</option></select></div></div>
       <label style="font-weight:normal;font-size:12.5px;display:flex;gap:6px;align-items:center;margin-top:8px;"><input type="checkbox" id="sc-once"> <span><b>One time per outlet</b> — once a retailer's claim under this scheme is approved, he gets nothing more under it; all his later lifting counts for the next scheme (e.g. a launching 3+1)</span></label>
       <p style="font-size:11.5px;color:#777;margin:4px 0 0;">When two schemes run together, the one with the lower number takes its cases first (a fixed-benefit scheme takes its slab minimum plus the free cases it gives — e.g. 3+1 uses 4 cases of the outlet's lifting — once per outlet; a per-case scheme takes all the cases it pays on) — only the <b>balance</b> counts for the next scheme. Within a scheme the highest slab reached applies, never two slabs together.</p>
@@ -16304,7 +16304,7 @@ async function schRenderMain(){
   }
   html += '<div id="sc-report"></div>';
   html += `<h4 class="sec">Schemes &nbsp;${canEd?'<button class="btn gold sm" onclick="schFormOpen()">➕ Announce new scheme</button> ':''}<button class="btn ghost sm" onclick="window.__schAllOpen=false;schSummary()">📈 Summary report — spend vs sales, all schemes</button> <button class="btn ghost sm" onclick="schAllReimb()">💰 Distributor reimbursements — all schemes</button> <span style="display:inline-flex;gap:6px;white-space:nowrap;vertical-align:middle;"><button class="mini" onclick="schExportCsv('sc-list','Scheme master')" title="The scheme list as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button><button class="mini" onclick="schPrintReport('sc-list','Scheme master')">🖨 Print / save PDF</button></span></h4><div id="sc-list"><div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><colgroup><col style="width:10%"><col style="width:13%"><col style="width:9%"><col style="width:14%"><col style="width:12%"><col style="width:17%"><col style="width:6%"><col style="width:19%"></colgroup><thead><tr><th>Code</th><th>Scheme</th><th>Period</th><th>Brand</th><th>Categories</th><th>Slabs</th><th>Status</th><th></th></tr></thead><tbody>` +
-    ((schemes||[]).map(s=>{
+    ((schemes||[]).filter(s=>!schIsNone(s)).map(s=>{
       const today = todayISO();
       const state = s.status!=='ACTIVE' ? 'CLOSED' : (s.date_from>today ? 'UPCOMING' : (s.date_to<today ? 'ENDED' : 'LIVE'));
       const pill = state==='LIVE'?'DELIVERED':(state==='UPCOMING'?'RECEIVED':(state==='ENDED'?'DISPATCHED':'CANCELLED'));
@@ -16581,7 +16581,7 @@ async function schReimb(id){
     <div class="table-scroll"><table class="mkt-fit" style="font-size:12px;"><thead><tr><th>Bill date</th><th>Distributor</th><th>Retailer</th><th>Bill (SKU · cases)</th><th>Given</th><th class="amount">₹ amount</th><th class="amount">Free issue value ₹</th><th class="amount">To reimburse ₹</th></tr></thead><tbody>` +
     (C.claims.map(c=>`<tr><td>${schDMY(c.x.sale_date)}</td><td>${esc(schDistName(c.x.party_id))}</td><td><b>${esc(c.ret?c.ret.name:'?')}</b>${c.ret&&c.ret.category?'<br><span style="font-size:11px;color:#777">'+esc(c.ret.category)+'</span>':''}</td>
       <td style="font-size:12px;">${esc(c.sku.sku_code||'?')} · ${c.x.cases} case(s)</td>
-      <td style="font-size:12px;">${c.x.scheme_type==='FREE' ? esc(c.freeTxt)+' free' : '₹ amount'}${c.x.off_slab?'<br><span style="color:#b26a00;font-weight:600">not as per the scheme — slab not completed</span>':''}${c.x.scheme_note?'<br><span style="color:#777">'+esc(c.x.scheme_note)+'</span>':''}</td>
+      <td style="font-size:12px;">${c.x.scheme_type==='FREE' ? esc(c.freeTxt)+' free' : '₹ amount'}${c.x.off_slab?'<br><span style="color:#b26a00;font-weight:600">not as per the scheme — special case</span>':''}${c.x.scheme_note?'<br><span style="color:#777">'+esc(c.x.scheme_note)+'</span>':''}</td>
       <td class="amount">${c.cash?inr(c.cash):'—'}</td><td class="amount">${c.x.scheme_type==='FREE' ? (c.noPrice?'<span style="color:#b3261e">no price set in Brands &amp; SKUs</span>':inr(c.freeVal)+`<br><span style="font-size:10.5px;color:#777">landed ₹ ${inr(c.landedCase)}/case · ₹ ${inr(c.landedBtl)}/btl</span>`) : '—'}</td><td class="amount"><b>${inr(c.total)}</b></td></tr>`).join('')
       || '<tr><td colspan="8" style="color:#777">No scheme benefit recorded on any secondary-sale bill for this scheme yet. Record it on the Retailer-wise (secondary sale) tab — “Scheme reimbursement given? → Yes”.</td></tr>') +
     (C.claims.length ? `<tr style="font-weight:700;background:#faf6ea;"><td colspan="5">Total</td><td class="amount">${inr(T.cash)}</td><td class="amount">${inr(T.freeVal)}</td><td class="amount">${inr(T.total)}</td></tr>` : '') + '</tbody></table></div></details>';
