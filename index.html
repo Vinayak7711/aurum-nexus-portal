@@ -3816,7 +3816,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -8867,14 +8867,18 @@ async function srRender(){
       window.__ssRows = ss || []; window.__ssRetBy = retBy;
       try { const { data: sch } = await db.schema('sales').from('schemes').select('id, code, name, date_from, date_to, status, slabs, brand_ids, categories').order('date_from', {ascending:false}); window.__ssSchemes = sch || []; } catch(e){}
       await ssDsmLoad();
+      window.__srDet = {};
       for (const s of (ss||[])){
-        const r = retBy[s.retailer_id];
-        bump(s.retailer_id, r ? (r.code+' — '+r.name+(r.category?' · '+r.category:'')) : '(retailer removed)', brandName((skuBy[s.sku_id]||{}).brand_id), Number(s.cases));
+        const r = retBy[s.retailer_id], k = skuBy[s.sku_id] || {}, bn = brandName(k.brand_id);
+        bump(s.retailer_id, r ? (r.code+' — '+r.name+(r.category?' · '+r.category:'')) : '(retailer removed)', bn, Number(s.cases));
+        const d = (window.__srDet[s.retailer_id] ??= { r, brands:{} }); const b = (d.brands[bn] ??= { tot:0, skus:{} });
+        b.tot += Number(s.cases); b.skus[k.sku_code||'(SKU removed)'] = (b.skus[k.sku_code||'(SKU removed)']||0) + Number(s.cases);
       }
     }
     const gl = Object.values(groups).sort((a,b)=>b.tot-a.tot);
     const bt = Object.entries(brandTot).sort((a,b)=>b[1]-a[1]);
     let html = head;
+    if (srMode==='ret'){ box.innerHTML = head + srRetGlance(gl, bt, grand); srfApply(); window.__ssEditId = null; return; }
     html += `<h4 class="sec">Brand-wise total — ${grand} case${grand===1?'':'s'}</h4><div class="table-scroll"><table><thead><tr><th>Brand</th><th class="amount">Cases</th></tr></thead><tbody>` +
       (bt.map(([b,c])=>`<tr><td>${esc(b)}</td><td class="amount">${c}</td></tr>`).join('') || '<tr><td colspan="2" style="color:#777">No sales in this period.</td></tr>') + '</tbody></table></div>';
     html += `<h4 class="sec" style="margin-top:16px;">${srMode==='dist'?'Distributor':'Retailer'}-wise, brand by brand</h4><div class="table-scroll"><table><thead><tr><th>${srMode==='dist'?'Distributor':'Retailer'}</th><th>Brand</th><th class="amount">Cases</th></tr></thead><tbody>` +
@@ -8930,6 +8934,94 @@ function srRetToggle(rid){
   const r = $('srx-'+rid), l = $('srx-l-'+rid); if (!r) return;
   const open = r.style.display === 'none'; r.style.display = open ? '' : 'none';
   if (l) l.textContent = (open ? '▾' : '▸') + l.textContent.slice(1);
+  const card = r.closest('.srr-card'); if (card){ card.classList.toggle('open', open); if (open) card.scrollIntoView({ behavior:'smooth', block:'nearest' }); }
+}
+/* ---- v159: Retailer-wise (secondary sale) at a glance — headline strip, brand share, one card per retailer
+   ---- (brand → SKUs → total lifted), and a searchable list of the entries. ---- */
+function srRetGlance(gl, bt, grand){
+  const rows = window.__ssRows || [], det = window.__srDet || {};
+  const r1 = n => Math.round(n*100)/100;
+  { const [pf, pt] = srDates(), f = window.__srf; if (f && ((f.from && (f.from < pf || f.from > pt)) || (f.to && (f.to < pf || f.to > pt)))) window.__srf = {}; }   // a search from another period is dropped
+  const nRet = gl.length, nDist = new Set(rows.map(x=>x.party_id).filter(Boolean)).size;
+  const schRows = rows.filter(x=>x.scheme_given), schCash = schRows.filter(x=>x.scheme_type!=='FREE').reduce((t,x)=>t+(Number(x.scheme_amount)||0),0), schFree = schRows.filter(x=>x.scheme_type==='FREE').length;
+  const PAL = ['#1c2455','#0b57d0','#b8860b','#2e8b57','#c4511f','#7a5c10','#6b4fbb','#b3261e'];
+  const kpi = (l, v, sub, c) => `<div class="srr-kpi"><div class="l">${l}</div><div class="v" style="${c?'color:'+c:''}">${v}</div>${sub?`<div class="s">${sub}</div>`:''}</div>`;
+  let html = `<style>
+    .srr-kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin:0 0 10px;} @media(max-width:900px){.srr-kpis{grid-template-columns:1fr 1fr;}}
+    .srr-kpi{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0;} .srr-kpi .l{font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.04em;} .srr-kpi .v{font-size:22px;font-weight:700;line-height:1.2;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} .srr-kpi .s{font-size:10.5px;color:#777;margin-top:3px;line-height:1.3;}
+    .srr-brands{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 12px;} .srr-brands h5{font-size:12px;margin:0 0 6px;color:#333;} .srr-brands h5 span{font-weight:400;color:#999;font-size:11px;}
+    .srr-bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:#ebe7dc;margin:4px 0 6px;} .srr-bar div{height:100%;min-width:2px;}
+    .srr-leg{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:12px;color:#555;} .srr-leg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:middle;} .srr-leg b{color:#222;} .srr-leg em{font-style:normal;color:#999;font-size:10.5px;margin-left:3px;}
+    .srr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:10px;align-items:start;} .srr-card.open{grid-column:1 / -1;}
+    .srr-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-width:0;} .srr-card.open{border-color:#b8860b;}
+    .srr-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:4px;} .srr-head .nm{font-size:13px;font-weight:700;color:#1c2455;line-height:1.25;overflow-wrap:anywhere;} .srr-head .cd{font-size:10.5px;color:#777;margin-top:2px;} .srr-tot{text-align:right;white-space:nowrap;} .srr-tot b{font-size:20px;color:#1c2455;line-height:1;} .srr-tot span{display:block;font-size:10px;color:#777;text-transform:uppercase;letter-spacing:.04em;}
+    table.srr-tbl{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed;} table.srr-tbl td{padding:3px 4px;border:0;line-height:1.3;} table.srr-tbl tr.b td{font-weight:700;color:#222;border-top:1px dashed #eee;padding-top:5px;} table.srr-tbl tr.b:first-child td{border-top:0;} table.srr-tbl tr.k td{color:#666;font-size:11.5px;} table.srr-tbl tr.k td:first-child{padding-left:16px;} table.srr-tbl td.amount{text-align:right;white-space:nowrap;width:64px;}
+    .srr-foot{margin-top:6px;font-size:11.5px;color:#0b57d0;cursor:pointer;} .srr-x{margin-top:6px;}
+    .srf{display:flex;gap:6px 8px;flex-wrap:wrap;align-items:flex-end;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:6px 0 10px;} .srf label{display:block;font-size:10.5px;color:#777;margin:0 0 2px;text-transform:uppercase;letter-spacing:.04em;} .srf select,.srf input{width:auto;min-width:0;padding:6px 8px;font-size:12.5px;} .srf .g{min-width:0;}
+    table.srr-ent{table-layout:fixed;font-size:12px;} table.srr-ent th{font-size:10px;padding:7px 6px;white-space:normal;} table.srr-ent td{white-space:normal !important;overflow-wrap:anywhere;padding:7px 6px;vertical-align:top;line-height:1.35;} table.srr-ent td.amount{white-space:nowrap !important;} table.srr-ent .mini{display:inline-block;width:auto;white-space:nowrap;font-size:10.5px;padding:3px 7px;}
+  </style>
+  <div class="srr-kpis">
+    ${kpi('Cases lifted', r1(grand), nRet ? 'by '+nRet+' retailer'+(nRet===1?'':'s') : 'no secondary sale in this period', '#1c2455')}
+    ${kpi('Retailers billed', nRet, nRet ? r1(grand/nRet)+' cases per retailer' : '')}
+    ${kpi('Bill lines', rows.length, nDist ? 'from '+nDist+' distributor'+(nDist===1?'':'s') : '')}
+    ${kpi('Brands sold', bt.length, bt.length ? esc(bt[0][0])+' leads with '+r1(bt[0][1]) : '')}
+    ${kpi('Scheme benefit given', schRows.length ? (schCash?'₹ '+inr(schCash):'')+(schCash&&schFree?' + ':'')+(schFree?schFree+' free issue'+(schFree===1?'':'s'):'') : '—', schRows.length ? 'on '+schRows.length+' bill line'+(schRows.length===1?'':'s') : 'none recorded', '#1a7f37')}
+  </div>
+  <div class="srr-brands"><h5>Brand-wise total — ${r1(grand)} cases <span>share of the period</span></h5>
+    ${bt.length ? `<div class="srr-bar">${bt.map(([b,c],i)=>`<div style="width:${(c/grand*100).toFixed(2)}%;background:${PAL[i%PAL.length]}" title="${esc(b)} ${r1(c)} cases"></div>`).join('')}</div>
+    <div class="srr-leg">${bt.map(([b,c],i)=>`<span><i style="background:${PAL[i%PAL.length]}"></i>${esc(b)} <b>${r1(c)}</b><em>${Math.round(c/grand*100)}%</em></span>`).join('')}</div>` : '<div style="font-size:12px;color:#777">No sales in this period.</div>'}
+  </div>
+  <h4 class="sec" style="margin-top:6px;">Retailer-wise — brand, its SKUs and the total lifted <span style="font-weight:400;font-size:11.5px;color:#777">· biggest first · click “entries” on a card to edit or delete</span></h4>
+  <div class="srr-grid">` +
+  (gl.map(g=>{
+    const d = det[g.key] || { r:null, brands:{} }, r = d.r;
+    const n = rows.filter(x=>x.retailer_id===g.key).length;
+    const brands = Object.entries(d.brands).sort((a,b)=>b[1].tot-a[1].tot);
+    return `<div class="srr-card" id="srr-${g.key}">
+      <div class="srr-head"><div><div class="nm">${esc(r?r.name:g.name)}</div><div class="cd">${r?esc(r.code)+(r.category?' · '+esc(r.category):''):''}</div></div><div class="srr-tot"><b>${r1(g.tot)}</b><span>cases</span></div></div>
+      <table class="srr-tbl"><tbody>${brands.map(([bn,b])=>`<tr class="b"><td>${esc(bn)}</td><td class="amount">${r1(b.tot)}</td></tr>` + Object.entries(b.skus).sort((a,c)=>c[1]-a[1]).map(([sk,c])=>`<tr class="k"><td>↳ ${esc(sk)}</td><td class="amount">${r1(c)}</td></tr>`).join('')).join('')}</tbody></table>
+      <div class="srr-foot" id="srx-l-${g.key}" onclick="srRetToggle('${g.key}')">▸ ${n} entr${n===1?'y':'ies'} — click to edit / delete</div>
+      <div id="srx-${g.key}" class="srr-x" style="display:none;">${srRetEntries(g.key)}</div>
+    </div>`;
+  }).join('') || `<div style="color:#777;font-size:12.5px;">No secondary sales recorded in this period${srCanAdd()?' — record one from Sales &amp; Orders → New order → Retailer sale.':'.'}</div>`) +
+  `</div>` + srfBar() + `<div id="srf-out"></div>` +
+  (srCanAdd() ? `<p style="font-size:12px;color:#555;margin:12px 0 0;">To record a retailer sale (distributor → retailer) go to <b>Sales &amp; Orders → ➕ New order → 🏪 Retailer sale</b>. <button class="mini" onclick="openNewOrder('retail')">➕ Record a retailer sale</button></p>` : '');
+  return html;
+}
+// search box over the entries: date range (within the period), distributor, retailer, salesman / free text
+function srfBar(){
+  const rows = window.__ssRows || [], retBy = window.__ssRetBy || {}, f = window.__srf || {};
+  const [from, to] = srDates();
+  const dists = [...new Set(rows.map(x=>x.party_id).filter(Boolean))].map(id=>M.parties.find(p=>p.id===id)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name));
+  const rets = [...new Set(rows.map(x=>x.retailer_id))].map(id=>retBy[id]).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name));
+  return `<h4 class="sec" style="margin-top:16px;">Secondary sale entries — ${rows.length} in this period</h4>
+  <div class="srf">
+    <div class="g"><label>From</label><input type="date" id="srf-from" value="${f.from||from}" min="${from}" max="${to}"></div>
+    <div class="g"><label>To</label><input type="date" id="srf-to" value="${f.to||to}" min="${from}" max="${to}"></div>
+    <div class="g"><label>Distributor</label><select id="srf-dist"><option value="">All distributors</option>${dists.map(p=>`<option value="${p.id}"${f.dist===p.id?' selected':''}>${esc(p.code)} — ${esc(p.name)}</option>`).join('')}</select></div>
+    <div class="g"><label>Retailer (party)</label><select id="srf-ret"><option value="">All retailers</option>${rets.map(r=>`<option value="${r.id}"${f.ret===r.id?' selected':''}>${esc(r.code)} — ${esc(r.name)}</option>`).join('')}</select></div>
+    <div class="g" style="flex:1 1 160px;"><label>Search</label><input type="text" id="srf-q" value="${esc(f.q||'')}" placeholder="salesman, SKU, brand, scheme…" style="width:100%;" onkeydown="if(event.key==='Enter')srfApply(true)"></div>
+    <div class="g" style="display:flex;gap:6px;"><button class="btn gold sm" onclick="srfApply(true)">🔍 Search</button><button class="btn ghost sm" onclick="srfAll()">All entries</button></div>
+  </div>`;
+}
+function srfAll(){ window.__srf = {}; const [from,to] = srDates(); if ($('srf-from')) $('srf-from').value = from; if ($('srf-to')) $('srf-to').value = to; if ($('srf-dist')) $('srf-dist').value = ''; if ($('srf-ret')) $('srf-ret').value = ''; if ($('srf-q')) $('srf-q').value = ''; srfApply(); }
+function srfApply(read){
+  const out = $('srf-out'); if (!out) return;
+  if (read || !window.__srf){ window.__srf = { from: $('srf-from')?.value||'', to: $('srf-to')?.value||'', dist: $('srf-dist')?.value||'', ret: $('srf-ret')?.value||'', q: ($('srf-q')?.value||'').trim() }; }
+  const f = window.__srf, rows = window.__ssRows || [], retBy = window.__ssRetBy || {};
+  const skuBy = {}; M.skus.forEach(k=>skuBy[k.id]=k);
+  const q = (f.q||'').toLowerCase();
+  const list = rows.filter(x=>{
+    if (f.from && x.sale_date < f.from) return false; if (f.to && x.sale_date > f.to) return false;
+    if (f.dist && x.party_id !== f.dist) return false; if (f.ret && x.retailer_id !== f.ret) return false;
+    if (q){ const k = skuBy[x.sku_id]||{}, r = retBy[x.retailer_id]||{}, p = M.parties.find(z=>z.id===x.party_id)||{}, b = M.brands.find(z=>z.id===k.brand_id)||{}, sch = (window.__ssSchemes||[]).find(z=>z.id===x.scheme_id)||{};
+      const hay = [r.name, r.code, p.name, p.code, k.sku_code, b.name, ssDsmName(x.dist_salesman_id), sch.code, sch.name, x.scheme_note].filter(Boolean).join(' ').toLowerCase();
+      if (!hay.includes(q)) return false; }
+    return true;
+  });
+  const any = f.from || f.to || f.dist || f.ret || f.q;
+  const cs = list.reduce((t,x)=>t+(Number(x.cases)||0),0);
+  out.innerHTML = `<p style="font-size:12px;color:#555;margin:0 0 6px;">Showing <b>${list.length}</b> of ${rows.length} entr${rows.length===1?'y':'ies'}${any?' matching the search':''} · <b>${Math.round(cs*100)/100}</b> cases</p>` + srSecEntries(list);
 }
 function srRetEntries(rid){
   const rows = (window.__ssRows||[]).filter(x=>x.retailer_id===rid), retBy = window.__ssRetBy || {};
@@ -8952,20 +9044,19 @@ function ssCanChange(x){
   const p = (me && me.permissions_json && me.permissions_json.sales) || {};
   return isDir() || !!(p.edit || p.admin) || (!!p.add && x.created_by === me.id);
 }
-function srSecEntries(){
-  const rows = window.__ssRows || [], retBy = window.__ssRetBy || {};
-  if (!rows.length) return '';
+function srSecEntries(list){
+  const rows = list || window.__ssRows || [], retBy = window.__ssRetBy || {};
+  if (!rows.length) return '<div style="font-size:12.5px;color:#777;padding:8px 0;">No entries match.</div>';
   const skuBy = {}; M.skus.forEach(k=>skuBy[k.id]=k);
   const pName = id => { const p = M.parties.find(x=>x.id===id); return p ? p.code+' — '+p.name : '—'; };
-  return `<h4 class="sec" style="margin-top:16px;">Secondary sale entries — ${rows.length} in this period</h4>
-    <div class="table-scroll"><table><thead><tr><th>Date</th><th>Distributor (seller)</th><th>Retailer (buyer)</th><th>Brand</th><th>SKU</th><th class="amount">Cases</th><th>Scheme reimbursement</th><th></th></tr></thead><tbody>` +
+  return `<div class="table-scroll"><table class="srr-ent"><colgroup><col style="width:8%"><col style="width:19%"><col style="width:19%"><col style="width:9%"><col style="width:13%"><col style="width:6%"><col style="width:16%"><col style="width:10%"></colgroup><thead><tr><th>Date</th><th>Distributor (seller)</th><th>Retailer (buyer)</th><th>Brand</th><th>SKU</th><th class="amount">Cases</th><th>Scheme reimbursement</th><th></th></tr></thead><tbody>` +
     rows.map(x=>{ const r = retBy[x.retailer_id], k = skuBy[x.sku_id] || {};
       const sch = (window.__ssSchemes||[]).find(q=>q.id===x.scheme_id);
       const schTxt = !x.scheme_given ? '<span style="color:#999">No</span>'
         : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${x.off_slab||schIsNone(sch)?'<span style="color:#b26a00;font-weight:600">Not as per the scheme</span>':esc(schLabel(sch))}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
       return `<tr><td>${schDMY(x.sale_date)}</td><td>${esc(pName(x.party_id))}${x.dist_salesman_id?'<br><span style="font-size:11px;color:#777">👤 '+esc(ssDsmName(x.dist_salesman_id)||'salesman')+'</span>':''}</td><td>${r ? esc(r.code+' — '+r.name) : '(retailer removed)'}</td>
         <td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b></td><td style="font-size:12.5px;">${schTxt}</td>
-        <td style="white-space:nowrap">${ssCanChange(x) ? `<button class="mini" onclick="ssEdit('${x.id}')">Edit</button> <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="ssDel('${x.id}')">🗑 Delete</button>` : ''}</td></tr>`; }).join('') +
+        <td>${ssCanChange(x) ? `<button class="mini" onclick="ssEdit('${x.id}')">Edit</button> <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="ssDel('${x.id}')">🗑</button>` : ''}</td></tr>`; }).join('') +
     `</tbody></table></div>`;
 }
 async function ssEdit(id){
