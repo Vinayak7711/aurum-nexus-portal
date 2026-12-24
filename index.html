@@ -3816,7 +3816,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -8942,7 +8942,7 @@ function srRetToggle(rid){
 function srRetGlance(gl, bt, grand){
   const rows = window.__ssRows || [], det = window.__srDet || {};
   const r1 = n => Math.round(n*100)/100;
-  { const [pf, pt] = srDates(), f = window.__srf; if (f && ((f.from && (f.from < pf || f.from > pt)) || (f.to && (f.to < pf || f.to > pt)))) window.__srf = {}; }   // a search from another period is dropped
+  { const [pf, pt] = srDates(), f = window.__srf; if (f && ((f.from && (f.from < pf || f.from > pt)) || (f.to && (f.to < pf || f.to > pt)))) window.__srf = { on:false }; }   // a search from another period is dropped
   const nRet = gl.length, nDist = new Set(rows.map(x=>x.party_id).filter(Boolean)).size;
   const schRows = rows.filter(x=>x.scheme_given), schCash = schRows.filter(x=>x.scheme_type!=='FREE').reduce((t,x)=>t+(Number(x.scheme_amount)||0),0), schFree = schRows.filter(x=>x.scheme_type==='FREE').length;
   const PAL = ['#1c2455','#0b57d0','#b8860b','#2e8b57','#c4511f','#7a5c10','#6b4fbb','#b3261e'];
@@ -8999,18 +8999,32 @@ function srRetMatrix(gl, bt, grand){
     table.srr-mx td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} table.srr-mx td.amount{text-align:right;} table.srr-mx td.bt{font-weight:700;background:#faf6ea;} table.srr-mx td.first{border-left:2px solid #f1ead3;}
     table.srr-mx td.nm{white-space:normal;overflow-wrap:anywhere;line-height:1.25;} table.srr-mx td.nm b{color:#1c2455;} table.srr-mx td.nm .cd{font-size:10px;color:#777;} table.srr-mx td.nm .en{font-size:10.5px;color:#0b57d0;cursor:pointer;}
     table.srr-mx td.gt{font-weight:700;color:#1c2455;background:#f1ead3;font-size:12.5px;}
-    table.srr-mx tbody tr:nth-child(4n+1) td{background-color:#fcfbf7;} table.srr-mx tbody tr:nth-child(4n+1) td.bt{background:#f7f1dc;}
+    table.srr-mx tbody tr.cat td{background:#e9edf7;color:#1c2455;font-weight:700;font-size:11.5px;letter-spacing:.02em;padding:6px 8px;border-top:2px solid #c9d1ea;} table.srr-mx tbody tr.cat td span{font-weight:400;color:#556;}
+    table.srr-mx tbody tr.sub td{background:#f4f1e6;font-weight:700;color:#444;border-bottom:2px solid #e2dbc3;} table.srr-mx tbody tr.sub td.bt{background:#ece5cc;} table.srr-mx tbody tr.sub td.gt{background:#e6dcb8;}
     table.srr-mx tfoot td{font-weight:700;background:#1c2455;color:#fff;border-top:2px solid #b8860b;} table.srr-mx tfoot td.bt{background:#2a3266;color:#f6e7b2;}
   </style>
   <div class="table-scroll"><table class="srr-mx"><colgroup><col style="width:${w1}%">${brands.map(b=>b.skus.map(()=>`<col style="width:${wc.toFixed(2)}%">`).join('')+`<col style="width:${wc.toFixed(2)}%">`).join('')}<col style="width:${wT}%"></colgroup>
     <thead><tr class="b"><th rowspan="2" style="text-align:left;">Retailer</th>${brands.map((b,i)=>`<th colspan="${b.skus.length+1}" style="border-bottom:3px solid ${PAL[i%PAL.length]};">${esc(b.bn)}</th>`).join('')}<th rowspan="2" class="amount">Total</th></tr>
       <tr class="k">${brands.map(b=>{ const sh = shortOf(b); return b.skus.map(x=>`<th title="${esc(x.sk)}">${esc(sh[x.sk])}</th>`).join('') + `<th class="bt">${esc(b.bn)} total</th>`; }).join('')}</tr></thead><tbody>` +
-    gl.map(g=>{
-      const d = det[g.key] || { r:null, brands:{} }, r = d.r, n = rows.filter(x=>x.retailer_id===g.key).length;
-      const cells = brands.map(b=>{ const bd = d.brands[b.bn]; return b.skus.map((x,i)=>`<td class="amount${i===0?' first':''}">${show(bd ? bd.skus[x.sk] : 0)}</td>`).join('') + `<td class="amount bt">${show(bd ? bd.tot : 0)}</td>`; }).join('');
-      return `<tr><td class="nm"><b>${esc(r?r.name:g.name)}</b><br><span class="cd">${r?esc(r.code)+(r.category?' · '+esc(r.category):''):''}</span> <span class="en" id="srx-l-${g.key}" onclick="srRetToggle('${g.key}')">▸ ${n} entr${n===1?'y':'ies'}</span></td>${cells}<td class="amount gt">${r1(g.tot)}</td></tr>
-        <tr id="srx-${g.key}" style="display:none;"><td colspan="${nCols+2}" style="white-space:normal;background:#fcfbf7;padding:6px 10px 10px;border-left:3px solid #b8860b;">${srRetEntries(g.key)}</td></tr>`;
-    }).join('') +
+    (()=>{
+      // v161: retailers grouped by licence category — FL-2 first, then FL-3, then the rest — alphabetical within each group
+      const catOf = g => ((det[g.key]||{}).r||{}).category || 'Other';
+      const catRank = c => { const i = RETAILER_CATS.indexOf(c); return i < 0 ? RETAILER_CATS.length : i; };
+      const nameOf = g => (((det[g.key]||{}).r||{}).name || g.name || '').toLowerCase();
+      const sorted = gl.slice().sort((a,b)=>catRank(catOf(a))-catRank(catOf(b)) || catOf(a).localeCompare(catOf(b)) || nameOf(a).localeCompare(nameOf(b)));
+      const groups = []; sorted.forEach(g=>{ const c = catOf(g); let G = groups[groups.length-1]; if (!G || G.cat !== c){ G = { cat:c, list:[] }; groups.push(G); } G.list.push(g); });
+      return groups.map(G=>{
+        const sub = { tot:0, b:{} }; G.list.forEach(g=>{ sub.tot += g.tot; const d = det[g.key]||{brands:{}}; Object.entries(d.brands).forEach(([bn,b])=>{ const x = (sub.b[bn] ??= { tot:0, skus:{} }); x.tot += b.tot; Object.entries(b.skus).forEach(([sk,c])=>x.skus[sk]=(x.skus[sk]||0)+c); }); });
+        return `<tr class="cat"><td colspan="${nCols+2}">${esc(G.cat)} <span>· ${G.list.length} retailer${G.list.length===1?'':'s'} · ${r1(sub.tot)} cases</span></td></tr>` +
+          G.list.map(g=>{
+            const d = det[g.key] || { r:null, brands:{} }, r = d.r, n = rows.filter(x=>x.retailer_id===g.key).length;
+            const cells = brands.map(b=>{ const bd = d.brands[b.bn]; return b.skus.map((x,i)=>`<td class="amount${i===0?' first':''}">${show(bd ? bd.skus[x.sk] : 0)}</td>`).join('') + `<td class="amount bt">${show(bd ? bd.tot : 0)}</td>`; }).join('');
+            return `<tr><td class="nm"><b>${esc(r?r.name:g.name)}</b><br><span class="cd">${r?esc(r.code):''}</span> <span class="en" id="srx-l-${g.key}" onclick="srRetToggle('${g.key}')">▸ ${n} entr${n===1?'y':'ies'}</span></td>${cells}<td class="amount gt">${r1(g.tot)}</td></tr>
+              <tr id="srx-${g.key}" style="display:none;"><td colspan="${nCols+2}" style="white-space:normal;background:#fcfbf7;padding:6px 10px 10px;border-left:3px solid #b8860b;">${srRetEntries(g.key)}</td></tr>`;
+          }).join('') +
+          `<tr class="sub"><td>${esc(G.cat)} total</td>${brands.map(b=>{ const bd = sub.b[b.bn]; return b.skus.map((x,i)=>`<td class="amount${i===0?' first':''}">${show(bd ? bd.skus[x.sk] : 0)}</td>`).join('') + `<td class="amount bt">${show(bd ? bd.tot : 0)}</td>`; }).join('')}<td class="amount gt">${r1(sub.tot)}</td></tr>`;
+      }).join('');
+    })() +
     `</tbody><tfoot><tr><td>Total · ${gl.length} retailer${gl.length===1?'':'s'}</td>${brands.map(b=>b.skus.map((x,i)=>`<td class="amount${i===0?' first':''}">${r1(x.tot)}</td>`).join('') + `<td class="amount bt">${r1(b.tot)}</td>`).join('')}<td class="amount">${r1(grand)}</td></tr></tfoot></table></div>`;
   return html;
 }
@@ -9030,11 +9044,12 @@ function srfBar(){
     <div class="g" style="display:flex;gap:6px;"><button class="btn gold sm" onclick="srfApply(true)">🔍 Search</button><button class="btn ghost sm" onclick="srfAll()">All entries</button></div>
   </div>`;
 }
-function srfAll(){ window.__srf = {}; const [from,to] = srDates(); if ($('srf-from')) $('srf-from').value = from; if ($('srf-to')) $('srf-to').value = to; if ($('srf-dist')) $('srf-dist').value = ''; if ($('srf-ret')) $('srf-ret').value = ''; if ($('srf-q')) $('srf-q').value = ''; srfApply(); }
+function srfAll(){ window.__srf = { on:true }; const [from,to] = srDates(); if ($('srf-from')) $('srf-from').value = from; if ($('srf-to')) $('srf-to').value = to; if ($('srf-dist')) $('srf-dist').value = ''; if ($('srf-ret')) $('srf-ret').value = ''; if ($('srf-q')) $('srf-q').value = ''; srfApply(); }
 function srfApply(read){
   const out = $('srf-out'); if (!out) return;
-  if (read || !window.__srf){ window.__srf = { from: $('srf-from')?.value||'', to: $('srf-to')?.value||'', dist: $('srf-dist')?.value||'', ret: $('srf-ret')?.value||'', q: ($('srf-q')?.value||'').trim() }; }
+  if (read || !window.__srf){ window.__srf = { on: !!read, from: $('srf-from')?.value||'', to: $('srf-to')?.value||'', dist: $('srf-dist')?.value||'', ret: $('srf-ret')?.value||'', q: ($('srf-q')?.value||'').trim() }; }
   const f = window.__srf, rows = window.__ssRows || [], retBy = window.__ssRetBy || {};
+  if (!f.on){ out.innerHTML = `<div style="font-size:12.5px;color:#777;background:#fff;border:1px dashed var(--line);border-radius:12px;padding:14px 12px;text-align:center;">Choose the dates, distributor or retailer (or type a word) and press <b>🔍 Search</b> to display the entries — or press <b>All entries</b> to list all ${rows.length} of this period.</div>`; return; }
   const skuBy = {}; M.skus.forEach(k=>skuBy[k.id]=k);
   const q = (f.q||'').toLowerCase();
   const list = rows.filter(x=>{
@@ -9045,12 +9060,13 @@ function srfApply(read){
       if (!hay.includes(q)) return false; }
     return true;
   });
+  list.sort((a,b)=>(a.sale_date<b.sale_date?-1:a.sale_date>b.sale_date?1:0) || ((a.created_at||'')<(b.created_at||'')?-1:1));   // from the start date onward
   const [pf, pt] = srDates(); const any = f.dist || f.ret || f.q || (f.from && f.from !== pf) || (f.to && f.to !== pt);
   const cs = list.reduce((t,x)=>t+(Number(x.cases)||0),0);
   out.innerHTML = `<p style="font-size:12px;color:#555;margin:0 0 6px;">Showing <b>${list.length}</b> of ${rows.length} entr${rows.length===1?'y':'ies'}${any?' matching the search':''} · <b>${Math.round(cs*100)/100}</b> cases</p>` + srSecEntries(list);
 }
 function srRetEntries(rid){
-  const rows = (window.__ssRows||[]).filter(x=>x.retailer_id===rid), retBy = window.__ssRetBy || {};
+  const rows = (window.__ssRows||[]).filter(x=>x.retailer_id===rid).sort((a,b)=>(a.sale_date<b.sale_date?-1:a.sale_date>b.sale_date?1:0)), retBy = window.__ssRetBy || {};
   if (!rows.length) return '<span style="color:#777;font-size:12px;">No entries.</span>';
   const skuBy = {}; M.skus.forEach(k=>skuBy[k.id]=k);
   const pName = id => { const p = M.parties.find(x=>x.id===id); return p ? p.code+' — '+p.name : '—'; };
