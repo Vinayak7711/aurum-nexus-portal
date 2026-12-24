@@ -507,10 +507,13 @@
       <button class="chip" id="hg-schemes" onclick="hubGroup('schemes')">🎁 Schemes</button>
       <button class="chip" id="hg-marketing" onclick="hubGroup('marketing')">📣 Marketing</button>
     </div>
-    <div class="subtabs hub-row" id="hr-team">
+    <div class="subtabs hub-row" id="hr-team" style="align-items:center;">
+      <span style="display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:#fff;gap:2px;"><button class="chip on" id="rp-cat-co" onclick="stCat('co')" style="margin:0;">🏢 Company sales team</button><button class="chip" id="rp-cat-dsm" onclick="stCat('dsm')" style="margin:0;">🤝 Distributor sales team</button></span>
+      <span style="display:inline-block;width:1px;height:22px;background:var(--line);margin:0 6px;"></span>
       <button class="chip on" id="rp-today" onclick="reportsTab('today')">📅 Today — team report</button>
       <button class="chip" id="rp-mine" onclick="reportsTab('mine')">🗓 Month report</button>
       <button class="chip hidden" id="rp-team" onclick="reportsTab('team')">👥 Team — consolidated</button>
+      <button class="chip hidden" id="rp-dsm" onclick="reportsTab('dsm')">📊 Distributor salesmen — consolidated</button>
     </div>
     <div class="subtabs hub-row hidden" id="hr-targets">
       <button class="chip hidden" id="rp-plan" onclick="reportsTab('plan')">🎯 FY target plan — districts &amp; salesmen</button>
@@ -858,7 +861,7 @@ const PERM_ACTIONS = ['view','add','edit','admin'];
 const SECTIONS = {
   party:    [['pm-d','Distributors list'],['pm-v','Vendors list'],['pm-r','Retailers list'],
              ['ot-apps','Distributor applications'],['ot-vendors','Register vendor'],['ot-retailers','Register retailer']],
-  reports:  [['rp-today','Today — team report'],['rp-mine','Month report'],['rp-team','Team — consolidated'],['rp-plan','FY target plan'],['rp-targets','Monthly & quarterly targets'],
+  reports:  [['rp-today','Today — team report'],['rp-mine','Month report'],['rp-team','Team — consolidated'],['rp-dsm','Distributor sales team'],['rp-plan','FY target plan'],['rp-targets','Monthly & quarterly targets'],
              ['fld-visits','Field visits'],['fld-salesmen','Salesmen'],['fld-creds','App credentials'],['fld-counter','Counter sales (CSM)']],
   salesrep: [['sr-dist','Distributor-wise (primary)'],['sr-ret','Retailer-wise (secondary)'],['sr-sch','Scheme master']],
   brand:    [],
@@ -3816,7 +3819,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -9316,6 +9319,9 @@ async function openReports(){
   window.__hasReports = window.__hasReports || chain.length > 0;
   const hasTeam = teamMembers.length || chain.length;
   $('rp-team').classList.toggle('hidden', !(isDir() || hasTeam));
+  // v162: the distributors' own salesmen (named on the secondary-sale bills) — Director, leaders and anyone with sales rights
+  window.__dsmTabOk = isDir() || hasTeam || !!(me?.permissions_json?.sales && (me.permissions_json.sales.view || me.permissions_json.sales.add || me.permissions_json.sales.edit || me.permissions_json.sales.admin));
+  stCat(window.__stCat || 'co', true);
   // Targets: the Director hands each team leader a total; a leader divides his
   // total among his salesmen — so leaders see this tab too.
   $('rp-targets').classList.toggle('hidden', !(isDir() || hasTeam));
@@ -9480,7 +9486,7 @@ function hubGroupsAllowed(){
   const out = [];
   const hasTeamRights = isDir() || !!(window.__teamAll||[]).length || !!(window.__hasReports);
   if (modTicked('reports')){
-    if (['rp-today','rp-mine','rp-team'].some(id => secAllowed('reports', id))) out.push('team');
+    if (['rp-today','rp-mine','rp-team','rp-dsm'].some(id => secAllowed('reports', id))) out.push('team');
     if ((isDir() || hasTeamRights || !!(me?.permissions_json?.sales?.edit)) && ['rp-plan','rp-targets'].some(id => secAllowed('reports', id))) out.push('targets');
     const canCsm = isDir() || inAccountsJS() || me?.role === 'ADMIN' || !!(me?.permissions_json?.sales && (me.permissions_json.sales.view || me.permissions_json.sales.add || me.permissions_json.sales.edit || me.permissions_json.sales.admin));
     if ((hasTeamRights && ['fld-visits','fld-salesmen','fld-creds'].some(id => secAllowed('reports', id))) || (canCsm && secAllowed('reports','fld-counter'))) out.push('field');
@@ -9491,6 +9497,121 @@ function hubGroupsAllowed(){
   }
   if (modTicked('mkt') && (canMkt() || inAccountsJS()) && ['mk-requests','mk-cn','mk-budget'].some(id => secAllowed('mkt', id))) out.push('marketing');
   return out;
+}
+// v162: Sales team → two categories: the company's own salesmen (FieldVisit app) and the distributors' salesmen (named on the retailer bills)
+function stCat(c, silent){
+  window.__stCat = c;
+  $('rp-cat-co').classList.toggle('on', c === 'co'); $('rp-cat-dsm').classList.toggle('on', c === 'dsm');
+  ['rp-today','rp-mine','rp-team'].forEach(id => { const el = $(id); if (el) el.style.display = c === 'co' ? '' : 'none'; });
+  const d = $('rp-dsm'); if (d){ d.style.display = c === 'dsm' ? '' : 'none'; d.classList.toggle('hidden', !window.__dsmTabOk || c !== 'dsm'); }
+  if (!silent){ if (c === 'dsm') reportsTab('dsm'); else { const first = ['rp-today','rp-mine','rp-team'].map(id=>$(id)).find(el=>el && !el.classList.contains('hidden')); reportsTab(first ? first.id.slice(3) : 'today'); } }
+}
+let dsmP = window.__dsmP || 'month';
+function dsmDates(){
+  const iso = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+  if (dsmP==='day'){ const d = window.__dsmDay || todayISO(); return [d, d]; }
+  if (dsmP==='week'){ const d = new Date(); const dow = (d.getDay()+6)%7; d.setDate(d.getDate()-dow); return [iso(d), todayISO()]; }
+  if (dsmP==='month'){ const d = new Date(); d.setDate(1); return [iso(d), todayISO()]; }
+  return [window.__dsmFrom||todayISO(), window.__dsmTo||todayISO()];
+}
+async function dsmReport(){
+  const B = $('reports-body'); if (!B) return;
+  await loadMasters(); await ssDsmLoad();
+  const [from, to] = dsmDates(), dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '';
+  const r1 = n => Math.round(n*100)/100;
+  const distSel = window.__dsmDist || '';
+  B.innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px;">
+      <button class="chip ${dsmP==='day'?'on':''}" onclick="dsmP='day';window.__dsmP='day';dsmReport()">Daily</button>
+      ${dsmP==='day'?`<input type="date" value="${window.__dsmDay||todayISO()}" max="${todayISO()}" style="width:auto;" onchange="window.__dsmDay=this.value||todayISO();dsmReport()">`:''}
+      <button class="chip ${dsmP==='week'?'on':''}" onclick="dsmP='week';window.__dsmP='week';dsmReport()">This week</button>
+      <button class="chip ${dsmP==='month'?'on':''}" onclick="dsmP='month';window.__dsmP='month';dsmReport()">This month</button>
+      <button class="chip ${dsmP==='range'?'on':''}" onclick="dsmP='range';window.__dsmP='range';dsmReport()">Date range</button>
+      ${dsmP==='range'?`<input type="date" id="dsm-from" value="${window.__dsmFrom||todayISO()}" style="width:auto;"> <span style="color:#777;">to</span> <input type="date" id="dsm-to" value="${window.__dsmTo||todayISO()}" style="width:auto;"> <button class="mini" onclick="window.__dsmFrom=$('dsm-from').value;window.__dsmTo=$('dsm-to').value;dsmReport()">Apply</button>`:''}
+      <span style="display:inline-block;width:1px;height:22px;background:var(--line);margin:0 4px;"></span>
+      <select id="dsm-dist" style="width:auto;" onchange="window.__dsmDist=this.value;dsmReport()"><option value="">All distributors</option>${M.parties.filter(p=>(p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR' && (window.__dsm||[]).some(d=>d.party_id===p.id)).sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${p.id}"${distSel===p.id?' selected':''}>${esc(p.code)} — ${esc(p.name)}</option>`).join('')}</select>
+    </div>
+    <p style="font-size:12.5px;color:#555;margin:4px 0 10px;"><b>${dmy(from)}</b> to <b>${dmy(to)}</b> · the distributors' own salesmen, as named on the retailer bills (Sales &amp; Orders → Retailer sale) · all figures are <b>cases</b></p>
+    <div id="dsm-body"><p style="color:#777">Loading…</p></div>`;
+  const out = $('dsm-body');
+  try {
+    let q = db.schema('sales').from('secondary_sales').select('*').gte('sale_date', from).lte('sale_date', to).order('sale_date');
+    if (distSel) q = q.eq('party_id', distSel);
+    const [{ data: ss, error }, { data: rets }] = await Promise.all([ q, db.schema('sales').from('retailers').select('id, code, name, category') ]);
+    if (error) throw error;
+    const retBy = {}; (rets||[]).forEach(r=>retBy[r.id]=r);
+    const skuBy = {}; M.skus.forEach(k=>skuBy[k.id]=k);
+    const bName = bid => ((M.brands.find(b=>b.id===bid))||{}).name || '(brand removed)';
+    const pName = id => { const p = M.parties.find(x=>x.id===id); return p ? p : { code:'', name:'(distributor not recorded)' }; };
+    const dsmAll = (window.__dsm||[]).filter(d=>!distSel || d.party_id===distSel);
+    // one row per salesman (plus "not recorded" per distributor when bills carry no salesman)
+    const rows = {}; const rowOf = (pid, did) => (rows[pid+'|'+(did||'')] ??= { pid, did, cases:0, lines:0, rets:new Set(), brands:{}, cash:0, free:0, freeN:0, retDet:{} });
+    const schCash = x => x.scheme_given && x.scheme_type !== 'FREE' ? Number(x.scheme_amount)||0 : 0;
+    (ss||[]).forEach(x=>{
+      const R = rowOf(x.party_id||'', x.dist_salesman_id), k = skuBy[x.sku_id]||{}, bn = bName(k.brand_id), c = Number(x.cases)||0;
+      R.cases += c; R.lines++; R.rets.add(x.retailer_id); R.brands[bn] = (R.brands[bn]||0) + c; R.cash += schCash(x); if (x.scheme_given && x.scheme_type==='FREE'){ R.free += Number(x.free_qty)||0; R.freeN++; }
+      const rd = (R.retDet[x.retailer_id] ??= { cases:0, lines:0, skus:{}, dates:new Set(), cash:0, freeN:0 }); rd.cases += c; rd.lines++; rd.skus[k.sku_code||'?'] = (rd.skus[k.sku_code||'?']||0) + c; rd.dates.add(x.sale_date); rd.cash += schCash(x); if (x.scheme_given && x.scheme_type==='FREE') rd.freeN++;
+    });
+    dsmAll.forEach(d=>{ if (d.is_active) rowOf(d.party_id, d.id); });   // salesmen with no bill in the period still appear
+    const list = Object.values(rows);
+    const tot = { cases: list.reduce((t,r)=>t+r.cases,0), lines: list.reduce((t,r)=>t+r.lines,0), rets: new Set((ss||[]).map(x=>x.retailer_id)).size, cash: list.reduce((t,r)=>t+r.cash,0), freeN: list.reduce((t,r)=>t+r.freeN,0) };
+    const active = list.filter(r=>r.did && r.lines).length, named = dsmAll.filter(d=>d.is_active).length;
+    const unnamed = list.filter(r=>!r.did).reduce((t,r)=>t+r.cases,0);
+    const kpi = (l, v, sub, c) => `<div class="card" style="flex:1;min-width:150px;padding:9px 12px;"><div style="font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${l}</div><div style="font-size:20px;font-weight:700;line-height:1.2;${c?'color:'+c:''}">${v}</div><div style="font-size:11px;color:#777;">${sub||''}</div></div>`;
+    let html = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px;">
+      ${kpi('Cases sold', r1(tot.cases), tot.lines + ' bill line' + (tot.lines===1?'':'s'), '#1c2455')}
+      ${kpi('Salesmen who sold', active, named + ' on record' + (unnamed ? ' · ' + r1(unnamed) + ' cases with no salesman named' : ''), '#0b57d0')}
+      ${kpi('Retailers billed', tot.rets, tot.rets ? r1(tot.cases/tot.rets) + ' cases per retailer' : '')}
+      ${kpi('Scheme benefit given', (tot.cash ? '₹ ' + inr(tot.cash) : '') + (tot.cash && tot.freeN ? ' + ' : '') + (tot.freeN ? tot.freeN + ' free issue' + (tot.freeN===1?'':'s') : '') || '—', 'on the bills in this period', '#1a7f37')}
+    </div>`;
+    // grouped by distributor, salesmen alphabetical, biggest first within equal names not needed
+    const byDist = {}; list.forEach(r=>(byDist[r.pid] ??= []).push(r));
+    const dsmName = id => { const d = (window.__dsm||[]).find(x=>x.id===id); return d ? d : null; };
+    const canEd = isDir() || !!(me?.permissions_json?.sales && (me.permissions_json.sales.edit || me.permissions_json.sales.admin));
+    html += `<div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:26%"><col style="width:14%"><col style="width:12%"></colgroup>
+      <thead><tr><th>Salesman</th><th class="amount">Retailers</th><th class="amount">Bill lines</th><th class="amount">Cases</th><th>Brand-wise cases</th><th>Scheme benefit given</th><th></th></tr></thead><tbody>` +
+      (Object.keys(byDist).sort((a,b)=>pName(a).name.localeCompare(pName(b).name)).map(pid=>{
+        const p = pName(pid), rs = byDist[pid].sort((a,b)=>{ const an = a.did ? (dsmName(a.did)||{}).name||'' : '~', bn = b.did ? (dsmName(b.did)||{}).name||'' : '~'; return an.localeCompare(bn); });
+        const dt = { cases: rs.reduce((t,r)=>t+r.cases,0), lines: rs.reduce((t,r)=>t+r.lines,0), rets: new Set(rs.flatMap(r=>[...r.rets])).size, cash: rs.reduce((t,r)=>t+r.cash,0), freeN: rs.reduce((t,r)=>t+r.freeN,0) };
+        return `<tr style="background:#e9edf7;"><td colspan="7" style="font-weight:700;color:#1c2455;">${esc(p.code ? p.code+' — '+p.name : p.name)} <span style="font-weight:400;color:#556;font-size:11.5px;">· ${rs.filter(r=>r.did).length} salesm${rs.filter(r=>r.did).length===1?'an':'en'} · ${r1(dt.cases)} cases · ${dt.rets} retailer${dt.rets===1?'':'s'}</span></td></tr>` +
+          rs.map(r=>{
+            const d = r.did ? dsmName(r.did) : null, key = (r.pid||'x') + '_' + (r.did||'none');
+            const brands = Object.entries(r.brands).sort((a,b)=>b[1]-a[1]).map(([b,c])=>`<span style="display:inline-block;background:#f1ead3;border-radius:6px;padding:1px 7px;margin:1px 3px 1px 0;font-size:11.5px;white-space:nowrap;">${esc(b)} <b>${r1(c)}</b></span>`).join('') || '<span style="color:#aaa">—</span>';
+            const sch = (r.cash ? '₹ ' + inr(r.cash) : '') + (r.cash && r.freeN ? '<br>' : '') + (r.freeN ? r.freeN + ' free issue' + (r.freeN===1?'':'s') + ' (' + r1(r.free) + ')' : '') || '<span style="color:#aaa">—</span>';
+            return `<tr${r.lines?'':' style="color:#999;"'}><td>${d ? `<b style="color:#1c2455">${esc(d.name)}</b>${d.phone?` <span style="font-size:11px;color:#777">· ${esc(d.phone)}</span>`:''}${d.is_active?'':' <span class="pill CANCELLED" style="font-size:9.5px;">inactive</span>'}` : '<i style="color:#b26a00">salesman not named on the bill</i>'}${r.lines ? `<br><span style="font-size:11px;color:#0b57d0;cursor:pointer;" id="dsx-l-${key}" onclick="dsmToggle('${key}')">▸ retailer-wise detail</span>` : '<br><span style="font-size:11px;color:#aaa">no bill in this period</span>'}</td>
+              <td class="amount">${r.rets.size||'—'}</td><td class="amount">${r.lines||'—'}</td><td class="amount"><b>${r.lines?r1(r.cases):'—'}</b></td><td>${brands}</td><td style="font-size:12px;">${sch}</td>
+              <td>${d && canEd ? `<button class="mini" onclick="dsmEdit('${d.id}')">✎</button> <button class="mini" onclick="dsmActive('${d.id}', ${d.is_active?'false':'true'})" title="${d.is_active?'Hide from the salesman list on the bill form':'Show again on the bill form'}">${d.is_active?'Deactivate':'Reactivate'}</button>` : ''}</td></tr>` +
+              (r.lines ? `<tr id="dsx-${key}" style="display:none;"><td colspan="7" style="background:#fcfbf7;padding:6px 10px 10px;border-left:3px solid #b8860b;">
+                <table class="mkt-fit" style="font-size:12px;"><colgroup><col style="width:30%"><col style="width:34%"><col style="width:8%"><col style="width:8%"><col style="width:20%"></colgroup><thead><tr><th>Retailer</th><th>SKU · cases</th><th class="amount">Lines</th><th class="amount">Cases</th><th>Dates · scheme</th></tr></thead><tbody>` +
+                Object.entries(r.retDet).sort((a,b)=>b[1].cases-a[1].cases).map(([rid,rd])=>{ const rt = retBy[rid]||{}; const ds = [...rd.dates].sort(); return `<tr><td><b>${esc(rt.name||'(retailer removed)')}</b><br><span style="font-size:10.5px;color:#777">${esc(rt.code||'')}${rt.category?' · '+esc(rt.category):''}</span></td><td style="font-size:11.5px;">${Object.entries(rd.skus).sort((a,b)=>b[1]-a[1]).map(([k,c])=>esc(k)+' <b>'+r1(c)+'</b>').join(' · ')}</td><td class="amount">${rd.lines}</td><td class="amount"><b>${r1(rd.cases)}</b></td><td style="font-size:11px;color:#555;">${ds.length===1?dmy(ds[0]):dmy(ds[0])+' → '+dmy(ds[ds.length-1])+' ('+ds.length+' days)'}${rd.cash?'<br>₹ '+inr(rd.cash)+' scheme':''}${rd.freeN?'<br>'+rd.freeN+' free issue'+(rd.freeN===1?'':'s'):''}</td></tr>`; }).join('') +
+                `</tbody></table></td></tr>` : '');
+          }).join('') +
+          `<tr style="background:#faf6ea;font-weight:700;"><td>${esc(p.name)} total</td><td class="amount">${dt.rets}</td><td class="amount">${dt.lines}</td><td class="amount">${r1(dt.cases)}</td><td></td><td style="font-size:12px;">${(dt.cash?'₹ '+inr(dt.cash):'')+(dt.cash&&dt.freeN?' · ':'')+(dt.freeN?dt.freeN+' free':'')}</td><td></td></tr>`;
+      }).join('') || `<tr><td colspan="7" style="color:#777">No distributor salesman on record yet${distSel?' for this distributor':''} — add one on the Retailer sale form (Sales &amp; Orders → New order → Retailer sale → Distributor's salesman).</td></tr>`) +
+      (Object.keys(byDist).length > 1 ? `<tr style="background:#1c2455;color:#fff;font-weight:700;"><td>All distributors</td><td class="amount">${tot.rets}</td><td class="amount">${tot.lines}</td><td class="amount">${r1(tot.cases)}</td><td></td><td style="font-size:12px;">${(tot.cash?'₹ '+inr(tot.cash):'')+(tot.cash&&tot.freeN?' · ':'')+(tot.freeN?tot.freeN+' free':'')}</td><td></td></tr>` : '') +
+      `</tbody></table></div>
+      <p style="font-size:11.5px;color:#777;margin:8px 0 0;">A salesman is named on each retailer bill when it is recorded; bills recorded without a name are shown under “salesman not named on the bill”. Deactivating a salesman only removes him from the pick-list on the bill form — his past bills stay with him.</p>`;
+    out.innerHTML = html;
+  } catch(e){ out.innerHTML = `<div class="msg err">Load failed: ${esc(e.message||String(e))}</div>`; }
+}
+function dsmToggle(key){ const r = $('dsx-'+key), l = $('dsx-l-'+key); if (!r) return; const open = r.style.display === 'none'; r.style.display = open ? '' : 'none'; if (l) l.textContent = (open ? '▾' : '▸') + l.textContent.slice(1); }
+function dsmEdit(id){
+  const d = (window.__dsm||[]).find(x=>x.id===id); if (!d) return;
+  const p = M.parties.find(x=>x.id===d.party_id);
+  apprModal('Distributor salesman — ' + (p ? p.name : ''), `<div class="row2c"><div><label>Name</label><input type="text" id="dsm-e-name" value="${esc(d.name)}"></div><div><label>Phone</label><input type="text" id="dsm-e-phone" value="${esc(d.phone||'')}"></div></div>
+    <div style="margin-top:10px;"><button class="btn gold sm" onclick="dsmSaveEdit('${id}')">Save</button></div><div id="dsm-e-msg"></div>`);
+}
+async function dsmSaveEdit(id){
+  const name = ($('dsm-e-name').value||'').trim(), phone = ($('dsm-e-phone').value||'').trim() || null;
+  if (!name){ say('dsm-e-msg','Enter the name.',false); return; }
+  const { error } = await db.schema('sales').from('distributor_salesmen').update({ name, phone }).eq('id', id);
+  if (error){ say('dsm-e-msg','Could not save: '+error.message,false); return; }
+  apprModalClose(); await ssDsmLoad(); dsmReport();
+}
+async function dsmActive(id, on){
+  const { error } = await db.schema('sales').from('distributor_salesmen').update({ is_active: on }).eq('id', id);
+  if (error){ alert('Could not update: ' + error.message); return; }
+  await ssDsmLoad(); dsmReport();
 }
 async function openHub(group){
   ST.cache = {};   // fresh field figures each time the hub is opened
@@ -9509,7 +9630,7 @@ function hubGroup(g){
   const bodies = { team:'reports-body', targets:'reports-body', field:'field-body', reports:'salesrep-body', schemes:'salesrep-body', marketing:'mkt-body' };
   ['reports-body','field-body','salesrep-body','mkt-body'].forEach(id => $(id).classList.toggle('hidden', id !== bodies[g]));
   const firstVisible = ids => ids.map(id => $(id)).find(el => el && !el.classList.contains('hidden') && el.style.display !== 'none');
-  if (g === 'team'){ const c = firstVisible(['rp-today','rp-mine','rp-team']); reportsTab(c ? c.id.slice(3) : 'today'); applySections('reports'); }
+  if (g === 'team'){ const c = firstVisible(window.__stCat === 'dsm' ? ['rp-dsm'] : ['rp-today','rp-mine','rp-team']); reportsTab(c ? c.id.slice(3) : (window.__stCat === 'dsm' ? 'dsm' : 'today')); applySections('reports'); }
   else if (g === 'targets'){ const c = firstVisible(['rp-plan','rp-targets']); reportsTab(c ? c.id.slice(3) : 'plan'); applySections('reports'); }
   else if (g === 'field'){ const c = firstVisible(['fld-visits','fld-counter','fld-salesmen','fld-creds']); fieldTab(c ? c.id.slice(4) : 'visits'); applySections('reports'); }
   else if (g === 'reports'){ if (srMode === 'sch') srMode = 'dist'; window.__srB = $('salesrep-body'); srShell(window.__srB); }
@@ -9555,7 +9676,7 @@ async function hubStrip(){
   } catch(e){ el.innerHTML = ''; }
 }
 async function reportsTab(t){
-  for (const k of ['today','mine','team','targets','plan']) $('rp-'+k).classList.toggle('on', k === t);
+  for (const k of ['today','mine','team','dsm','targets','plan']) $('rp-'+k).classList.toggle('on', k === t);
   // leaving the field-visit side of this section
   ['visits','salesmen','creds','counter'].forEach(k => { const el = $('fld-'+k); if (el) el.classList.remove('on'); });
   $('field-body').classList.add('hidden');
@@ -9568,6 +9689,7 @@ async function reportsTab(t){
   if (t === 'today'){ await stDay(); return; }
   if (t === 'mine'){ await stMonth(); return; }
   if (t === 'team'){ await stTeam(); return; }
+  if (t === 'dsm'){ await dsmReport(); return; }
 
   if (t === 'today'){
     const { data: rows, error } = await S.from('v_activity_reports').select('*').eq('user_id', me.id).eq('report_date', todayISO());
