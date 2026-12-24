@@ -3816,7 +3816,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -8935,6 +8935,7 @@ function srRetToggle(rid){
   const open = r.style.display === 'none'; r.style.display = open ? '' : 'none';
   if (l) l.textContent = (open ? '▾' : '▸') + l.textContent.slice(1);
   const card = r.closest('.srr-card'); if (card){ card.classList.toggle('open', open); if (open) card.scrollIntoView({ behavior:'smooth', block:'nearest' }); }
+  if (open && !card) r.scrollIntoView({ behavior:'smooth', block:'nearest' });
 }
 /* ---- v159: Retailer-wise (secondary sale) at a glance — headline strip, brand share, one card per retailer
    ---- (brand → SKUs → total lifted), and a searchable list of the entries. ---- */
@@ -8971,21 +8972,46 @@ function srRetGlance(gl, bt, grand){
     ${bt.length ? `<div class="srr-bar">${bt.map(([b,c],i)=>`<div style="width:${(c/grand*100).toFixed(2)}%;background:${PAL[i%PAL.length]}" title="${esc(b)} ${r1(c)} cases"></div>`).join('')}</div>
     <div class="srr-leg">${bt.map(([b,c],i)=>`<span><i style="background:${PAL[i%PAL.length]}"></i>${esc(b)} <b>${r1(c)}</b><em>${Math.round(c/grand*100)}%</em></span>`).join('')}</div>` : '<div style="font-size:12px;color:#777">No sales in this period.</div>'}
   </div>
-  <h4 class="sec" style="margin-top:6px;">Retailer-wise — brand, its SKUs and the total lifted <span style="font-weight:400;font-size:11.5px;color:#777">· biggest first · click “entries” on a card to edit or delete</span></h4>
-  <div class="srr-grid">` +
-  (gl.map(g=>{
-    const d = det[g.key] || { r:null, brands:{} }, r = d.r;
-    const n = rows.filter(x=>x.retailer_id===g.key).length;
-    const brands = Object.entries(d.brands).sort((a,b)=>b[1].tot-a[1].tot);
-    return `<div class="srr-card" id="srr-${g.key}">
-      <div class="srr-head"><div><div class="nm">${esc(r?r.name:g.name)}</div><div class="cd">${r?esc(r.code)+(r.category?' · '+esc(r.category):''):''}</div></div><div class="srr-tot"><b>${r1(g.tot)}</b><span>cases</span></div></div>
-      <table class="srr-tbl"><tbody>${brands.map(([bn,b])=>`<tr class="b"><td>${esc(bn)}</td><td class="amount">${r1(b.tot)}</td></tr>` + Object.entries(b.skus).sort((a,c)=>c[1]-a[1]).map(([sk,c])=>`<tr class="k"><td>↳ ${esc(sk)}</td><td class="amount">${r1(c)}</td></tr>`).join('')).join('')}</tbody></table>
-      <div class="srr-foot" id="srx-l-${g.key}" onclick="srRetToggle('${g.key}')">▸ ${n} entr${n===1?'y':'ies'} — click to edit / delete</div>
-      <div id="srx-${g.key}" class="srr-x" style="display:none;">${srRetEntries(g.key)}</div>
-    </div>`;
-  }).join('') || `<div style="color:#777;font-size:12.5px;">No secondary sales recorded in this period${srCanAdd()?' — record one from Sales &amp; Orders → New order → Retailer sale.':'.'}</div>`) +
-  `</div>` + srfBar() + `<div id="srf-out"></div>` +
+  <h4 class="sec" style="margin-top:6px;">Retailer-wise — brand by brand, SKU by SKU <span style="font-weight:400;font-size:11.5px;color:#777">· cases · biggest lifter first · click “entries” under a retailer to edit or delete</span></h4>
+  ` + srRetMatrix(gl, bt, grand) +
+  srfBar() + `<div id="srf-out"></div>` +
   (srCanAdd() ? `<p style="font-size:12px;color:#555;margin:12px 0 0;">To record a retailer sale (distributor → retailer) go to <b>Sales &amp; Orders → ➕ New order → 🏪 Retailer sale</b>. <button class="mini" onclick="openNewOrder('retail')">➕ Record a retailer sale</button></p>` : '');
+  return html;
+}
+// v160: one table for the whole period — a row per retailer, a column group per brand with a sub-column per SKU
+// and the brand's total, then the retailer's total; a total row at the foot.
+function srRetMatrix(gl, bt, grand){
+  const rows = window.__ssRows || [], det = window.__srDet || {};
+  const r1 = n => Math.round(n*100)/100, show = n => n ? r1(n) : '<span style="color:#ccc">·</span>';
+  if (!gl.length) return `<div style="color:#777;font-size:12.5px;">No secondary sales recorded in this period${srCanAdd()?' — record one from Sales &amp; Orders → New order → Retailer sale.':'.'}</div>`;
+  // brands in order of their period total; within a brand the SKUs in order of their total
+  const skuTot = {}; Object.values(det).forEach(d=>Object.entries(d.brands).forEach(([bn,b])=>Object.entries(b.skus).forEach(([sk,c])=>{ (skuTot[bn] ??= {})[sk] = (skuTot[bn][sk]||0) + c; })));
+  const brands = bt.map(([bn,c])=>({ bn, tot:c, skus: Object.entries(skuTot[bn]||{}).sort((a,b)=>b[1]-a[1]).map(([sk,c])=>({ sk, tot:c })) }));
+  const nCols = brands.reduce((t,b)=>t+b.skus.length+1, 0);
+  // short SKU label: drop the brand prefix ("DC-180-PET" → "180-PET") unless that makes two SKUs read alike
+  const shortOf = b => { const m = {}; b.skus.forEach(x=>{ const i = x.sk.indexOf('-'); m[x.sk] = i > 0 ? x.sk.slice(i+1) : x.sk; }); const seen = {}; Object.values(m).forEach(v=>seen[v]=(seen[v]||0)+1); b.skus.forEach(x=>{ if (seen[m[x.sk]] > 1) m[x.sk] = x.sk; }); return m; };
+  const PAL = ['#1c2455','#0b57d0','#b8860b','#2e8b57','#c4511f','#7a5c10','#6b4fbb','#b3261e'];
+  const w1 = nCols > 14 ? 18 : 22, wT = 6, wc = (100 - w1 - wT) / nCols;
+  let html = `<style>
+    table.srr-mx{table-layout:fixed;font-size:${nCols>14?'11px':'11.5px'};border-collapse:collapse;} table.srr-mx th,table.srr-mx td{padding:5px 4px;line-height:1.3;}
+    table.srr-mx thead tr.b th{text-align:center;font-size:10.5px;letter-spacing:.02em;border-left:2px solid #fff;} table.srr-mx thead tr.b th:first-child{border-left:0;}
+    table.srr-mx thead tr.k th{font-size:9.5px;text-align:right;white-space:normal;overflow-wrap:anywhere;font-weight:600;background:#2a3266;color:#dfe3f3;} table.srr-mx thead tr.k th.bt{color:#fff;background:#1c2455;}
+    table.srr-mx td{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;} table.srr-mx td.amount{text-align:right;} table.srr-mx td.bt{font-weight:700;background:#faf6ea;} table.srr-mx td.first{border-left:2px solid #f1ead3;}
+    table.srr-mx td.nm{white-space:normal;overflow-wrap:anywhere;line-height:1.25;} table.srr-mx td.nm b{color:#1c2455;} table.srr-mx td.nm .cd{font-size:10px;color:#777;} table.srr-mx td.nm .en{font-size:10.5px;color:#0b57d0;cursor:pointer;}
+    table.srr-mx td.gt{font-weight:700;color:#1c2455;background:#f1ead3;font-size:12.5px;}
+    table.srr-mx tbody tr:nth-child(4n+1) td{background-color:#fcfbf7;} table.srr-mx tbody tr:nth-child(4n+1) td.bt{background:#f7f1dc;}
+    table.srr-mx tfoot td{font-weight:700;background:#1c2455;color:#fff;border-top:2px solid #b8860b;} table.srr-mx tfoot td.bt{background:#2a3266;color:#f6e7b2;}
+  </style>
+  <div class="table-scroll"><table class="srr-mx"><colgroup><col style="width:${w1}%">${brands.map(b=>b.skus.map(()=>`<col style="width:${wc.toFixed(2)}%">`).join('')+`<col style="width:${wc.toFixed(2)}%">`).join('')}<col style="width:${wT}%"></colgroup>
+    <thead><tr class="b"><th rowspan="2" style="text-align:left;">Retailer</th>${brands.map((b,i)=>`<th colspan="${b.skus.length+1}" style="border-bottom:3px solid ${PAL[i%PAL.length]};">${esc(b.bn)}</th>`).join('')}<th rowspan="2" class="amount">Total</th></tr>
+      <tr class="k">${brands.map(b=>{ const sh = shortOf(b); return b.skus.map(x=>`<th title="${esc(x.sk)}">${esc(sh[x.sk])}</th>`).join('') + `<th class="bt">${esc(b.bn)} total</th>`; }).join('')}</tr></thead><tbody>` +
+    gl.map(g=>{
+      const d = det[g.key] || { r:null, brands:{} }, r = d.r, n = rows.filter(x=>x.retailer_id===g.key).length;
+      const cells = brands.map(b=>{ const bd = d.brands[b.bn]; return b.skus.map((x,i)=>`<td class="amount${i===0?' first':''}">${show(bd ? bd.skus[x.sk] : 0)}</td>`).join('') + `<td class="amount bt">${show(bd ? bd.tot : 0)}</td>`; }).join('');
+      return `<tr><td class="nm"><b>${esc(r?r.name:g.name)}</b><br><span class="cd">${r?esc(r.code)+(r.category?' · '+esc(r.category):''):''}</span> <span class="en" id="srx-l-${g.key}" onclick="srRetToggle('${g.key}')">▸ ${n} entr${n===1?'y':'ies'}</span></td>${cells}<td class="amount gt">${r1(g.tot)}</td></tr>
+        <tr id="srx-${g.key}" style="display:none;"><td colspan="${nCols+2}" style="white-space:normal;background:#fcfbf7;padding:6px 10px 10px;border-left:3px solid #b8860b;">${srRetEntries(g.key)}</td></tr>`;
+    }).join('') +
+    `</tbody><tfoot><tr><td>Total · ${gl.length} retailer${gl.length===1?'':'s'}</td>${brands.map(b=>b.skus.map((x,i)=>`<td class="amount${i===0?' first':''}">${r1(x.tot)}</td>`).join('') + `<td class="amount bt">${r1(b.tot)}</td>`).join('')}<td class="amount">${r1(grand)}</td></tr></tfoot></table></div>`;
   return html;
 }
 // search box over the entries: date range (within the period), distributor, retailer, salesman / free text
