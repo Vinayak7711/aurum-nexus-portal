@@ -9019,7 +9019,7 @@ function srfApply(read){
       if (!hay.includes(q)) return false; }
     return true;
   });
-  const any = f.from || f.to || f.dist || f.ret || f.q;
+  const [pf, pt] = srDates(); const any = f.dist || f.ret || f.q || (f.from && f.from !== pf) || (f.to && f.to !== pt);
   const cs = list.reduce((t,x)=>t+(Number(x.cases)||0),0);
   out.innerHTML = `<p style="font-size:12px;color:#555;margin:0 0 6px;">Showing <b>${list.length}</b> of ${rows.length} entr${rows.length===1?'y':'ies'}${any?' matching the search':''} · <b>${Math.round(cs*100)/100}</b> cases</p>` + srSecEntries(list);
 }
