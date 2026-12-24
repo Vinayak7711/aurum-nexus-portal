@@ -3819,7 +3819,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -9613,6 +9613,100 @@ async function dsmActive(id, on){
   if (error){ alert('Could not update: ' + error.message); return; }
   await ssDsmLoad(); dsmReport();
 }
+/* ---- v163: per-case sales incentive (CSM) — rate per salesman, month close → Accounting → Pending approvals → paid from the bank ---- */
+function incCanSet(){ return isDir() || !!(me?.permissions_json?.sales && me.permissions_json.sales.admin); }
+function incCanClose(){ return isDir() || incCanSet() || canFinEdit() || canFinApprove(); }
+async function incPanel(){
+  const B = $('csm-body'); if (!B) return;
+  await loadMasters(); await ssDsmLoad();
+  const kind = window.__incKind === 'COMPANY' ? 'COMPANY' : 'DISTRIBUTOR';
+  const prev = (()=>{ const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); })();
+  const m = window.__incMonth || prev; window.__incMonth = m;
+  B.innerHTML = `<p style="color:#777">Loading…</p>`;
+  try {
+    const [{ data: rates, error }, { data: users }, prevR] = await Promise.all([
+      db.schema('sales').from('incentive_rates').select('*').order('set_at', {ascending:false}),
+      db.schema('adm').from('users').select('id, full_name, designation, is_active, app_login_id, reports_to').eq('is_active', true).is('deleted_at', null).order('full_name'),
+      db.schema('sales').rpc('incentive_preview', { p_period: m }) ]);
+    if (error) throw error;
+    const rows = (prevR && prevR.data) || [];
+    window.__incRates = rates || []; window.__incUsers = users || []; window.__incPrev = rows;
+    const dsmBy = {}; (window.__dsm||[]).forEach(d=>dsmBy[d.id]=d);
+    const pName = id => { const p = M.parties.find(x=>x.id===id); return p ? p.name : ''; };
+    const uName = id => { const u = (users||[]).find(x=>x.id===id); return u ? u.full_name : '(user)'; };
+    const mine = (rates||[]).filter(r=>r.kind===kind);
+    const monName = new Date(m+'-01T00:00:00').toLocaleDateString('en-IN', { month:'long', year:'numeric' });
+    const mRows = rows.filter(r=>r.kind===kind);
+    const payable = mRows.reduce((t,r)=>t+Number(r.amount||0),0), cases = mRows.reduce((t,r)=>t+Number(r.cases||0),0);
+    const sent = mRows.filter(r=>r.run && r.run.status==='SENT').length, locked = mRows.filter(r=>r.run && r.run.status==='LOCKED').length;
+    const stTxt = r => { if (!r.run) return '<span style="color:#777">not closed yet</span>'; const b = r.run.bonus_status; if (r.run.status==='NIL') return '<span style="color:#999">nothing payable</span>'; if (b==='DRAFT') return '<span style="color:#b26a00;font-weight:600">⏳ awaiting approval</span><br><span style="font-size:10.5px;color:#777">'+esc(r.run.bonus_no||'')+'</span>'; if (b==='APPROVED') return '<span style="color:#0b57d0;font-weight:600">✔ approved — to be paid</span><br><span style="font-size:10.5px;color:#777">'+esc(r.run.bonus_no||'')+'</span>'; if (b==='PAID') return '<span style="color:#1a7f37;font-weight:600">✔ paid</span><br><span style="font-size:10.5px;color:#777">'+esc(r.run.bonus_no||'')+'</span>'; if (b==='CANCELLED') return '<span style="color:#b3261e;font-weight:600">✖ rejected</span>'; return esc(r.run.status); };
+    const kpi = (l, v, sub, c) => `<div class="card" style="flex:1;min-width:150px;padding:9px 12px;"><div style="font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${l}</div><div style="font-size:20px;font-weight:700;line-height:1.2;${c?'color:'+c:''}">${v}</div><div style="font-size:11px;color:#777;">${sub||''}</div></div>`;
+    let html = `<p style="font-size:12.5px;color:#555;margin:0 0 10px;"><b>Per-case incentive (CSM)</b> for the ${kind==='COMPANY'?'company':"distributors'"} salesmen — counted on the <b>retailer bills (secondary sale)</b> of the month${kind==='COMPANY'?' that came from the salesman\'s FieldVisit orders':' that carry the salesman\'s name'}. Set each salesman's ₹ per case (and, if you like, a minimum cases per month and a ₹ cap). On the <b>5th of every month at 6 am</b> the previous month is closed automatically: every salesman who earned something gets an <b>Incentive</b> in Accounting → <b>Pending approvals</b>; once approved, Accounts pays it from the company bank and it shows in Accounting → Salary → Bonuses &amp; incentives.</p>`;
+    // ---- rates
+    html += `<h4 class="sec">Rates — ${kind==='COMPANY'?'company':'distributor'} salesmen ${incCanSet()?`<button class="btn gold sm" onclick="incRateForm()">➕ Set a rate</button>`:''} <span style="font-weight:400;font-size:11.5px;color:#777">· counter salesmen keep their own ₹/case under 👤 Counter salesmen (set at approval)</span></h4>
+      <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><colgroup><col style="width:30%"><col style="width:12%"><col style="width:12%"><col style="width:12%"><col style="width:20%"><col style="width:14%"></colgroup><thead><tr><th>Salesman</th><th class="amount">₹ per case</th><th class="amount">Minimum cases / month</th><th class="amount">Cap ₹ / month</th><th>Set by</th><th></th></tr></thead><tbody>` +
+      (mine.map(r=>{ const d = r.dsm_id ? dsmBy[r.dsm_id] : null; const nm = r.kind==='COMPANY' ? uName(r.user_id) : (d ? d.name : '(salesman)'); const sub = r.kind==='COMPANY' ? (((users||[]).find(x=>x.id===r.user_id)||{}).designation||'') : (d ? pName(d.party_id) : '');
+        return `<tr${r.is_active?'':' style="color:#999"'}><td><b>${esc(nm)}</b>${sub?'<br><span style="font-size:11px;color:#777">'+esc(sub)+'</span>':''}${r.is_active?'':' <span class="pill CANCELLED" style="font-size:9.5px">off</span>'}${r.note?'<br><span style="font-size:11px;color:#777">'+esc(r.note)+'</span>':''}</td><td class="amount"><b>₹ ${inr(r.rate_per_case)}</b></td><td class="amount">${Number(r.min_cases)>0?inr(r.min_cases):'—'}</td><td class="amount">${r.cap_rupees?'₹ '+inr(r.cap_rupees):'—'}</td><td style="font-size:11.5px;color:#555;">${esc(uName(r.set_by))}<br>${stDmy(String(r.set_at||'').slice(0,10))}</td><td>${incCanSet()?`<button class="mini" onclick="incRateForm('${r.id}')">✎ Change</button> <button class="mini" onclick="incRateToggle('${r.id}', ${r.is_active?'false':'true'})">${r.is_active?'Switch off':'Switch on'}</button>`:''}</td></tr>`; }).join('') || `<tr><td colspan="6" style="color:#777">No rate set yet${incCanSet()?' — press ➕ Set a rate.':'.'}</td></tr>`) +
+      `</tbody></table></div><div id="inc-form"></div>`;
+    // ---- month
+    html += `<h4 class="sec" style="margin-top:18px;">Month close — <input type="month" id="inc-month" value="${m}" max="${todayISO().slice(0,7)}" style="width:auto;display:inline-block;font-size:13px;padding:4px 8px;" onchange="window.__incMonth=this.value;incPanel()"> ${incCanClose()?`<button class="btn gold sm" onclick="incClose(false)">📤 Close ${esc(monName)} &amp; send for approval</button> <button class="btn ghost sm" onclick="incClose(true)" title="Recompute a month already closed — only lines still awaiting approval are refreshed; approved or paid ones stay as they are">↻ Re-run</button>`:''}</h4>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 10px;">
+        ${kpi('Cases counted', Math.round(cases*100)/100, mRows.length + ' salesm' + (mRows.length===1?'an':'en') + ' with a rate', '#1c2455')}
+        ${kpi('Incentive payable', '₹ ' + inr(payable), 'as per the rates now', '#1a7f37')}
+        ${kpi('Sent for approval', sent + (locked ? ' · ' + locked + ' decided' : ''), sent||locked ? 'in Accounting → Pending approvals' : 'not closed yet', '#0b57d0')}
+      </div>
+      <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:8%"><col style="width:22%"><col style="width:9%"><col style="width:8%"><col style="width:10%"><col style="width:11%"></colgroup><thead><tr><th>Salesman</th><th class="amount">Cases</th><th class="amount">Retailers</th><th>Brand-wise</th><th class="amount">₹ / case</th><th class="amount">Min · cap</th><th class="amount">Incentive ₹</th><th>Status</th></tr></thead><tbody>` +
+      (mRows.map(r=>`<tr${Number(r.amount)>0?'':' style="color:#888"'}><td><b style="color:#1c2455">${esc(r.name||'')}</b>${r.party_id?'<br><span style="font-size:11px;color:#777">'+esc(pName(r.party_id))+'</span>':''}</td><td class="amount"><b>${Math.round(Number(r.cases)*100)/100}</b></td><td class="amount">${r.retailers||'—'}</td><td style="font-size:11.5px;">${(r.brands||[]).map(b=>`<span style="display:inline-block;background:#f1ead3;border-radius:6px;padding:1px 6px;margin:1px 3px 1px 0;white-space:nowrap;">${esc(b.brand)} <b>${Math.round(Number(b.cases)*100)/100}</b></span>`).join('')||'—'}</td><td class="amount">₹ ${inr(r.rate)}</td><td class="amount" style="font-size:11.5px;">${Number(r.min_cases)>0?inr(r.min_cases)+' cs':'—'}${r.cap?' · ₹'+inr(r.cap):''}</td><td class="amount" style="font-weight:700;color:${Number(r.amount)>0?'#1a7f37':'#999'}">${Number(r.amount)>0?'₹ '+inr(r.amount):(Number(r.cases)>0&&Number(r.cases)<Number(r.min_cases)?'<span style="font-size:11px;color:#b26a00">below minimum</span>':'—')}</td><td style="font-size:12px;">${stTxt(r)}</td></tr>`).join('') || `<tr><td colspan="8" style="color:#777">No ${kind==='COMPANY'?'company':'distributor'} salesman has a rate yet.</td></tr>`) +
+      (mRows.length ? `<tr style="background:#faf6ea;font-weight:700;"><td>Total</td><td class="amount">${Math.round(cases*100)/100}</td><td></td><td></td><td></td><td></td><td class="amount" style="color:#1a7f37">₹ ${inr(payable)}</td><td></td></tr>` : '') +
+      `</tbody></table></div><div id="inc-msg"></div>
+      <p style="font-size:11.5px;color:#777;margin:8px 0 0;">The figures above follow the rates as they stand now; a closed month keeps the rate of the day it was closed. Closing again (↻ Re-run) refreshes only the lines still awaiting approval — approved or paid incentives are never changed. Bills entered late for a month that is already closed: re-run that month.</p>`;
+    B.innerHTML = html;
+  } catch(e){ B.innerHTML = `<div class="msg err">Load failed: ${esc(e.message||String(e))}</div>`; }
+}
+function incRateForm(id){
+  const box = $('inc-form'); if (!box) return;
+  const kind = window.__incKind === 'COMPANY' ? 'COMPANY' : 'DISTRIBUTOR';
+  const r = id ? (window.__incRates||[]).find(x=>x.id===id) : null;
+  const users = window.__incUsers || [], dsm = (window.__dsm||[]).filter(d=>d.is_active);
+  const pName = pid => { const p = M.parties.find(x=>x.id===pid); return p ? p.code+' — '+p.name : ''; };
+  const who = kind==='COMPANY'
+    ? `<select id="inc-who" ${r?'disabled':''}>${users.map(u=>`<option value="${u.id}"${r&&r.user_id===u.id?' selected':''}>${esc(u.full_name)}${u.designation?' — '+esc(u.designation):''}${u.app_login_id?' · FieldVisit':''}</option>`).join('')}</select>`
+    : `<select id="inc-who" ${r?'disabled':''}>${Object.entries(dsm.reduce((g,d)=>{ (g[d.party_id] ??= []).push(d); return g; }, {})).map(([pid,list])=>`<optgroup label="${esc(pName(pid))}">${list.sort((a,b)=>a.name.localeCompare(b.name)).map(d=>`<option value="${d.id}"${r&&r.dsm_id===d.id?' selected':''}>${esc(d.name)}${d.phone?' · '+esc(d.phone):''}</option>`).join('')}</optgroup>`).join('')}</select>`;
+  box.innerHTML = `<div class="card" style="margin-top:10px;max-width:720px;border:1px solid #c9a227;"><h3 style="font-size:14.5px;margin:0 0 6px;">${r?'Change the rate':'Set a rate'} — ${kind==='COMPANY'?'company salesman':"distributor's salesman"}</h3>
+    <div class="row2c"><div><label>Salesman *</label>${who}</div><div><label>₹ per case *</label><input type="number" id="inc-rate" min="0" step="any" value="${r?Number(r.rate_per_case):''}" placeholder="e.g. 20"></div></div>
+    <div class="row2c" style="margin-top:6px;"><div><label>Minimum cases in the month <span style="font-weight:normal;color:#777;font-size:11px">(nothing is paid below it · 0 = none)</span></label><input type="number" id="inc-min" min="0" step="any" value="${r?Number(r.min_cases):0}"></div><div><label>Cap ₹ per month <span style="font-weight:normal;color:#777;font-size:11px">(optional)</span></label><input type="number" id="inc-cap" min="0" step="any" value="${r&&r.cap_rupees?Number(r.cap_rupees):''}" placeholder="no cap"></div></div>
+    <label>Note (optional)</label><input type="text" id="inc-note" value="${esc(r?r.note||'':'')}" placeholder="e.g. as agreed with the distributor · from Jan 2027">
+    <div style="margin-top:10px;display:flex;gap:8px;"><button class="btn gold sm" onclick="incRateSave('${r?r.id:''}')">Save</button><button class="btn ghost sm" onclick="$('inc-form').innerHTML=''">Cancel</button></div><div id="inc-form-msg"></div></div>`;
+  box.scrollIntoView({ behavior:'smooth', block:'nearest' });
+}
+async function incRateSave(id){
+  const kind = window.__incKind === 'COMPANY' ? 'COMPANY' : 'DISTRIBUTOR';
+  const rate = Number($('inc-rate').value), min = Number($('inc-min').value)||0, cap = $('inc-cap').value ? Number($('inc-cap').value) : null, note = ($('inc-note').value||'').trim() || null;
+  if (!(rate >= 0) || $('inc-rate').value === ''){ say('inc-form-msg','Enter the ₹ per case.',false); return; }
+  const row = { rate_per_case: rate, min_cases: min, cap_rupees: cap, note, set_by: me.id, set_at: new Date().toISOString(), is_active: true };
+  let r;
+  if (id) r = await db.schema('sales').from('incentive_rates').update(row).eq('id', id);
+  else { const who = $('inc-who').value; if (!who){ say('inc-form-msg','Choose the salesman.',false); return; }
+    Object.assign(row, { kind }, kind==='COMPANY' ? { user_id: who } : { dsm_id: who });
+    r = await db.schema('sales').from('incentive_rates').upsert(row, { onConflict: kind==='COMPANY' ? 'user_id' : 'dsm_id' }); }
+  if (r.error){ say('inc-form-msg','Could not save: '+(/duplicate|unique/i.test(r.error.message)?'this salesman already has a rate — use ✎ Change on his line.':r.error.message),false); return; }
+  incPanel();
+}
+async function incRateToggle(id, on){
+  const { error } = await db.schema('sales').from('incentive_rates').update({ is_active: on, set_by: me.id, set_at: new Date().toISOString() }).eq('id', id);
+  if (error){ alert('Could not update: ' + error.message); return; }
+  incPanel();
+}
+async function incClose(force){
+  const m = window.__incMonth; if (!m) return;
+  const monName = new Date(m+'-01T00:00:00').toLocaleDateString('en-IN', { month:'long', year:'numeric' });
+  if (!confirm((force ? 'Re-run ' : 'Close ') + monName + ' for every salesman with a rate (company and distributor)?\n\nEach salesman who earned something gets an Incentive in Accounting → Pending approvals' + (force ? '; lines already approved or paid are left as they are.' : '.'))) return;
+  const { data, error } = await db.schema('sales').rpc('incentive_close_month', { p_period: m, p_force: !!force });
+  if (error){ say('inc-msg','Could not close: '+error.message,false); return; }
+  const d = data || {};
+  say('inc-msg', `${monName} closed — ${d.sent||0} incentive${d.sent===1?'':'s'} sent for approval, ${d.nil||0} with nothing payable${d.locked?', '+d.locked+' already decided (left as they were)':''}.`, true);
+  await incPanel(); say('inc-msg', `${monName} closed — ${d.sent||0} incentive${d.sent===1?'':'s'} sent for approval, ${d.nil||0} with nothing payable${d.locked?', '+d.locked+' already decided (left as they were)':''}.`, true);
+}
 async function openHub(group){
   ST.cache = {};   // fresh field figures each time the hub is opened
   if (!window.__hubPrepped){ await openReports(); window.__hubPrepped = true; }   // team tree, tab rights
@@ -12865,7 +12959,7 @@ async function acctTab(t){
     const structBy = {}; (st.data||[]).forEach(s=>structBy[s.staff_id]=s);
     window.__acSlips = sl.data || [];
     // employees who are paid but have no ERP login
-    const { data: emps } = await db.schema('adm').from('people').select('*').is('user_id', null).is('deleted_at', null).order('full_name');
+    const { data: emps } = await db.schema('adm').from('people').select('*').is('user_id', null).is('dsm_id', null).is('deleted_at', null).order('full_name');
     window.__acEmps = emps || [];
     B.innerHTML = `
       ${canFinEdit()?`<div class="row2c">
@@ -17899,12 +17993,13 @@ async function csmLoad(sub){
   const pend = C.staff.filter(x=>!x.is_approved && x.is_active).length;
   let html = `<p style="font-size:12.5px;color:#555;margin:0 0 8px;">Counter salesmen (CSM) sell at a retailer's wine shop or at a distributor's counter and earn a ₹-per-case incentive. They register themselves in the <b>Aurum Counter</b> app, you approve them here and link each to his shop; the stock he can sell against is what the ERP knows reached that counter (distributor → retailer secondary sales, or the distributor's dispatched bills less what it passed on), plus any adjustment you make. <b>The incentive (₹ per case) is fixed per salesman</b> — you set it while approving him and can change it any time with the ₹ Rate button (applies from that day); every sale he records snapshots the rate of that day, so earlier earnings never change.
     <span style="white-space:nowrap">📲 App: <a href="${CSM_APP_URL}" target="_blank" rel="noopener">${CSM_APP_URL.replace('https://','')}</a></span> · <a href="${CSM_APK_URL}" target="_blank" rel="noopener">Android APK (AurumCounter.apk)</a></p>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">${chip('staff','👤 Counter salesmen' + (pend?' <span style="background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;">'+pend+' to approve</span>':''))}${chip('stock','📦 Stock at counters')}${chip('payout','💰 Monthly payout')}${chip('log','📋 Sales log')}</div><div id="csm-body"></div>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">${chip('staff','👤 Counter salesmen' + (pend?' <span style="background:#b3261e;color:#fff;border-radius:10px;padding:0 7px;font-size:11px;">'+pend+' to approve</span>':''))}${chip('stock','📦 Stock at counters')}${chip('payout','💰 Monthly payout')}${chip('log','📋 Sales log')}<span style="display:inline-block;width:1px;height:22px;background:var(--line);margin:0 4px;"></span>${chip('dsm-inc','🤝 Distributor salesmen — per-case incentive')}${chip('co-inc','🏢 Company salesmen — per-case incentive')}</div><div id="csm-body"></div>`;
   B.innerHTML = html;
   const D = $('csm-body');
   if (sub === 'staff') csmStaffPanel(D);
   else if (sub === 'stock') csmStockPanel(D);
   else if (sub === 'payout') csmPayoutPanel(D);
+  else if (sub === 'dsm-inc' || sub === 'co-inc'){ window.__incKind = sub === 'co-inc' ? 'COMPANY' : 'DISTRIBUTOR'; incPanel(); }   // v163
   else csmLogPanel(D);
 }
 /* ---- salesmen: approvals, shop link, password, deactivate ---- */
