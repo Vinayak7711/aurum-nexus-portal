@@ -3819,7 +3819,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -8914,7 +8914,7 @@ function srSecForm(){
     <div class="row2c" style="margin-top:8px;"><div><label>Retailer (buyer) <span style="font-weight:normal;font-size:11px;color:#777" id="ss-ret-hint"></span></label><input type="text" id="ss-ret-q" placeholder="🔍 type to search the retailer…" style="margin-bottom:4px;" oninput="ssRetOpts()"><select id="ss-ret" onchange="ssEligShow()"></select><label style="font-weight:normal;font-size:11px;color:#777;display:flex;gap:4px;align-items:center;margin:3px 0 0;"><input type="checkbox" id="ss-ret-all" onchange="ssRetOpts()"> show every retailer, not only this distributor's</label></div>
       <div><label>Brand</label><select id="ss-brand" onchange="ssBrandPick(this.value)"></select></div></div>
     <div class="row2c" style="margin-top:8px;"><div><label>SKU (pack)</label><select id="ss-sku" onchange="ssEligShow()" disabled><option value="">— choose a brand first —</option></select></div>
-      <div><label>Cases</label><input type="number" id="ss-cases" min="1" placeholder="e.g. 10" oninput="ssEligShow()"></div></div>
+      <div><label>Quantity <span style="font-weight:normal;font-size:11px;color:#777" id="ss-qty-hint"></span></label><div style="display:flex;gap:6px;"><input type="number" id="ss-cases" min="0.01" step="any" placeholder="e.g. 10" style="flex:1;min-width:0;" oninput="ssQtyHint();ssEligShow()"><select id="ss-unit" style="width:130px;" onchange="ssQtyHint();ssEligShow()"><option value="CASES">cases</option><option value="BOTTLES">loose bottles</option></select></div></div></div>
     <div id="ss-xlines"></div>
     <button class="btn ghost sm" style="margin-top:8px;" id="ss-addline" onclick="ssAddLine()">➕ Add another brand / SKU</button>
     <div class="row2c" style="margin-top:8px;"><div><label>Scheme reimbursement given?</label><select id="ss-sg" onchange="ssSchemeToggle()"><option value="NO">No</option><option value="YES">Yes</option></select></div><div></div></div>
@@ -9080,7 +9080,7 @@ function srRetEntries(rid){
       const sch = (window.__ssSchemes||[]).find(q=>q.id===x.scheme_id);
       const schTxt = !x.scheme_given ? '<span style="color:#999">No</span>'
         : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${x.off_slab||schIsNone(sch)?'<span style="color:#b26a00;font-weight:600">Not as per the scheme</span>':esc(schLabel(sch))}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
-      return `<tr><td>${schDMY(x.sale_date)}</td><td>${esc(pName(x.party_id))}${x.dist_salesman_id?'<br><span style="font-size:11px;color:#777">👤 '+esc(ssDsmName(x.dist_salesman_id)||'salesman')+'</span>':''}</td><td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b></td><td>${schTxt}</td>
+      return `<tr><td>${schDMY(x.sale_date)}</td><td>${esc(pName(x.party_id))}${x.dist_salesman_id?'<br><span style="font-size:11px;color:#777">👤 '+esc(ssDsmName(x.dist_salesman_id)||'salesman')+'</span>':''}</td><td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b>${x.bottles?'<br><span style="font-size:10.5px;color:#777;font-weight:400">'+Number(x.bottles)+' btl</span>':''}</td><td>${schTxt}</td>
         <td style="white-space:nowrap">${ssCanChange(x) ? `<button class="mini" onclick="ssEdit('${x.id}')">✏ Edit</button> <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="ssDel('${x.id}')">🗑 Delete</button>` : '<span style="font-size:11px;color:#999">view only</span>'}</td></tr>`; }).join('') +
     `<tr style="background:#faf6ea;font-weight:700;"><td colspan="4">Total</td><td class="amount">${rows.reduce((t,x)=>t+(Number(x.cases)||0),0)}</td><td></td><td></td></tr></tbody></table>`;
 }
@@ -9100,7 +9100,7 @@ function srSecEntries(list){
       const schTxt = !x.scheme_given ? '<span style="color:#999">No</span>'
         : `<b>${x.scheme_type==='FREE' ? (Number(x.free_qty)||0)+' '+(x.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free' : '₹ '+inr(x.scheme_amount||0)}</b><br><span style="font-size:11px;color:#777">${x.off_slab||schIsNone(sch)?'<span style="color:#b26a00;font-weight:600">Not as per the scheme</span>':esc(schLabel(sch))}${x.scheme_note?' · '+esc(x.scheme_note):''}</span>`;
       return `<tr><td>${schDMY(x.sale_date)}</td><td>${esc(pName(x.party_id))}${x.dist_salesman_id?'<br><span style="font-size:11px;color:#777">👤 '+esc(ssDsmName(x.dist_salesman_id)||'salesman')+'</span>':''}</td><td>${r ? esc(r.code+' — '+r.name) : '(retailer removed)'}</td>
-        <td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b></td><td style="font-size:12.5px;">${schTxt}</td>
+        <td>${esc(((M.brands.find(b=>b.id===k.brand_id))||{}).name||'—')}</td><td>${esc(k.sku_code||'—')}</td><td class="amount"><b>${x.cases}</b>${x.bottles?'<br><span style="font-size:10.5px;color:#777;font-weight:400">'+Number(x.bottles)+' btl</span>':''}</td><td style="font-size:12.5px;">${schTxt}</td>
         <td>${ssCanChange(x) ? `<button class="mini" onclick="ssEdit('${x.id}')">Edit</button> <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="ssDel('${x.id}')">🗑</button>` : ''}</td></tr>`; }).join('') +
     `</tbody></table></div>`;
 }
@@ -9119,7 +9119,7 @@ async function ssEdit(id){
   if (k){ $('ss-brand').value = k.brand_id; ssBrandPick(k.brand_id);
     if (![...$('ss-sku').options].some(o=>o.value===k.id)) $('ss-sku').insertAdjacentHTML('beforeend', `<option value="${k.id}">${esc(k.sku_code)}</option>`);
     $('ss-sku').value = k.id; }
-  $('ss-cases').value = x.cases;
+  if (x.bottles){ $('ss-unit').value = 'BOTTLES'; $('ss-cases').value = Number(x.bottles); } else { $('ss-unit').value = 'CASES'; $('ss-cases').value = x.cases; } ssQtyHint();
   $('ss-sg').value = x.scheme_given ? 'YES' : 'NO';
   const schV = x.scheme_id || '';
   ssSchemeOpts(schV);
@@ -9251,8 +9251,8 @@ function ssAddLine(){
     <div style="display:flex;justify-content:space-between;align-items:center;"><span class="ss-xno" style="font-size:12px;font-weight:600;color:#555;">Line ${n}</span>
       <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="this.closest('.ss-xline').remove();ssRenumber();ssEligShow()">✕ Remove</button></div>
     <div class="row2c" style="margin-top:4px;"><div><label>Brand</label><select class="xb" onchange="ssLineBrand(this)">${bopts}</select></div>
-      <div><label>SKU (pack)</label><select class="xs" onchange="ssEligShow()" disabled><option value="">— choose a brand first —</option></select></div></div>
-    <div class="row2c" style="margin-top:6px;"><div><label>Cases</label><input type="number" class="xc" min="1" placeholder="e.g. 10" oninput="ssEligShow()"></div><div></div></div></div>`);
+      <div><label>SKU (pack)</label><select class="xs" onchange="ssQtyHint(this);ssEligShow()" disabled><option value="">— choose a brand first —</option></select></div></div>
+    <div class="row2c" style="margin-top:6px;"><div><label>Quantity <span class="xh" style="font-weight:normal;font-size:11px;color:#777"></span></label><div style="display:flex;gap:6px;"><input type="number" class="xc" min="0.01" step="any" placeholder="e.g. 10" style="flex:1;min-width:0;" oninput="ssQtyHint(this);ssEligShow()"><select class="xu" style="width:130px;" onchange="ssQtyHint(this);ssEligShow()"><option value="CASES">cases</option><option value="BOTTLES">loose bottles</option></select></div></div><div></div></div></div>`);
 }
 function ssRenumber(){ document.querySelectorAll('#ss-xlines .ss-xline .ss-xno').forEach((el,i)=>el.textContent = 'Line ' + (i+2)); }
 function ssLineBrand(sel){
@@ -9263,9 +9263,23 @@ function ssLineBrand(sel){
   s2.disabled = false; ssEligShow();
 }
 // All lines of the bill being entered: line 1 + any extra lines (extra lines are ignored while editing one entry)
+// v166: a line may be entered in cases or in loose bottles — bottles are converted to cases with the SKU's bottles per case
+function ssQtyLine(sku, qty, unit){
+  const k = M.skus.find(x=>x.id===sku), upc = Number((k||{}).units_per_case)||0;
+  if (unit === 'BOTTLES') return { cases: upc ? Math.round(qty / upc * 10000) / 10000 : 0, bottles: qty, upc };
+  return { cases: qty, bottles: null, upc };
+}
+function ssQtyHint(el){
+  const line = el ? el.closest('.ss-xline') : null;
+  const qty = Number((line ? line.querySelector('.xc') : $('ss-cases')).value)||0, unit = (line ? line.querySelector('.xu') : $('ss-unit')).value, sku = (line ? line.querySelector('.xs') : $('ss-sku')).value;
+  const h = line ? line.querySelector('.xh') : $('ss-qty-hint'); if (!h) return;
+  const q = ssQtyLine(sku, qty, unit);
+  h.textContent = unit === 'BOTTLES' ? (q.upc ? (qty ? `= ${q.cases} case${q.cases===1?'':'s'} · ` : '') + `${q.upc} bottles per case` : (sku ? '· bottles per case not set for this SKU' : '')) : '';
+}
 function ssLines(){
-  const out = [{ no:1, sku: $('ss-sku') ? $('ss-sku').value : '', cases: Number($('ss-cases') ? $('ss-cases').value : 0) || 0, brand: $('ss-brand') ? $('ss-brand').value : '' }];
-  if (!window.__ssEditId) document.querySelectorAll('#ss-xlines .ss-xline').forEach((el,i)=>out.push({ no:i+2, sku: el.querySelector('.xs').value, cases: Number(el.querySelector('.xc').value)||0, brand: el.querySelector('.xb').value }));
+  const q1 = ssQtyLine($('ss-sku') ? $('ss-sku').value : '', Number($('ss-cases') ? $('ss-cases').value : 0) || 0, $('ss-unit') ? $('ss-unit').value : 'CASES');
+  const out = [{ no:1, sku: $('ss-sku') ? $('ss-sku').value : '', cases: q1.cases, bottles: q1.bottles, qty: Number($('ss-cases') ? $('ss-cases').value : 0) || 0, unit: $('ss-unit') ? $('ss-unit').value : 'CASES', upc: q1.upc, brand: $('ss-brand') ? $('ss-brand').value : '' }];
+  if (!window.__ssEditId) document.querySelectorAll('#ss-xlines .ss-xline').forEach((el,i)=>{ const qty = Number(el.querySelector('.xc').value)||0, unit = el.querySelector('.xu').value, sku = el.querySelector('.xs').value, q = ssQtyLine(sku, qty, unit); out.push({ no:i+2, sku, cases: q.cases, bottles: q.bottles, qty, unit, upc: q.upc, brand: el.querySelector('.xb').value }); });
   return out;
 }
 function ssBrandPick(bid){
@@ -9273,7 +9287,7 @@ function ssBrandPick(bid){
   if (!bid){ sel.innerHTML = '<option value="">— choose a brand first —</option>'; sel.disabled = true; return; }
   const skus = M.skus.filter(s=>s.is_active && s.brand_id===bid);
   sel.innerHTML = skus.length ? '<option value="">— choose the pack —</option>'+skus.map(s=>`<option value="${s.id}">${esc(s.sku_code)}</option>`).join('') : '<option value="">— no active SKUs for this brand —</option>';
-  sel.disabled = false;
+  sel.disabled = false; ssQtyHint();
 }
 async function ssSave(){
   const retId = $('ss-ret').value;
@@ -9281,13 +9295,15 @@ async function ssSave(){
   const lines = ssLines();
   for (const l of lines){
     if (!l.sku){ say('ss-msg', `Line ${l.no}: choose the brand and its SKU${l.no>1?' (or remove the line)':''}.`, false); return; }
-    if (!(l.cases > 0)){ say('ss-msg', `Line ${l.no}: enter the number of cases.`, false); return; }
+    if (!(l.qty > 0)){ say('ss-msg', `Line ${l.no}: enter the quantity (cases or loose bottles).`, false); return; }
+    if (l.unit === 'BOTTLES'){ if (!l.upc){ say('ss-msg', `Line ${l.no}: bottles per case is not set for this SKU in Brands & SKUs — enter it there, or enter the quantity in cases.`, false); return; } if (l.qty !== Math.round(l.qty)){ say('ss-msg', `Line ${l.no}: loose bottles must be a whole number.`, false); return; } }
+    if (!(l.cases > 0)){ say('ss-msg', `Line ${l.no}: the quantity is too small.`, false); return; }
   }
   let dsmId = $('ss-dsm') ? $('ss-dsm').value : '';
   if (dsmId === 'NEW'){ if (($('ss-dsm-name').value||'').trim()){ dsmId = await ssDsmAdd(); if (!dsmId){ say('ss-msg','Save the new salesman first (or press ✕ to skip).',false); return; } } else dsmId = ''; }
   const base = { sale_date: $('ss-date').value || todayISO(), party_id: $('ss-dist').value || null, retailer_id: retId, dist_salesman_id: dsmId || null };
   const blank = { scheme_given: false, scheme_id: null, scheme_type: null, scheme_amount: null, free_qty: null, free_unit: null, scheme_note: null, off_slab: false };
-  let rows = lines.map(l=>Object.assign({}, base, blank, { sku_id: l.sku, cases: l.cases }));
+  let rows = lines.map(l=>Object.assign({}, base, blank, { sku_id: l.sku, cases: l.cases, bottles: l.bottles }));
   if ($('ss-sg') && $('ss-sg').value === 'YES'){
     const pk = ssSchPick(), schId = pk.id, st = $('ss-stype').value;
     if (!schId){ say('ss-msg','Choose the scheme under which the reimbursement was given, or “Not as per the scheme”.',false); return; }
@@ -9313,10 +9329,10 @@ async function ssSave(){
   const wasEdit = !!window.__ssEditId; window.__ssEditId = null;
   if ($('no-retail') && !$('view-order-new').classList.contains('hidden')){
     // v134: saved from the New order screen — clear the form for the next entry and point to the report
-    const d = $('ss-date').value || todayISO(), n = rows.length, cs = rows.reduce((t,r)=>t+Number(r.cases||0),0);
+    const d = $('ss-date').value || todayISO(), n = rows.length, cs = Math.round(rows.reduce((t,r)=>t+Number(r.cases||0),0)*100)/100, btl = rows.reduce((t,r)=>t+Number(r.bottles||0),0);
     $('no-retail').innerHTML = ''; await noKind('retail');
     $('ss-date').value = d;
-    $('ss-msg').innerHTML = `<div class="msg ok">${wasEdit ? 'Updated' : 'Saved'} — ${n} line${n===1?'':'s'}, ${cs} case${cs===1?'':'s'} on ${schDMY(d)}. <a href="#" style="color:#1c2455;font-weight:600;" onclick="event.preventDefault();window.__srDay='${d}';srPeriod='day';openSalesRep('ret')">See it in the retailer-wise sales report ›</a></div>`;
+    $('ss-msg').innerHTML = `<div class="msg ok">${wasEdit ? 'Updated' : 'Saved'} — ${n} line${n===1?'':'s'}, ${cs} case${cs===1?'':'s'}${btl?' (incl. '+btl+' loose bottle'+(btl===1?'':'s')+')':''} on ${schDMY(d)}. <a href="#" style="color:#1c2455;font-weight:600;" onclick="event.preventDefault();window.__srDay='${d}';srPeriod='day';openSalesRep('ret')">See it in the retailer-wise sales report ›</a></div>`;
     if (window.__srB) srShell(window.__srB);
   } else srReload();
 }
