@@ -3819,7 +3819,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -8927,6 +8927,9 @@ function srSecForm(){
         <div><label>Details (optional)</label><input type="text" id="ss-snote" placeholder="e.g. slab 25+ cases, credit note no."></div></div>
       <div id="ss-sch-hint" style="font-size:11.5px;color:#777;margin-top:4px;"></div>
       <div id="ss-elig" style="font-size:12px;margin-top:6px;"></div>
+      <div id="ss-sch-extra"></div>
+      <button class="btn ghost sm" style="margin-top:8px;" id="ss-sch-add" onclick="ssSchAdd()">➕ Another scheme on this bill</button>
+      <div style="font-size:11px;color:#777;margin-top:4px;">When the retailer qualifies under two schemes at once, record each benefit under its own scheme — every scheme is checked against its slab, and each benefit is carried on a separate line of the bill (one line per scheme).</div>
     </div>
     <button class="btn gold sm" style="margin-top:10px;" id="ss-save" onclick="ssSave()">Save secondary sale</button>
     <button class="btn ghost sm" style="margin-top:10px;display:none;" id="ss-cancel" onclick="ssEditCancel()">Cancel edit</button>
@@ -9141,6 +9144,7 @@ async function ssEdit(id){
   $('ss-samt').value = x.scheme_amount ?? ''; $('ss-fqty').value = x.free_qty ?? ''; $('ss-funit').value = x.free_unit || 'CASES'; $('ss-snote').value = x.scheme_note || '';
   ssSchemeToggle();
   $('ss-xlines').innerHTML = ''; $('ss-addline').style.display = 'none';
+  if ($('ss-sch-extra')) $('ss-sch-extra').innerHTML = ''; if ($('ss-sch-add')) $('ss-sch-add').style.display = 'none';
   $('ss-title').textContent = 'Edit secondary sale — ' + schDMY(x.sale_date) + ' · ' + (((window.__ssRetBy||{})[x.retailer_id]||{}).name||'');
   $('ss-save').textContent = 'Update secondary sale'; $('ss-cancel').style.display = '';
   $('ss-card').style.border = '1px solid #b8860b';
@@ -9214,6 +9218,7 @@ function ssSchemeOpts(keepId){
   const sel = $('ss-sch'); if (!sel) return;
   const d = ($('ss-date') && $('ss-date').value) || todayISO();
   const cur = keepId || sel.value;
+  const extras = [...document.querySelectorAll('#ss-sch-extra select.sb-sch')].map(x=>[x, x.value]);
   const all = (window.__ssSchemes || []).filter(x=>!schIsNone(x)), none = (window.__ssSchemes || []).find(schIsNone);
   const live = all.filter(x=>x.status==='ACTIVE' && x.date_from <= d && x.date_to >= d);
   const opt = x => `<option value="${x.id}">${esc(x.code)} — ${esc(x.name)} (${stDmy(x.date_from)} → ${stDmy(x.date_to)})</option>`;
@@ -9222,6 +9227,7 @@ function ssSchemeOpts(keepId){
     (live.length ? `<optgroup label="Running on ${stDmy(d)} · checked against the slab">${live.map(opt).join('')}</optgroup>` : '') +
     (none ? `<optgroup label="Special case"><option value="${none.id}">Not as per the scheme — given although no slab was completed</option></optgroup>` : '');
   if (cur) sel.value = cur;
+  extras.forEach(([x, v])=>{ x.innerHTML = sel.innerHTML; x.value = v; });
   const h = $('ss-sch-hint'); if (h) h.textContent = live.length ? '' : (all.length ? 'No scheme is running on this date — a benefit given anyway is recorded as “Not as per the scheme”.' : 'No scheme announced yet — announce one in 🎁 Scheme master, or record the benefit as “Not as per the scheme”.');
 }
 // Is the retailer eligible for the chosen scheme on this bill? Cases of the scheme's brands lifted within the
@@ -9231,8 +9237,8 @@ const SCH_NONE_CODE = 'NOT-AS-PER-SCHEME';
 function schIsNone(s){ return !!s && s.code === SCH_NONE_CODE; }
 function schLabel(s){ return !s ? '(scheme)' : (schIsNone(s) ? 'Not as per the scheme' : s.code + ' — ' + s.name); }
 function ssSchPick(){ const v = ($('ss-sch') && $('ss-sch').value) || ''; return { id: v, off: schIsNone((window.__ssSchemes||[]).find(x=>x.id===v)) }; }
-async function ssSchemeEligibility(){
-  const pk = ssSchPick(), sch = (window.__ssSchemes||[]).find(x=>x.id===pk.id);
+async function ssSchemeEligibility(schemeId){
+  const pk = schemeId ? { id: schemeId, off: schIsNone((window.__ssSchemes||[]).find(x=>x.id===schemeId)) } : ssSchPick(), sch = (window.__ssSchemes||[]).find(x=>x.id===pk.id);
   const retId = $('ss-ret').value, d = $('ss-date').value || todayISO();
   if (!sch || !retId) return null;
   if (pk.off) return { ok:true, off:true, msg:'Not as per the scheme — no slab is checked. The benefit is recorded as a special case and goes to the Director for approval in Scheme master → Reimbursement → Not as per the scheme.' };
@@ -9243,9 +9249,40 @@ async function ssSchemeEligibility(){
 }
 async function ssEligShow(){
   const el = $('ss-elig'); if (!el) return;
-  if ($('ss-sg').value !== 'YES' || !$('ss-sch').value){ el.innerHTML = ''; return; }
-  const r = await ssSchemeEligibility();
-  el.innerHTML = r ? `<span style="color:${r.off?'#b26a00':r.ok?'#1a7f37':'#b3261e'};font-weight:600;">${esc(r.msg)}</span>` : '';
+  const paint = (box, r) => { box.innerHTML = r ? `<span style="color:${r.off?'#b26a00':r.ok?'#1a7f37':'#b3261e'};font-weight:600;">${esc(r.msg)}</span>` : ''; };
+  if ($('ss-sg').value !== 'YES'){ el.innerHTML = ''; return; }
+  paint(el, $('ss-sch').value ? await ssSchemeEligibility() : null);
+  // v170: the extra scheme blocks, each checked against its own slab; the same scheme twice is flagged
+  const picked = [$('ss-sch').value];
+  for (const b of document.querySelectorAll('#ss-sch-extra .ss-sblk')){
+    const sid = b.querySelector('.sb-sch').value, box = b.querySelector('.sb-elig');
+    if (!sid){ box.innerHTML = ''; continue; }
+    if (picked.includes(sid)){ box.innerHTML = '<span style="color:#b3261e;font-weight:600;">This scheme is already chosen above — a scheme can be recorded once per bill.</span>'; continue; }
+    picked.push(sid); paint(box, await ssSchemeEligibility(sid));
+  }
+}
+// v170: another scheme on the same bill
+function ssSchAdd(){
+  const box = $('ss-sch-extra'); if (!box) return;
+  const n = box.querySelectorAll('.ss-sblk').length + 2;
+  box.insertAdjacentHTML('beforeend', `<div class="ss-sblk" style="border-top:1px dashed #d9cfa8;margin-top:10px;padding-top:8px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:12px;font-weight:600;color:#555;">Scheme ${n}</span><button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="this.closest('.ss-sblk').remove();ssSchRenumber();ssEligShow()">✕ Remove</button></div>
+    <div class="row2c" style="margin-top:4px;"><div><label>Under which scheme *</label><select class="sb-sch" onchange="ssEligShow()">${$('ss-sch').innerHTML}</select></div>
+      <div><label>What was given *</label><select class="sb-stype" onchange="ssSchBlkToggle(this)"><option value="CASH">₹ Amount (rupees)</option><option value="FREE">Free issue (goods)</option></select></div></div>
+    <div class="row2c" style="margin-top:6px;">
+      <div class="sb-amt-wrap"><label>Amount ₹ *</label><input type="number" class="sb-samt" min="0" step="any" placeholder="e.g. 2000"></div>
+      <div class="sb-free-wrap" style="display:none;"><label>Free quantity *</label><div style="display:flex;gap:6px;"><input type="number" class="sb-fqty" min="0" step="any" placeholder="e.g. 1" style="flex:1;"><select class="sb-funit" style="width:120px;"><option value="CASES">cases</option><option value="BOTTLES">bottles</option></select></div></div>
+      <div><label>Details (optional)</label><input type="text" class="sb-snote" placeholder="e.g. slab 25+ cases, credit note no."></div></div>
+    <div class="sb-elig" style="font-size:12px;margin-top:6px;"></div></div>`);
+  const sel = box.lastElementChild.querySelector('.sb-sch'); sel.value = '';
+}
+function ssSchRenumber(){ document.querySelectorAll('#ss-sch-extra .ss-sblk > div:first-child > span').forEach((el,i)=>el.textContent = 'Scheme ' + (i+2)); }
+function ssSchBlkToggle(sel){ const b = sel.closest('.ss-sblk'), free = sel.value === 'FREE'; b.querySelector('.sb-amt-wrap').style.display = free ? 'none' : ''; b.querySelector('.sb-free-wrap').style.display = free ? '' : 'none'; }
+// every scheme benefit on the form: block 1 (the fixed ids) + the extra blocks
+function ssSchBenefits(){
+  const out = [{ no:1, id: $('ss-sch').value, st: $('ss-stype').value, amt: Number($('ss-samt').value), fq: Number($('ss-fqty').value), fu: $('ss-funit').value, note: ($('ss-snote').value||'').trim() }];
+  if (!window.__ssEditId) document.querySelectorAll('#ss-sch-extra .ss-sblk').forEach((b,i)=>out.push({ no:i+2, id: b.querySelector('.sb-sch').value, st: b.querySelector('.sb-stype').value, amt: Number(b.querySelector('.sb-samt').value), fq: Number(b.querySelector('.sb-fqty').value), fu: b.querySelector('.sb-funit').value, note: (b.querySelector('.sb-snote').value||'').trim() }));
+  return out;
 }
 function ssSchemeToggle(){
   setTimeout(ssEligShow, 0);
@@ -9318,20 +9355,29 @@ async function ssSave(){
   const blank = { scheme_given: false, scheme_id: null, scheme_type: null, scheme_amount: null, free_qty: null, free_unit: null, scheme_note: null, off_slab: false };
   let rows = lines.map(l=>Object.assign({}, base, blank, { sku_id: l.sku, cases: l.cases, bottles: l.bottles }));
   if ($('ss-sg') && $('ss-sg').value === 'YES'){
-    const pk = ssSchPick(), schId = pk.id, st = $('ss-stype').value;
-    if (!schId){ say('ss-msg','Choose the scheme under which the reimbursement was given, or “Not as per the scheme”.',false); return; }
-    const el = await ssSchemeEligibility();
-    if (el && !el.ok){ alert(el.msg); say('ss-msg', el.msg, false); return; }
-    const sch = (window.__ssSchemes||[]).find(x=>x.id===schId) || {}, brands = sch.brand_ids || [];
-    const inScheme = id => !brands.length || brands.includes((M.skus.find(k=>k.id===id)||{}).brand_id);
-    // the benefit is recorded once, on the last scheme-brand line of the bill (saved last, so the slab counts the whole bill)
-    let idx = -1; rows.forEach((r,i)=>{ if (inScheme(r.sku_id)) idx = i; });
-    if (idx < 0){ const m = `None of the SKUs on this bill belong to the brands of ${sch.code||'this scheme'} — the scheme cannot be deducted on this bill.`; alert(m); say('ss-msg', m, false); return; }
-    const sr = rows[idx];
-    Object.assign(sr, { scheme_given: true, scheme_id: schId, off_slab: !!pk.off, scheme_type: st, scheme_note: $('ss-snote').value.trim() || null });
-    if (st === 'CASH'){ const a = Number($('ss-samt').value); if (!(a > 0)){ say('ss-msg','Enter the scheme amount in ₹.',false); return; } sr.scheme_amount = a; }
-    else { const q = Number($('ss-fqty').value); if (!(q > 0)){ say('ss-msg','Enter the free issue quantity.',false); return; } sr.free_qty = q; sr.free_unit = $('ss-funit').value; }
-    rows = rows.filter((r,i)=>i!==idx).concat([sr]);
+    // v170: one or more schemes on the same bill — each benefit is carried on its own line (a scheme-brand line where possible), saved last so the slab counts the whole bill
+    const bens = ssSchBenefits(), seen = new Set(), carried = [];
+    if (bens.length > rows.length){ const m = `This bill has ${rows.length} line${rows.length===1?'':'s'} but ${bens.length} schemes — add a brand / SKU line for each scheme (one line carries one scheme benefit).`; say('ss-msg', m, false); return; }
+    for (const bn of bens){
+      const lbl = bens.length > 1 ? `Scheme ${bn.no}: ` : '';
+      if (!bn.id){ say('ss-msg', lbl + 'choose the scheme under which the reimbursement was given, or “Not as per the scheme”.', false); return; }
+      if (seen.has(bn.id)){ say('ss-msg', lbl + 'this scheme is chosen twice — a scheme can be recorded once per bill.', false); return; }
+      seen.add(bn.id);
+      const el = await ssSchemeEligibility(bn.id);
+      if (el && !el.ok){ alert(el.msg); say('ss-msg', lbl + el.msg, false); return; }
+      const sch = (window.__ssSchemes||[]).find(x=>x.id===bn.id) || {}, brands = sch.brand_ids || [], off = schIsNone(sch);
+      const inScheme = id => !brands.length || brands.includes((M.skus.find(k=>k.id===id)||{}).brand_id);
+      let idx = -1; rows.forEach((r,i)=>{ if (!r.scheme_given && inScheme(r.sku_id)) idx = i; });
+      if (idx < 0 && !off){ const m = lbl + `none of the ${bens.length>1?'remaining ':''}SKUs on this bill belong to the brands of ${sch.code||'this scheme'} — add a line of that brand to carry its benefit.`; alert(m); say('ss-msg', m, false); return; }
+      if (idx < 0){ rows.forEach((r,i)=>{ if (!r.scheme_given) idx = i; }); }
+      if (idx < 0){ say('ss-msg', lbl + 'no free line left on this bill to carry this benefit — add another brand / SKU line.', false); return; }
+      const sr = rows[idx];
+      Object.assign(sr, { scheme_given: true, scheme_id: bn.id, off_slab: off, scheme_type: bn.st, scheme_note: bn.note || null });
+      if (bn.st === 'CASH'){ if (!(bn.amt > 0)){ say('ss-msg', lbl + 'enter the scheme amount in ₹.', false); return; } sr.scheme_amount = bn.amt; }
+      else { if (!(bn.fq > 0)){ say('ss-msg', lbl + 'enter the free issue quantity.', false); return; } sr.free_qty = bn.fq; sr.free_unit = bn.fu; }
+      carried.push(sr);
+    }
+    rows = rows.filter(r=>!r.scheme_given).concat(carried);
   }
   $('ss-save').disabled = true;
   const { error } = window.__ssEditId
