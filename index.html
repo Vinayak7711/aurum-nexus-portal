@@ -3819,7 +3819,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -8908,10 +8908,10 @@ function srSecForm(){
   if (!srCanAdd()) return '';
   return `<div class="card" id="ss-card" style="max-width:680px;margin-top:16px;"><h3 style="font-size:15px;" id="ss-title">Record a secondary sale (distributor → retailer)</h3>
     <div class="row2c" style="margin-top:8px;"><div><label>Date</label><input type="date" id="ss-date" value="${todayISO()}" onchange="ssSchemeOpts();ssEligShow()"></div>
-      <div><label>Distributor (seller)</label><select id="ss-dist" onchange="ssDsmOpts()"></select></div></div>
+      <div><label>Distributor (seller)</label><select id="ss-dist" onchange="ssDsmOpts();ssRetOpts()"></select></div></div>
     <div class="row2c" style="margin-top:8px;"><div><label>Distributor's salesman <span style="font-weight:normal;font-size:11px;color:#777">(who booked this sale)</span></label><select id="ss-dsm" onchange="ssDsmPick(this.value)"></select></div>
       <div id="ss-dsm-new" style="display:none;"><label>New salesman — name &amp; phone</label><div style="display:flex;gap:6px;align-items:center;"><input type="text" id="ss-dsm-name" placeholder="Salesman's name" style="flex:1;min-width:0;"><input type="text" id="ss-dsm-phone" placeholder="Phone (optional)" style="width:130px;"><button class="mini" onclick="ssDsmAdd()">Save</button><button class="mini" onclick="ssDsmPick('')" title="Cancel">✕</button></div><div id="ss-dsm-msg" style="font-size:11px;color:#b3261e;"></div></div></div>
-    <div class="row2c" style="margin-top:8px;"><div><label>Retailer (buyer)</label><select id="ss-ret" onchange="ssEligShow()"></select></div>
+    <div class="row2c" style="margin-top:8px;"><div><label>Retailer (buyer) <span style="font-weight:normal;font-size:11px;color:#777" id="ss-ret-hint"></span></label><input type="text" id="ss-ret-q" placeholder="🔍 type to search the retailer…" style="margin-bottom:4px;" oninput="ssRetOpts()"><select id="ss-ret" onchange="ssEligShow()"></select><label style="font-weight:normal;font-size:11px;color:#777;display:flex;gap:4px;align-items:center;margin:3px 0 0;"><input type="checkbox" id="ss-ret-all" onchange="ssRetOpts()"> show every retailer, not only this distributor's</label></div>
       <div><label>Brand</label><select id="ss-brand" onchange="ssBrandPick(this.value)"></select></div></div>
     <div class="row2c" style="margin-top:8px;"><div><label>SKU (pack)</label><select id="ss-sku" onchange="ssEligShow()" disabled><option value="">— choose a brand first —</option></select></div>
       <div><label>Cases</label><input type="number" id="ss-cases" min="1" placeholder="e.g. 10" oninput="ssEligShow()"></div></div>
@@ -9112,6 +9112,7 @@ async function ssEdit(id){
   $('ss-date').value = x.sale_date;
   if (x.party_id){ if (![...$('ss-dist').options].some(o=>o.value===x.party_id)){ const p = M.parties.find(q=>q.id===x.party_id); $('ss-dist').insertAdjacentHTML('beforeend', `<option value="${x.party_id}">${esc(p?p.code+' — '+p.name:'(distributor)')}</option>`); } $('ss-dist').value = x.party_id; }
   if (!window.__dsm) await ssDsmLoad(); ssDsmOpts(x.dist_salesman_id || '');
+  if ($('ss-ret-q')) $('ss-ret-q').value = ''; ssRetOpts();
   if (![...$('ss-ret').options].some(o=>o.value===x.retailer_id)){ const r = (window.__ssRetBy||{})[x.retailer_id]; $('ss-ret').insertAdjacentHTML('beforeend', `<option value="${x.retailer_id}">${esc(r?r.code+' — '+r.name:'(retailer)')}</option>`); }
   $('ss-ret').value = x.retailer_id;
   const k = M.skus.find(q=>q.id===x.sku_id);
@@ -9142,6 +9143,19 @@ async function ssDel(id){
   const { error } = await db.schema('sales').from('secondary_sales').delete().eq('id', id);
   if (error){ alert('Could not delete: ' + error.message); return; }
   srReload();
+}
+// v165: retailer pick-list — only the chosen distributor's retailers (tick to see all), with a type-to-search box
+function ssRetOpts(){
+  const sel = $('ss-ret'); if (!sel) return;
+  const all = window.__ssRets || [], pid = $('ss-dist') ? $('ss-dist').value : '', q = (($('ss-ret-q')||{}).value||'').trim().toLowerCase(), every = !!($('ss-ret-all') && $('ss-ret-all').checked);
+  const cur = sel.value;
+  const ofDist = pid ? all.filter(r=>r.distributor_id===pid) : all;
+  let list = (every || !ofDist.length) ? all : ofDist;
+  if (q) list = list.filter(r=>(r.code+' '+r.name+' '+(r.category||'')).toLowerCase().includes(q));
+  sel.innerHTML = list.map(r=>`<option value="${r.id}">${esc(r.code)} — ${esc(r.name)}${r.category?' · '+esc(r.category):''}</option>`).join('') || `<option value="">${all.length ? (q ? '— no retailer matches “'+esc(q)+'” —' : '— no retailer linked to this distributor —') : '— add retailers in Onboarding &amp; Vendors first —'}</option>`;
+  if (cur && list.some(r=>r.id===cur)) sel.value = cur; else if (q && list.length) sel.value = list[0].id;
+  const h = $('ss-ret-hint'); if (h) h.textContent = pid && !every ? (ofDist.length ? `· ${ofDist.length} of this distributor` + (q ? ` · ${list.length} match` : '') : '· none linked to this distributor — showing all') : (q ? `· ${list.length} match` : `· all ${all.length}`);
+  if (sel.value !== cur) ssEligShow();
 }
 // v158: the distributor's own salesmen — picked (or added on the spot) on the secondary-sale form
 async function ssDsmLoad(){ try { const { data } = await db.schema('sales').from('distributor_salesmen').select('id,party_id,name,phone,is_active').order('name'); window.__dsm = data || []; } catch(e){ window.__dsm = window.__dsm || []; } }
@@ -9176,8 +9190,8 @@ async function srSecFormInit(){
   const dists = M.parties.filter(p=>p.is_active && (p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR');
   $('ss-dist').innerHTML = dists.map(p=>`<option value="${p.id}">${esc(p.code)} — ${esc(p.name)}</option>`).join('');
   await ssDsmLoad(); ssDsmOpts();
-  const { data: rets } = await db.schema('sales').from('retailers').select('id,code,name,category').eq('status','ACTIVE').order('name');
-  $('ss-ret').innerHTML = (rets||[]).map(r=>`<option value="${r.id}">${esc(r.code)} — ${esc(r.name)}${r.category?' · '+esc(r.category):''}</option>`).join('') || '<option value="">— add retailers in Onboarding &amp; Vendors first —</option>';
+  const { data: rets } = await db.schema('sales').from('retailers').select('id,code,name,category,distributor_id').eq('status','ACTIVE').order('name');
+  window.__ssRets = rets || []; ssRetOpts();
   $('ss-brand').innerHTML = '<option value="">— choose the brand —</option>' + M.brands.filter(b=>b.is_active!==false).map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
   try { const { data: sch } = await db.schema('sales').from('schemes').select('id, code, name, date_from, date_to, status, slabs, brand_ids, categories').order('date_from', {ascending:false}); window.__ssSchemes = sch || []; }
   catch(e){ window.__ssSchemes = []; }
