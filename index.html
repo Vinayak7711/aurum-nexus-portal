@@ -3819,7 +3819,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -5149,7 +5149,7 @@ async function ddLoad(pid){
   D.reimbPending = Math.max(0, Math.round((D.claimTotal - D.reimbPaid)*100)/100);
   try { const { data: av } = await db.schema('sales').from('v_distributor_advances').select('balance').eq('party_id', pid); D.advBal = (av||[]).reduce((s,x)=>s+Number(x.balance||0),0); } catch(e){ D.advBal = 0; }
   // v181: every retailer sale of the distributor + the status of its scheme claims
-  try { const { data: X } = await db.schema('sales').rpc('distributor_dashboard_sales', { p_party: pid }); D.sales = (X && X.sales) || []; D.decisions = (X && X.decisions) || []; } catch(e){ D.sales = []; D.decisions = []; }
+  try { const { data: X } = await db.schema('sales').rpc('distributor_dashboard_sales', { p_party: pid }); D.sales = (X && X.sales) || []; D.decisions = (X && X.decisions) || []; D.stock = (X && X.stock) || []; } catch(e){ D.sales = []; D.decisions = []; D.stock = []; }
   window.__dd = D;
   ddTab(window.ddTabKey || 'ov');
 }
@@ -5199,30 +5199,64 @@ function ddTab(which){
   const byStatus = {}; (D.orders||[]).forEach(o=>{ byStatus[o.status] = (byStatus[o.status]||0)+1; });
   const pill = o => `<span class="pill ${o.status}">${o.status}</span>`;
   if (which === 'ov'){
-    // v130: three panels — what is to be paid, where the orders stand, the scheme position — then the payments grouped by due date
+    // v182: six panels at a glance — money, lifting from Aurum, stock on hand, orders, retailer sales, scheme position — then the payments due and recent orders
     const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
-    const today = ymdStr(new Date());
+    const today = ymdStr(new Date()), mon = today.slice(0,7);
+    const monName = new Date(mon+'-01T00:00:00').toLocaleDateString('en-IN', { month:'long', year:'numeric' });
     const overdueItems = sched.filter(x=>x.over), upcoming = sched.filter(x=>!x.over);
     const inProgress = (D.orders||[]).filter(o=>['RECEIVED','APPROVED','DISPATCHED','DELIVERED'].includes(o.status)).length, closedN = byStatus.CLOSED||0, cancelledN = byStatus.CANCELLED||0;
     const lastOrder = (D.orders||[])[0];
-    const line = (k, v, c) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:3px 0;border-top:1px dashed #e8e2d0;"><span style="color:#666">${k}</span><b style="${c?'color:'+c+';':''}white-space:nowrap">${v}</b></div>`;
-    const panel = (title, big, bigColor, lines, border) => `<div class="card" style="flex:1;min-width:250px;padding:12px 14px;border-top:4px solid ${border};">
-        <div style="font-size:11px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${title}</div>
-        <div style="font-size:24px;font-weight:700;color:${bigColor};margin:2px 0 8px;line-height:1.15;">${big}</div>${lines.join('')}</div>`;
-    B.innerHTML = head + `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-      ${panel('To be paid — total outstanding', '₹ '+inr(totOut), totOut>0.005?'#b3261e':'#1a7f37', [
-          line('Overdue — pay now', totOver>0.005 ? '₹ '+inr(totOver)+' <span style="font-weight:400;color:#777">('+overdueItems.length+' item'+(overdueItems.length===1?'':'s')+')</span>' : 'nothing', totOver>0.005?'#b3261e':'#1a7f37'),
+    // lifting from Aurum = cases on bills dispatched (by dispatch date, else approval / order date)
+    const lifted = (D.orders||[]).filter(o=>['DISPATCHED','DELIVERED','CLOSED'].includes(o.status)).map(o=>({ d: String(o.dispatched_at||o.approved_at||o.order_date||'').slice(0,10), cases: Number(o.cases)||0, value: o.priced ? Number(o.T.total)||0 : 0, so:o.so_no }));
+    const liftM = lifted.filter(x=>x.d.slice(0,7)===mon), liftAll = lifted;
+    const sum = (a,k) => a.reduce((t,x)=>t+(Number(x[k])||0),0);
+    const lastLift = lifted.slice().sort((a,b)=>b.d.localeCompare(a.d))[0];
+    // retailer sales (secondary) — this month and till date
+    const S = D.sales||[], sM = S.filter(x=>String(x.sale_date).slice(0,7)===mon);
+    const retsAll = new Set(S.map(x=>x.retailer_id)).size, retsM = new Set(sM.map(x=>x.retailer_id)).size;
+    // stock on hand
+    const ST = D.stock||[], stBal = sum(ST,'balance'), stRecv = sum(ST,'received'), stPass = sum(ST,'passed_on'), stSold = sum(ST,'sold'), stAdj = sum(ST,'adjusted');
+    const byBrand = {}; ST.forEach(x=>{ byBrand[x.brand||'?'] = (byBrand[x.brand||'?']||0) + (Number(x.balance)||0); });
+    const brandTop = Object.entries(byBrand).sort((a,b)=>b[1]-a[1]).slice(0,3);
+    const line = (k, v, c) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:3px 0;border-top:1px dashed #e8e2d0;"><span style="color:#666">${k}</span><b style="${c?'color:'+c+';':''}white-space:nowrap;text-align:right;">${v}</b></div>`;
+    const panel = (icon, title, big, bigColor, sub, lines, border, onclick) => `<div class="card${onclick?' rowlink':''}" ${onclick?`onclick="${onclick}" title="Open"`:''} style="flex:1 1 300px;min-width:260px;padding:12px 14px;border-top:4px solid ${border};">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;"><div style="font-size:11px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${icon} ${title}</div>${onclick?'<span style="font-size:11px;color:#999">›</span>':''}</div>
+        <div style="font-size:24px;font-weight:700;color:${bigColor};margin:2px 0 0;line-height:1.15;">${big}</div>${sub?`<div style="font-size:11px;color:#777;margin:0 0 8px;">${sub}</div>`:'<div style="margin-bottom:8px"></div>'}${lines.join('')}</div>`;
+    const cs = v => inr(v) + ' <span style="font-weight:400;font-size:12px;color:#777">cs</span>';
+    B.innerHTML = head + `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+      ${panel('💰', 'To be paid — total outstanding', '₹ '+inr(totOut), totOut>0.005?'#b3261e':'#1a7f37', totOut>0.005 ? (totOver>0.005 ? '<span style="color:#b3261e;font-weight:600">⚠ ₹ '+inr(totOver)+' overdue — pay now</span>' : 'nothing overdue') : 'all bills settled', [
+          line('Overdue', totOver>0.005 ? '₹ '+inr(totOver)+' <span style="font-weight:400;color:#777">('+overdueItems.length+' item'+(overdueItems.length===1?'':'s')+')</span>' : 'nothing', totOver>0.005?'#b3261e':'#1a7f37'),
           line('Next due', upcoming.length ? '₹ '+inr(upcoming[0].amt)+' <span style="font-weight:400;color:#777">by '+dmy(upcoming[0].due)+'</span>' : (sched.length ? 'all overdue' : 'nothing due')),
-          line('Open bills', D.bills.length ? D.bills.length+' bill'+(D.bills.length===1?'':'s') : 'none') ].concat(D.advBal>0.005?[line('Advance lying with MMC', '₹ '+inr(D.advBal), '#1a7f37')]:[]), totOut>0.005?'#b3261e':'#1a7f37')}
-      ${panel('Orders', String((D.orders||[]).length), '#1c2455', [
+          line('Open bills', D.bills.length ? D.bills.length+' bill'+(D.bills.length===1?'':'s') : 'none') ].concat(D.advBal>0.005?[line('Advance lying with MMC', '₹ '+inr(D.advBal), '#1a7f37')]:[]), totOut>0.005?'#b3261e':'#1a7f37', "ddTab('out')")}
+      ${panel('🚚', 'Lifting from Aurum — '+esc(monName), cs(sum(liftM,'cases')), '#1c2455', liftM.length ? liftM.length+' bill'+(liftM.length===1?'':'s')+' · ₹ '+inr(sum(liftM,'value'))+' incl. VAT' : 'no bill dispatched this month', [
+          line('Till date', cs(sum(liftAll,'cases'))+' <span style="font-weight:400;color:#777">· '+liftAll.length+' bill'+(liftAll.length===1?'':'s')+'</span>'),
+          line('Value till date', '₹ '+inr(sum(liftAll,'value'))+' <span style="font-weight:400;color:#777">incl. VAT</span>'),
+          line('Last lifting', lastLift ? dmy(lastLift.d)+' <span style="font-weight:400;color:#777">· '+esc(lastLift.so)+' · '+inr(lastLift.cases)+' cs</span>' : '—') ], '#1c2455', "ddTab('ord')")}
+      ${panel('📦', 'Stock on hand — after retailer sales', cs(stBal), stBal<0?'#b3261e':'#0b6b3a', ST.length ? ST.length+' SKU'+(ST.length===1?'':'s')+' · '+brandTop.map(([b,c])=>esc(b)+' '+inr(c)).join(' · ') : 'no stock recorded yet', [
+          line('Received from Aurum', cs(stRecv)),
+          line('Passed on to retailers', '− '+cs(stPass)),
+          ...(stSold>0.0001?[line('Sold at your counter', '− '+cs(stSold))]:[]), ...(Math.abs(stAdj)>0.0001?[line('Adjustments', (stAdj>0?'+ ':'− ')+cs(Math.abs(stAdj)))]:[]),
+          line('Balance on hand', cs(stBal), stBal<0?'#b3261e':'#0b6b3a') ], '#0b6b3a', "$('dd-stock').classList.toggle('hidden');$('dd-stock').scrollIntoView({behavior:'smooth',block:'nearest'})")}
+      ${panel('🧾', 'Orders', String((D.orders||[]).length), '#1c2455', lastOrder ? 'last '+esc(lastOrder.so_no)+' · '+dmy(lastOrder.order_date) : 'no orders yet', [
           line('In progress', inProgress ? inProgress+' <span style="font-weight:400;color:#777">('+['RECEIVED','APPROVED','DISPATCHED','DELIVERED'].filter(k=>byStatus[k]).map(k=>byStatus[k]+' '+k.toLowerCase()).join(', ')+')</span>' : 'none'),
           line('Closed', String(closedN) + (cancelledN ? ' <span style="font-weight:400;color:#777">· '+cancelledN+' cancelled</span>' : '')),
-          line('Last order', lastOrder ? esc(lastOrder.so_no)+' <span style="font-weight:400;color:#777">· '+dmy(lastOrder.order_date)+'</span>' : '—') ], '#1c2455')}
-      ${panel('Scheme reimbursement pending', '₹ '+inr(D.reimbPending), D.reimbPending>0.005?'#b26a00':'#1a7f37', [
+          line('Cases ordered till date', cs(sum(D.orders||[],'cases'))) ], '#6b5b95', "ddTab('ord')")}
+      ${panel('🏪', 'Retailer sales — '+esc(monName), cs(sum(sM,'cases')), '#1c2455', sM.length ? retsM+' retailer'+(retsM===1?'':'s')+' · '+new Set(sM.map(x=>x.bill_id||x.id)).size+' bill'+(new Set(sM.map(x=>x.bill_id||x.id)).size===1?'':'s') : 'no retailer sale entered this month', [
+          line('Till date', cs(sum(S,'cases'))+' <span style="font-weight:400;color:#777">· '+retsAll+' retailer'+(retsAll===1?'':'s')+'</span>'),
+          line('Scheme given this month', '₹ '+inr(sum(sM.filter(x=>x.scheme_given),'value'))),
+          line('Last retailer bill', S.length ? dmy(S.map(x=>x.sale_date).sort().pop()) : '—') ], '#b8860b', "ddTab('ret')")}
+      ${panel('🎁', 'Scheme reimbursement', '₹ '+inr(D.reimbPending), D.reimbPending>0.005?'#b26a00':'#1a7f37', D.reimbPending>0.005 ? 'given on bills, not yet settled by Aurum' : 'nothing pending', [
           line('Scheme given to retailers', '₹ '+inr(D.claimTotal)+' <span style="font-weight:400;color:#777">('+(D.claims||[]).length+' bill'+((D.claims||[]).length===1?'':'s')+')</span>'),
-          line('Reimbursed so far', '₹ '+inr(D.reimbPaid)),
-          line('Adjusted against bills', '₹ '+inr(D.reimbAdj)) ], '#c9a227')}
+          line('Approved by Aurum', '₹ '+inr((D.decisions||[]).reduce((t,d)=>t+Number(d.approved_amount||0),0)), '#1a7f37'),
+          line('Settled against your bills', '₹ '+inr(D.reimbAdj)+(D.reimbPaid-D.reimbAdj>0.005?' <span style="font-weight:400;color:#777">· ₹ '+inr(D.reimbPaid-D.reimbAdj)+' on next bill</span>':'')) ], '#c9a227', "ddTab('sch')")}
     </div>
+    <div id="dd-stock" class="hidden card" style="padding:10px 12px;margin:0 0 12px;border-left:4px solid #0b6b3a;">
+      <div style="display:flex;justify-content:space-between;align-items:center;"><h4 class="sec" style="margin:0;">📦 Stock on hand — SKU by SKU</h4><button class="mini" onclick="$('dd-stock').classList.add('hidden')">✕ Close</button></div>
+      <p style="font-size:11.5px;color:#777;margin:4px 0 6px;">Received = Aurum bills dispatched to you · Passed on = your retailer bills entered in Aurum Nexus${stSold>0.0001?' · Sold = counter sales at your shop':''}. If the balance does not match your godown, some retailer bills are still to be entered.</p>
+      <div class="table-scroll"><table class="mkt-fit" style="font-size:12px;max-width:900px;"><thead><tr><th>Brand</th><th>SKU</th><th class="amount">Received</th><th class="amount">Passed on</th>${Math.abs(stAdj)>0.0001?'<th class="amount">Adjusted</th>':''}${stSold>0.0001?'<th class="amount">Sold at counter</th>':''}<th class="amount">On hand</th></tr></thead><tbody>
+        ${ST.map(x=>`<tr><td>${esc(x.brand||'')}</td><td><b>${esc(x.sku_code)}</b></td><td class="amount">${inr(x.received)}</td><td class="amount">${inr(x.passed_on)}</td>${Math.abs(stAdj)>0.0001?'<td class="amount">'+inr(x.adjusted)+'</td>':''}${stSold>0.0001?'<td class="amount">'+inr(x.sold)+'</td>':''}<td class="amount" style="font-weight:700;color:${Number(x.balance)<0?'#b3261e':Number(x.balance)>0?'#0b6b3a':'#777'}">${inr(x.balance)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:#777">No stock recorded yet.</td></tr>'}
+        ${ST.length?`<tr style="font-weight:700;background:#faf6ea"><td colspan="2">Total</td><td class="amount">${inr(stRecv)}</td><td class="amount">${inr(stPass)}</td>${Math.abs(stAdj)>0.0001?'<td class="amount">'+inr(stAdj)+'</td>':''}${stSold>0.0001?'<td class="amount">'+inr(stSold)+'</td>':''}<td class="amount">${inr(stBal)}</td></tr>`:''}
+      </tbody></table></div></div>
     <h4 class="sec" style="margin-bottom:6px;">Payments due${sched.length?` <span style="font-weight:400;color:#777;font-size:12px;">— ₹ ${inr(sched.reduce((s,x)=>s+x.amt,0))} in ${sched.length} item${sched.length===1?'':'s'}</span>`:''}</h4>
     ${sched.length ? `<div class="table-scroll"><table><thead><tr><th style="width:150px;">Due on</th><th>What to pay</th><th>Bill</th><th class="amount">Amount ₹</th></tr></thead><tbody>
       ${(() => { const groups = []; sched.forEach(x => { const key = x.over ? 'OVERDUE' : x.due; let g = groups.find(q=>q.key===key); if (!g){ g = { key, over:x.over, due:x.due, items:[], total:0 }; groups.push(g); } g.items.push(x); g.total += x.amt; });
@@ -5230,7 +5264,7 @@ function ddTab(which){
           g.items.map(x => `<tr${g.over?' style="background:#fdf6f5;"':''}><td style="font-size:12px;color:${x.over?'#b3261e':'#555'}">${dmy(x.due)}${x.over?'<br><span style="font-size:10.5px;">'+daysBetweenStr(x.due, today)+' day'+(daysBetweenStr(x.due, today)===1?'':'s')+' late</span>':''}</td><td>${esc(x.what)}</td><td>${esc(x.so)}</td><td class="amount"><b>${inr(x.amt)}</b></td></tr>`).join('')).join(''); })()}
       <tr style="font-weight:700;background:#faf6ea;"><td colspan="3">Total to be paid</td><td class="amount">${inr(sched.reduce((s,x)=>s+x.amt,0))}</td></tr>
     </tbody></table></div>` : '<div class="card" style="padding:12px 14px;color:#1a7f37;font-size:13px;">✔ Nothing outstanding — all bills are settled.</div>'}
-    <p style="font-size:11.5px;color:#777;margin:6px 0 0;">Basic and VAT are paid to MMC; TCS ${D.PT.tcsRate}% is paid month-wise with the whole month's TCS together.</p>
+    <p style="font-size:11.5px;color:#777;margin:6px 0 0;">Basic and VAT are paid to MMC; TCS ${D.PT.tcsRate}% is paid month-wise with the whole month's TCS together. Approved scheme claims are deducted from the basic payable on the first bill of the following month.</p>
     <h4 class="sec" style="margin-top:16px;margin-bottom:6px;">Recent orders</h4>
     <div class="table-scroll"><table><thead><tr><th>Order</th><th>Date</th><th>Status</th><th class="amount">Cases</th><th class="amount">Total incl. VAT ₹</th><th class="amount">Balance ₹</th></tr></thead><tbody>
       ${(D.orders||[]).slice(0,8).map(o=>`<tr><td><b>${esc(o.so_no)}</b>${o.invoice_no?'<br><span style="font-size:10.5px;color:#777">Inv '+esc(o.invoice_no)+'</span>':''}</td><td>${dmy(o.order_date)}</td><td>${pill(o)}<br><span style="font-size:11px;color:#777">${esc(ddStatusText(o))}</span></td><td class="amount">${Number(o.cases)}</td><td class="amount">${o.priced?inr(o.T.total):'<span style="color:#999">on approval</span>'}</td><td class="amount" style="color:${o.bd&&o.bd.balance>0.005?'#b3261e':'#1a7f37'}">${o.bd?inr(o.bd.balance):'—'}</td></tr>`).join('') || '<tr><td colspan="6" style="color:#777">No orders yet.</td></tr>'}
