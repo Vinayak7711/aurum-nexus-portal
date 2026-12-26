@@ -17415,6 +17415,7 @@ async function schClaimUndo(id){
 }
 // v171: what the scheme rules say about one open claim (one retailer under one scheme)
 function schPlanFor(R){
+  if (R.schemeCode === SCH_NONE_CODE) return { R, status:'SKIP', amt:null, note:null };   // a special case (not as per any scheme) is never decided by the rules — it waits for your call
   if (R.done) return { R, status:'REJECTED', amt:null, note: R.schemeCode + ' is a one-time scheme and this outlet was already settled under it — nothing more is due.' };
   if (!R.slabReached) return { R, status:'REJECTED', amt:null, note: (R.noLift ? 'No lifting of the scheme brands in the scheme period — nothing is due under ' : 'Slab not reached on the new (unsettled) cases — nothing is due under ') + R.schemeCode + '.' };
   if (R.excess <= 0.5) return { R, status:'APPROVED', amt:null, note:null };
@@ -17423,6 +17424,7 @@ function schPlanFor(R){
 }
 async function schPlanRun(plan){
   let bad = 0;
+  plan = plan.filter(p=>p.status !== 'SKIP');
   for (const p of plan){
     const { error } = await db.schema('sales').rpc('scheme_claim_decide', { p_scheme: p.R.sid, p_party: p.R.pid, p_retailer: p.R.rid, p_status: p.status, p_amount: p.amt, p_note: p.note, p_claimed: p.R.openTotal, p_claim_ids: p.R.openIds || [] });
     if (error){ bad++; console.warn('decide failed', p.R.name, p.R.schemeCode, error.message); }
@@ -17442,15 +17444,17 @@ async function schRetDecide(pid, rid, status){
   window.__schDecSid = Rs[0].sid;
   const name = Rs[0].name, claimed = Rs.reduce((t,R)=>t+R.openTotal,0), due = Rs.reduce((t,R)=>t+(R.slabReached&&!R.done?Math.min(R.dueVal||0,R.openTotal):0),0);
   const plan = Rs.map(schPlanFor), asPer = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0)),0);
+  const special = plan.filter(p=>p.status==='SKIP').reduce((t,p)=>t+p.R.openTotal,0);
   const title = status==='APPROVED' ? '✔ Claim approved' : (status==='PARTLY' ? '◐ Claim approved partly' : '✖ Claim rejected');
   const col = status==='APPROVED' ? '#1a7f37' : (status==='PARTLY' ? '#7a5c10' : '#b3261e');
   const html = `
     <p style="font-size:12.5px;margin:0 0 8px;"><b>${esc(name)}</b>${Rs[0].code?' <span style="color:#777">'+esc(Rs[0].code)+'</span>':''} · ${Rs.length} scheme${Rs.length===1?'':'s'} in one decision<br><span style="color:#555">Distributor: ${esc(schDistName(pid))}</span></p>
     <table class="mkt-fit" style="font-size:12px;margin-bottom:8px;"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr><th>Scheme</th><th>Given on bills · due</th><th class="amount">Claimed ₹</th><th class="amount">As per scheme ₹</th><th class="amount">Over ₹</th></tr></thead><tbody>
-      ${plan.map(p=>`<tr><td><b>${esc(p.R.schemeCode)}</b></td><td style="font-size:11.5px;">${esc(p.R.givenPlain)}<br><span style="color:#555">due: ${esc(p.R.duePlain)}</span></td><td class="amount">${inr(p.R.openTotal)}</td><td class="amount" style="color:#1a7f37">${inr(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0))}</td><td class="amount" style="color:${p.R.excess>0.5||p.status==='REJECTED'?'#b3261e':'#777'}">${p.status==='REJECTED'?inr(p.R.openTotal):(p.R.excess>0.5?inr(p.R.excess):'—')}</td></tr>`).join('')}
-      <tr style="font-weight:700;background:#faf6ea"><td colspan="2">Total</td><td class="amount">${inr(claimed)}</td><td class="amount" style="color:#1a7f37">${inr(asPer)}</td><td class="amount" style="color:#b3261e">${claimed-asPer>0.5?inr(claimed-asPer):'—'}</td></tr>
+      ${plan.map(p=>`<tr><td><b>${p.status==='SKIP'?'<span style="color:#b26a00">Not as per the scheme</span>':esc(p.R.schemeCode)}</b></td><td style="font-size:11.5px;">${esc(p.R.givenPlain)}<br><span style="color:#555">${p.status==='SKIP'?'special case — your call':'due: '+esc(p.R.duePlain)}</span></td><td class="amount">${inr(p.R.openTotal)}</td><td class="amount" style="color:#1a7f37">${p.status==='SKIP'?'<span style="color:#b26a00">your call</span>':inr(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0))}</td><td class="amount" style="color:${p.R.excess>0.5||p.status==='REJECTED'?'#b3261e':'#777'}">${p.status==='REJECTED'?inr(p.R.openTotal):(p.status==='SKIP'?'—':(p.R.excess>0.5?inr(p.R.excess):'—'))}</td></tr>`).join('')}
+      <tr style="font-weight:700;background:#faf6ea"><td colspan="2">Total</td><td class="amount">${inr(claimed)}</td><td class="amount" style="color:#1a7f37">${inr(asPer)}${special>0.5?'<br><span style="font-size:10.5px;font-weight:400;color:#b26a00">+ ₹ '+inr(special)+' special case</span>':''}</td><td class="amount" style="color:#b3261e">${claimed-asPer-special>0.5?inr(claimed-asPer-special):'—'}</td></tr>
     </tbody></table>
-    ${status==='APPROVED' ? (claimed-asPer>0.5 ? `<label style="font-weight:normal;font-size:12.5px;display:flex;gap:6px;align-items:flex-start;"><input type="checkbox" id="rd-full"> <span><b>Approve the full claimed ₹ ${inr(claimed)}</b>, including the ₹ ${inr(claimed-asPer)} that is over the scheme. Leave unticked to approve <b>₹ ${inr(asPer)} as per the scheme</b> and reject the balance with the scheme's reason.</span></label>` : `<p style="font-size:12px;color:#1a7f37;margin:0;">Everything claimed is within the schemes — ₹ ${inr(asPer)} will be approved.</p>`) : ''}
+    ${status==='APPROVED' ? (claimed-asPer-special>0.5 ? `<label style="font-weight:normal;font-size:12.5px;display:flex;gap:6px;align-items:flex-start;"><input type="checkbox" id="rd-full"> <span><b>Approve the full claimed ₹ ${inr(claimed)}</b>, including the ₹ ${inr(claimed-asPer-special)} that is over the scheme${special>0.5?' and the special case':''}. Leave unticked to approve <b>₹ ${inr(asPer)} as per the scheme</b> and reject the balance with the scheme's reason.</span></label>` : `<p style="font-size:12px;color:#1a7f37;margin:0;">Everything claimed under the schemes is within them — ₹ ${inr(asPer)} will be approved.</p>`) : ''}
+    ${status==='APPROVED' && special>0.5 ? `<label style="font-weight:normal;font-size:12.5px;display:flex;gap:6px;align-items:flex-start;margin-top:4px;"><input type="checkbox" id="rd-special"> <span><b>Also approve the special-case benefit ₹ ${inr(special)}</b> given <i>not as per the scheme</i>. Leave unticked and it stays awaiting your decision (reject it with ✖ if it is not to be paid).</span></label>` : ''}
     ${status==='PARTLY' ? `<div class="row2c"><div><label>Total amount approved ₹ *</label><input type="number" id="rd-amt" min="0" step="any" value="${asPer>0&&asPer<claimed?Math.round(asPer*100)/100:''}" oninput="schRetCalc(${claimed})" placeholder="less than ₹ ${inr(claimed)}"></div><div><label>Rejected (balance)</label><div id="rd-bal" style="padding:8px 0;font-weight:700;color:#b3261e;"></div></div></div><p style="font-size:11.5px;color:#555;margin:4px 0 0;">The approved amount is applied scheme by scheme in the order the schemes apply (#${Rs.map(R=>(window.__schemes||[]).find(s=>s.id===R.sid)?.priority||'—').join(', #')}).</p>` : ''}
     ${status!=='REJECTED' ? `<p style="font-size:11.5px;color:#555;margin:6px 0 0;">On approval the purchases each scheme uses for ${esc(name)} are <b>settled</b> — never counted again; only new lifting counts for the next claim.</p>` : ''}
     <label style="margin-top:6px;">${status==='APPROVED' ? 'Note (optional)' : 'Reason for rejecting * <span style="font-weight:400;color:#777">— the distributor sees this on the statement</span>'}</label>
@@ -17465,8 +17469,8 @@ async function schRetDecideSave(pid, rid, status, claimed){
   if (status!=='APPROVED' && !note){ say('rd-msg','Write the reason for rejecting.',false); return; }
   const Rs = schRetOpen(pid, rid); let plan;
   if (status==='APPROVED'){
-    const full = !!($('rd-full') && $('rd-full').checked);
-    plan = full ? Rs.map(R=>({ R, status:'APPROVED', amt:null, note: note||null })) : Rs.map(R=>{ const p = schPlanFor(R); if (note) p.note = (p.note ? p.note + ' ' : '') + note; return p; });
+    const full = !!($('rd-full') && $('rd-full').checked), spec = !!($('rd-special') && $('rd-special').checked);
+    plan = full ? Rs.map(R=>({ R, status:'APPROVED', amt:null, note: note||null })) : Rs.map(R=>{ const p = schPlanFor(R); if (p.status==='SKIP' && spec){ p.status = 'APPROVED'; } if (note && p.status!=='SKIP') p.note = (p.note ? p.note + ' ' : '') + note; return p; });
   } else if (status==='REJECTED'){
     plan = Rs.map(R=>({ R, status:'REJECTED', amt:null, note }));
   } else {
@@ -17484,10 +17488,10 @@ async function schRetAllAsPerScheme(pid){
   if (!(await canMarkReimb())){ alert('Only the Directors or Pradeep can approve or reject scheme claims.'); return; }
   const rows = Object.values(window.__schRowReg||{}).filter(R=>R.pid===pid && R.openTotal > 0.5);
   if (!rows.length){ alert('Every claim of this distributor has already been decided.'); return; }
-  const plan = rows.map(schPlanFor), rets = new Set(rows.map(R=>R.rid)).size;
+  const plan = rows.map(schPlanFor), rets = new Set(rows.map(R=>R.rid)).size, nS = plan.filter(p=>p.status==='SKIP').length;
   const nA = plan.filter(p=>p.status==='APPROVED').length, nP = plan.filter(p=>p.status==='PARTLY').length, nR = plan.filter(p=>p.status==='REJECTED').length;
-  const appr = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0)),0), rej = plan.reduce((t,p)=>t+p.R.openTotal,0)-appr;
-  if (!confirm(`Decide every open claim of ${schDistName(pid)} — ${rets} retailer(s), ${plan.length} scheme claim(s) — as per the scheme rules?\n\n✔ ${nA} approved in full\n◐ ${nP} approved partly (the due amount)\n✖ ${nR} rejected\n\nApproved ₹ ${inr(appr)} · rejected ₹ ${inr(rej)}\n\nApproved claims settle the purchases they cover. You can undo any single decision afterwards.`)) return;
+  const appr = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0)),0), rej = plan.filter(p=>p.status!=='SKIP').reduce((t,p)=>t+p.R.openTotal,0)-appr;
+  if (!confirm(`Decide every open claim of ${schDistName(pid)} — ${rets} retailer(s), ${plan.length-nS} scheme claim(s) — as per the scheme rules?\n\n✔ ${nA} approved in full\n◐ ${nP} approved partly (the due amount)\n✖ ${nR} rejected${nS?'\n⏳ '+nS+' special case(s) (not as per the scheme) left for your own decision':''}\n\nApproved ₹ ${inr(appr)} · rejected ₹ ${inr(rej)}\n\nApproved claims settle the purchases they cover. You can undo any single decision afterwards.`)) return;
   window.__schDecSid = rows[0].sid;
   await schPlanRun(plan);
 }
@@ -17496,25 +17500,13 @@ async function schClaimAllAsPerScheme(sid, pid){
   const reg = window.__schRowReg || {};
   const rows = Object.values(reg).filter(R=>R.sid===sid && R.pid===pid && R.openTotal > 0.5);
   if (!rows.length){ alert('Every claim of this distributor under this scheme has already been decided.'); return; }
-  const plan = rows.map(R=>{
-    if (R.done) return { R, status:'REJECTED', amt:null, note: R.schemeCode + ' is a one-time scheme and this outlet was already settled under it — nothing more is due.' };
-    if (!R.slabReached) return { R, status:'REJECTED', amt:null, note: (R.noLift ? 'No lifting of the scheme brands in the scheme period — nothing is due under ' : 'Slab not reached on the new (unsettled) cases — nothing is due under ') + R.schemeCode + '.' };
-    if (R.excess <= 0.5) return { R, status:'APPROVED', amt:null, note:null };
-    if (R.dueVal > 0 && R.dueVal < R.openTotal) return { R, status:'PARTLY', amt: R.dueVal, note: 'Scheme ' + R.schemeCode + ' entitles ' + R.duePlain + '; the balance ₹ ' + inr(R.excess) + ' given on the bill is not due under the scheme.' };
-    return { R, status:'REJECTED', amt:null, note: 'Nothing is due under ' + R.schemeCode + ' for what was given on the bill (' + R.givenPlain + ').' };
-  });
+  const plan = rows.map(schPlanFor), nS = plan.filter(p=>p.status==='SKIP').length;
   const nA = plan.filter(p=>p.status==='APPROVED').length, nP = plan.filter(p=>p.status==='PARTLY').length, nR = plan.filter(p=>p.status==='REJECTED').length;
-  const appr = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0)),0), rej = plan.reduce((t,p)=>t+p.R.openTotal,0)-appr;
-  if (!confirm(`Decide ${plan.length} claim(s) of ${schDistName(pid)} as per the scheme rules?\n\n✔ ${nA} approved in full\n◐ ${nP} approved partly (the due amount)\n✖ ${nR} rejected\n\nApproved ₹ ${inr(appr)} · rejected ₹ ${inr(rej)}\n\nApproved claims settle the purchases they cover — those cases are never counted again. You can undo any single decision afterwards.`)) return;
+  const appr = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0)),0), rej = plan.filter(p=>p.status!=='SKIP').reduce((t,p)=>t+p.R.openTotal,0)-appr;
+  if (nS === plan.length){ alert('These are special cases (not as per the scheme) — decide each one yourself.'); return; }
+  if (!confirm(`Decide ${plan.length-nS} claim(s) of ${schDistName(pid)} as per the scheme rules?\n\n✔ ${nA} approved in full\n◐ ${nP} approved partly (the due amount)\n✖ ${nR} rejected${nS?'\n⏳ '+nS+' special case(s) left for your own decision':''}\n\nApproved ₹ ${inr(appr)} · rejected ₹ ${inr(rej)}\n\nApproved claims settle the purchases they cover — those cases are never counted again. You can undo any single decision afterwards.`)) return;
   window.__schDecSid = sid;
-  let bad = 0;
-  for (const p of plan){
-    const { error } = await db.schema('sales').rpc('scheme_claim_decide', { p_scheme: sid, p_party: pid, p_retailer: p.R.rid, p_status: p.status, p_amount: p.amt, p_note: p.note, p_claimed: p.R.openTotal, p_claim_ids: p.R.openIds || [] });
-    if (error){ bad++; console.warn('decide failed', p.R.name, error.message); }
-  }
-  window.__schRC = null;
-  await schDecRefresh();
-  if (bad) alert(bad + ' claim(s) could not be decided — see the retailer-wise detail and decide them one by one.');
+  await schPlanRun(plan);
 }
 async function schAllReimb(){
   const box = $('sc-report'); if (!box) return;
