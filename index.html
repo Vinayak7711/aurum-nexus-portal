@@ -725,7 +725,7 @@
     <button class="chip" id="dd-ord" onclick="ddTab('ord')">Orders &amp; status</button>
     <button class="chip" id="dd-out" onclick="ddTab('out')">Outstanding &amp; payments</button>
     <button class="chip" id="dd-sch" onclick="ddTab('sch')">Scheme reimbursement</button>
-    <button class="chip" id="dd-ret" onclick="ddTab('ret')">Retailer-wise scheme given</button>
+    <button class="chip" id="dd-ret" onclick="ddTab('ret')">Retailer-wise sales &amp; claims</button>
     <button class="chip" id="dd-run" onclick="ddTab('run')">Schemes running</button>
     <button class="btn ghost sm" style="margin-left:auto;" onclick="ddPrint()">🖨 Print / PDF</button>
   </div>
@@ -3819,7 +3819,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -5148,6 +5148,8 @@ async function ddLoad(pid){
   D.reimbAdj = (D.reimbursements||[]).reduce((s,r)=>s+Number(r.adjusted_amount||0),0);
   D.reimbPending = Math.max(0, Math.round((D.claimTotal - D.reimbPaid)*100)/100);
   try { const { data: av } = await db.schema('sales').from('v_distributor_advances').select('balance').eq('party_id', pid); D.advBal = (av||[]).reduce((s,x)=>s+Number(x.balance||0),0); } catch(e){ D.advBal = 0; }
+  // v181: every retailer sale of the distributor + the status of its scheme claims
+  try { const { data: X } = await db.schema('sales').rpc('distributor_dashboard_sales', { p_party: pid }); D.sales = (X && X.sales) || []; D.decisions = (X && X.decisions) || []; } catch(e){ D.sales = []; D.decisions = []; }
   window.__dd = D;
   ddTab(window.ddTabKey || 'ov');
 }
@@ -5315,19 +5317,58 @@ function ddTab(which){
         return `<div class="table-scroll"><table><thead><tr><th>Scheme</th><th class="amount">Bills</th><th class="amount">Given ₹</th><th class="amount">Reimbursed ₹</th><th class="amount">Pending ₹</th></tr></thead><tbody>${rows.map(k=>{ const g=by[k]; const pend=Math.max(0,g.given-g.paid); return `<tr><td><b>${esc(k)}</b>${g.name?' <span style="font-size:11px;color:#777">'+esc(g.name)+'</span>':''}</td><td class="amount">${g.n}</td><td class="amount">${inr(g.given)}</td><td class="amount" style="color:#1a7f37">${inr(g.paid)}</td><td class="amount" style="color:${pend>0.005?'#b26a00':'#1a7f37'}">${inr(pend)}</td></tr>`; }).join('')||'<tr><td colspan="5" style="color:#777">No scheme activity yet.</td></tr>'}</tbody></table></div>`; })()}`;
   }
   if (which === 'ret'){
+    // v181: every retailer this distributor sells to — FL-2 first, then FL-3, alphabetical — with the cases lifted, the scheme
+    // given on the bills (free issue as entered) and where each claim stands with Aurum. Click a retailer for its bills.
+    const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '—';
+    const rank = c => { const i = RETAILER_CATS.indexOf(c||''); return i < 0 ? RETAILER_CATS.length : i; };
+    const decById = {}; (D.decisions||[]).forEach(d=>(d.claim_sale_ids||[]).forEach(id=>{ decById[id] = d; }));
+    const paidBySch = {}; (D.reimbursements||[]).forEach(r=>{ paidBySch[r.scheme_code||''] = (paidBySch[r.scheme_code||'']||0) + Number(r.amount||0); });
+    const apprBySch = {}; (D.decisions||[]).forEach(d=>{ apprBySch[d.scheme_code||''] = (apprBySch[d.scheme_code||'']||0) + Number(d.approved_amount||0); });
+    const settledSch = code => (paidBySch[code]||0) >= (apprBySch[code]||0) - 0.5 && (paidBySch[code]||0) > 0.005;
+    const givenTxt = x => !x.scheme_given ? '' : (x.scheme_type==='FREE' ? `${Number(x.free_qty||0)} ${x.free_unit==='BOTTLES'?'btl':'cs'} ${esc(x.sku_code)} free` : `₹ ${inr(x.scheme_amount||0)} off`);
+    const qtyTxt = x => Number(x.bottles) ? `${Number(x.bottles)} btl` : `${Number(x.cases)} cs`;
+    const stPill = (x) => { if (!x.scheme_given) return ''; const d = decById[x.id];
+      if (!d) return '<span class="pill RECEIVED" title="Aurum has not yet decided this claim">⏳ AWAITING AURUM</span>';
+      if (d.status === 'REJECTED') return '<span class="pill CANCELLED">✖ REJECTED</span>';
+      const s = settledSch(d.scheme_code) ? '<span class="pill DELIVERED">✔ SETTLED ON BILL</span>' : '<span class="pill APPROVED">✔ APPROVED</span>';
+      return d.status === 'PARTLY' ? s.replace('✔ APPROVED', '◐ APPROVED PARTLY').replace('✔ SETTLED', '◐ PARTLY · SETTLED') : s; };
     const by = {};
-    (D.claims||[]).forEach(c=>{ const k = c.retailer_code || c.retailer || '?'; const g = (by[k] = by[k] || { name:c.retailer||'?', code:c.retailer_code||'', cat:c.retailer_category||'', n:0, cases:0, cash:0, free:0, total:0, schemes:new Set() });
-      g.n++; g.cases += Number(c.cases||0); if (c.scheme_type==='FREE') g.free += Number(c.value||0); else g.cash += Number(c.value||0); g.total += Number(c.value||0); if (c.scheme_code) g.schemes.add(c.scheme_code); });
-    const groups = Object.values(by).sort((a,b)=>b.total-a.total);
-    B.innerHTML = head + `<p style="font-size:12px;color:#555;margin:0 0 8px;">Scheme benefits this distributor passed on to each retailer (from its secondary-sale bills). This is what Aurum reimburses.</p>
-    <div class="table-scroll"><table><thead><tr><th>Retailer</th><th>Category</th><th>Schemes</th><th class="amount">Bills</th><th class="amount">Cases</th><th class="amount">₹ given</th><th class="amount">Free issue value ₹</th><th class="amount">Total ₹</th></tr></thead><tbody>
-      ${groups.map(g=>`<tr><td><b>${esc(g.name)}</b>${g.code?'<br><span style="font-size:11px;color:#777">'+esc(g.code)+'</span>':''}</td><td>${esc(g.cat||'—')}</td><td style="font-size:11.5px;">${[...g.schemes].map(esc).join(', ')||'—'}</td><td class="amount">${g.n}</td><td class="amount">${g.cases}</td><td class="amount">${inr(g.cash)}</td><td class="amount">${inr(g.free)}</td><td class="amount"><b>${inr(g.total)}</b></td></tr>`).join('') || '<tr><td colspan="8" style="color:#777">No scheme benefit recorded on any retailer bill yet.</td></tr>'}
-      ${groups.length?`<tr style="font-weight:700;background:#faf6ea;"><td colspan="3">Total</td><td class="amount">${groups.reduce((s,g)=>s+g.n,0)}</td><td class="amount">${groups.reduce((s,g)=>s+g.cases,0)}</td><td class="amount">${inr(groups.reduce((s,g)=>s+g.cash,0))}</td><td class="amount">${inr(groups.reduce((s,g)=>s+g.free,0))}</td><td class="amount">${inr(D.claimTotal)}</td></tr>`:''}
+    (D.sales||[]).forEach(x=>{ const g = (by[x.retailer_id] ??= { id:x.retailer_id, name:x.retailer||'?', code:x.retailer_code||'', cat:x.retailer_category||'Other', sub:[x.area,x.district].filter(Boolean).join(', '), cases:0, bills:new Set(), brands:{}, lines:[], given:0, schemes:new Set(), free:[], open:0, appr:0, rej:0, decs:{} });
+      g.cases += Number(x.cases)||0; g.bills.add(x.bill_id||x.id); g.brands[x.brand||'?'] = (g.brands[x.brand||'?']||0) + (Number(x.cases)||0); g.lines.push(x);
+      if (x.scheme_given){ g.given += Number(x.value)||0; if (x.scheme_code) g.schemes.add(x.scheme_code); if (x.scheme_type==='FREE') g.free.push(givenTxt(x)); const d = decById[x.id]; if (!d) g.open += Number(x.value)||0; else g.decs[d.id] = d; } });
+    Object.values(by).forEach(g=>{ Object.values(g.decs).forEach(d=>{ g.appr += Number(d.approved_amount||0); g.rej += Math.max(0, Number(d.claimed_amount||0) - Number(d.approved_amount||0)); }); });
+    const rets = Object.values(by).sort((a,b)=>rank(a.cat)-rank(b.cat) || a.cat.localeCompare(b.cat) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
+    const T = { rets: rets.length, cases: rets.reduce((t,g)=>t+g.cases,0), bills: rets.reduce((t,g)=>t+g.bills.size,0), given: rets.reduce((t,g)=>t+g.given,0), open: rets.reduce((t,g)=>t+g.open,0), appr: rets.reduce((t,g)=>t+g.appr,0), rej: rets.reduce((t,g)=>t+g.rej,0) };
+    const nDec = Object.keys(Object.assign({}, ...rets.map(g=>g.decs))).length;
+    const claimCell = g => { if (!g.given) return '<span style="color:#999">no scheme claimed</span>';
+      const parts = [];
+      if (g.appr > 0.005) parts.push(`<span style="color:#1a7f37;font-weight:600;">✔ ₹ ${inr(g.appr)} approved</span>`);
+      if (g.rej > 0.005) parts.push(`<span style="color:#b3261e;">✖ ₹ ${inr(g.rej)} rejected</span>`);
+      if (g.open > 0.005) parts.push(`<span style="color:#7a5c10;">⏳ ₹ ${inr(g.open)} awaiting Aurum's decision</span>`);
+      const notes = Object.values(g.decs).filter(d=>d.note).map(d=>`<div style="font-size:11px;color:#555;margin-top:2px;">${esc(d.scheme_code||'')}: ${esc(d.note)}</div>`).join('');
+      return parts.join('<br>') + notes; };
+    const panel = (title, big, bigColor, sub, border) => `<div class="card" style="flex:1;min-width:150px;padding:10px 12px;border-top:4px solid ${border};"><div style="font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${title}</div><div style="font-size:20px;font-weight:700;color:${bigColor};line-height:1.2;margin:2px 0;">${big}</div><div style="font-size:10.5px;color:#777">${sub}</div></div>`;
+    B.innerHTML = head + `<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+      ${panel('Retailers served', T.rets, '#1c2455', `${rets.filter(g=>/FL-2/.test(g.cat)).length} wine shops · ${rets.filter(g=>/FL-3/.test(g.cat)).length} permit rooms / bars`, '#1c2455')}
+      ${panel('Cases sold to retailers', inr(T.cases), '#1c2455', `${T.bills} bill${T.bills===1?'':'s'} · as entered in Aurum Nexus`, '#1c2455')}
+      ${panel('Scheme given on bills', '₹ '+inr(T.given), '#b26a00', '₹ off + free issue at landed cost', '#c9a227')}
+      ${panel('Approved by Aurum', '₹ '+inr(T.appr), '#1a7f37', (T.rej>0.005?'✖ ₹ '+inr(T.rej)+' rejected · ':'') + nDec + ' decision' + (nDec===1?'':'s'), '#1a7f37')}
+      ${panel('Awaiting Aurum\'s decision', '₹ '+inr(T.open), T.open>0.005?'#7a5c10':'#1a7f37', T.open>0.005?'decided after the 5th of next month':'nothing pending', '#b8860b')}
+    </div>
+    <p style="font-size:12px;color:#555;margin:0 0 8px;">Every retailer you have billed, as entered in Aurum Nexus — wine shops (FL-2) first, then permit rooms / bars (FL-3), alphabetically. <b>Scheme given</b> is what you passed on to the retailer on the bill (free issue exactly as entered, or ₹ off); <b>Claim with Aurum</b> shows where that claim stands — awaiting, approved, partly approved or rejected (with Aurum's reason) — and approved amounts are settled against your basic payable on the next bill. Click a retailer to see its bills.</p>
+    <div class="table-scroll"><table class="mkt-fit" style="font-size:12.5px;"><colgroup><col style="width:22%"><col style="width:16%"><col style="width:7%"><col style="width:8%"><col style="width:20%"><col style="width:9%"><col style="width:18%"></colgroup><thead><tr><th>Retailer</th><th>Brands lifted</th><th class="amount">Bills</th><th class="amount">Cases</th><th>Scheme given on bills</th><th class="amount">Scheme ₹</th><th>Claim with Aurum</th></tr></thead><tbody>
+      ${rets.map((g,i)=>((i===0 || rets[i-1].cat!==g.cat) ? `<tr><td colspan="7" style="background:#e9edf7;color:#1c2455;font-weight:700;font-size:11.5px;padding:5px 8px;border-top:2px solid #c9d1ea;">${esc(g.cat)} <span style="font-weight:400;color:#556">· ${rets.filter(x=>x.cat===g.cat).length} retailer${rets.filter(x=>x.cat===g.cat).length===1?'':'s'} · ${inr(rets.filter(x=>x.cat===g.cat).reduce((t,x)=>t+x.cases,0))} cases</span></td></tr>` : '') +
+        `<tr class="rowlink" onclick="$('dd-rl-${i}').classList.toggle('hidden')"><td><b style="color:#1c2455">${esc(g.name)}</b><br><span style="font-size:10.5px;color:#777">${esc(g.code)}${g.sub?' · '+esc(g.sub):''}</span></td><td style="font-size:11.5px;">${Object.entries(g.brands).sort((a,b)=>b[1]-a[1]).map(([b,c])=>esc(b)+' <span style="color:#777">'+inr(c)+'</span>').join('<br>')}</td><td class="amount">${g.bills.size}</td><td class="amount"><b>${inr(g.cases)}</b></td><td style="font-size:11.5px;">${g.given ? [...g.schemes].map(esc).join(', ') + (g.free.length?'<br><span style="color:#b26a00">🎁 '+g.free.join(' · ')+'</span>':'') + (g.lines.some(x=>x.scheme_given&&x.scheme_type!=='FREE')?'<br><span style="color:#b26a00">₹ '+inr(g.lines.filter(x=>x.scheme_given&&x.scheme_type!=='FREE').reduce((t,x)=>t+Number(x.value||0),0))+' off on bills</span>':'') : '<span style="color:#999">—</span>'}</td><td class="amount">${g.given?'<b>'+inr(g.given)+'</b>':'—'}</td><td style="font-size:11.5px;">${claimCell(g)}</td></tr>
+        <tr id="dd-rl-${i}" class="hidden"><td colspan="7" style="background:#fbf9f3;padding:8px 14px;">
+          <table style="max-width:980px;font-size:12px;"><thead><tr><th>Bill date</th><th>Brand · SKU</th><th class="amount">Quantity</th><th>Salesman</th><th>Scheme given</th><th class="amount">Value ₹</th><th>Claim status</th></tr></thead><tbody>
+          ${g.lines.slice().sort((a,b)=>String(a.sale_date).localeCompare(String(b.sale_date))).map(x=>`<tr><td>${dmy(x.sale_date)}</td><td>${esc(x.brand||'')} · <b>${esc(x.sku_code)}</b></td><td class="amount">${qtyTxt(x)}</td><td style="color:#555">${esc(x.salesman||'—')}</td><td>${x.scheme_given ? '<b>'+esc(x.scheme_code||'')+'</b>'+(x.off_slab?' <span style="color:#b26a00">(special case)</span>':'')+' · '+givenTxt(x)+(x.scheme_note?'<br><span style="color:#777">'+esc(x.scheme_note)+'</span>':'') : '<span style="color:#999">—</span>'}</td><td class="amount">${x.scheme_given?inr(x.value||0):'—'}</td><td>${stPill(x)}${(()=>{ const d = decById[x.id]; return d && d.note ? '<br><span style="font-size:11px;color:#555">'+esc(d.note)+'</span>' : ''; })()}</td></tr>`).join('')}
+          </tbody></table></td></tr>`).join('') || '<tr><td colspan="7" style="color:#777">No retailer sale has been entered for this distributor yet.</td></tr>'}
+      ${rets.length?`<tr style="font-weight:700;background:#faf6ea;"><td>Total · ${rets.length} retailer${rets.length===1?'':'s'}</td><td></td><td class="amount">${T.bills}</td><td class="amount">${inr(T.cases)}</td><td></td><td class="amount">${inr(T.given)}</td><td style="font-weight:400;font-size:11.5px;"><span style="color:#1a7f37">✔ ₹ ${inr(T.appr)} approved</span>${T.rej>0.005?'<br><span style="color:#b3261e">✖ ₹ '+inr(T.rej)+' rejected</span>':''}${T.open>0.005?'<br><span style="color:#7a5c10">⏳ ₹ '+inr(T.open)+' awaiting</span>':''}</td></tr>`:''}
     </tbody></table></div>
-    <h4 class="sec" style="margin-top:14px;">Bill by bill</h4>
-    <div class="table-scroll"><table><thead><tr><th>Bill date</th><th>Retailer</th><th>SKU · cases</th><th>Scheme</th><th>Given</th><th class="amount">Value ₹</th></tr></thead><tbody>
-      ${(D.claims||[]).map(c=>`<tr><td>${c.sale_date}</td><td>${esc(c.retailer||'?')}</td><td>${esc(c.sku_code||'?')} · ${Number(c.cases)}</td><td>${esc(c.scheme_code||'—')}</td><td style="font-size:12px;">${c.scheme_type==='FREE'?Number(c.free_qty||0)+' '+(c.free_unit==='BOTTLES'?'bottle(s)':'case(s)')+' free'+(Number(c.landed_case)?'':' <span style="color:#b3261e">(no price set)</span>'):'₹ amount'}${c.scheme_note?'<br><span style="color:#777">'+esc(c.scheme_note)+'</span>':''}</td><td class="amount"><b>${inr(c.value||0)}</b></td></tr>`).join('') || '<tr><td colspan="6" style="color:#777">Nothing yet.</td></tr>'}
-    </tbody></table></div>`;
+    ${(D.decisions||[]).length ? `<h4 class="sec" style="margin-top:14px;">Aurum's decisions on your claims</h4>
+    <div class="table-scroll"><table class="mkt-fit" style="font-size:12px;max-width:980px;"><thead><tr><th>Decided on</th><th>Retailer</th><th>Scheme</th><th>Decision</th><th class="amount">Claimed ₹</th><th class="amount">Approved ₹</th><th>Aurum's note</th></tr></thead><tbody>
+      ${(D.decisions||[]).map(d=>`<tr><td>${dmy(d.decided_at)}</td><td><b>${esc((by[d.retailer_id]||{}).name||'?')}</b></td><td>${esc(d.scheme_code||'')}</td><td>${d.status==='REJECTED'?'<span class="pill CANCELLED">✖ REJECTED</span>':(d.status==='PARTLY'?'<span class="pill DISPATCHED">◐ PARTLY</span>':'<span class="pill APPROVED">✔ APPROVED</span>')}${settledSch(d.scheme_code)&&d.status!=='REJECTED'?'<br><span style="font-size:10.5px;color:#1a7f37">settled on your bill</span>':''}</td><td class="amount">${inr(d.claimed_amount||0)}</td><td class="amount" style="font-weight:700;color:#1a7f37">${inr(d.approved_amount||0)}</td><td style="font-size:11.5px;color:#555;">${esc(d.note||'')}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}`;
   }
   if (which === 'run'){
     B.innerHTML = head + `<p style="font-size:12px;color:#555;margin:0 0 8px;">Schemes currently running or recently ended, as announced by Aurum.</p>
@@ -5339,7 +5380,7 @@ function ddTab(which){
 }
 function ddPrint(){
   const D = window.__dd; if (!D) return;
-  const names = { ov:'Overview', ord:'Orders & status', out:'Outstanding & payments', sch:'Scheme reimbursement', ret:'Retailer-wise scheme given', run:'Schemes running' };
+  const names = { ov:'Overview', ord:'Orders & status', out:'Outstanding & payments', sch:'Scheme reimbursement', ret:'Retailer-wise sales & claims', run:'Schemes running' };
   printHtml(`Distributor dashboard — ${D.party?.name||''}`, `<h1>AURUM SPIRITS INDIA LIMITED</h1><h2>Distributor dashboard · ${esc(D.party?.name||'')} (${esc(D.party?.code||'')}) · ${names[window.ddTabKey]||''}</h2>` + $('dd-body').innerHTML);
 }
 
