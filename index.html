@@ -5219,7 +5219,7 @@ function ddTab(which){
     const byBrand = {}; ST.forEach(x=>{ byBrand[x.brand||'?'] = (byBrand[x.brand||'?']||0) + (Number(x.balance)||0); });
     const brandTop = Object.entries(byBrand).sort((a,b)=>b[1]-a[1]).slice(0,3);
     const line = (k, v, c) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12.5px;padding:3px 0;border-top:1px dashed #e8e2d0;"><span style="color:#666">${k}</span><b style="${c?'color:'+c+';':''}white-space:nowrap;text-align:right;">${v}</b></div>`;
-    const panel = (icon, title, big, bigColor, sub, lines, border, onclick) => `<div class="card${onclick?' rowlink':''}" ${onclick?`onclick="${onclick}" title="Open"`:''} style="flex:1 1 300px;min-width:260px;padding:12px 14px;border-top:4px solid ${border};">
+    const panel = (icon, title, big, bigColor, sub, lines, border, onclick) => `<div class="card${onclick?' rowlink':''}" ${onclick?`onclick="${onclick}" title="Open"`:''} style="flex:1 1 30%;min-width:260px;padding:12px 14px;border-top:4px solid ${border};">
         <div style="display:flex;justify-content:space-between;align-items:baseline;"><div style="font-size:11px;color:#777;text-transform:uppercase;letter-spacing:.04em;">${icon} ${title}</div>${onclick?'<span style="font-size:11px;color:#999">›</span>':''}</div>
         <div style="font-size:24px;font-weight:700;color:${bigColor};margin:2px 0 0;line-height:1.15;">${big}</div>${sub?`<div style="font-size:11px;color:#777;margin:0 0 8px;">${sub}</div>`:'<div style="margin-bottom:8px"></div>'}${lines.join('')}</div>`;
     const cs = v => inr(v) + ' <span style="font-weight:400;font-size:12px;color:#777">cs</span>';
