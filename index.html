@@ -3819,7 +3819,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -17413,6 +17413,84 @@ async function schClaimUndo(id){
   apprModalClose(); window.__schRC = null;
   await schDecRefresh();
 }
+// v171: what the scheme rules say about one open claim (one retailer under one scheme)
+function schPlanFor(R){
+  if (R.done) return { R, status:'REJECTED', amt:null, note: R.schemeCode + ' is a one-time scheme and this outlet was already settled under it — nothing more is due.' };
+  if (!R.slabReached) return { R, status:'REJECTED', amt:null, note: (R.noLift ? 'No lifting of the scheme brands in the scheme period — nothing is due under ' : 'Slab not reached on the new (unsettled) cases — nothing is due under ') + R.schemeCode + '.' };
+  if (R.excess <= 0.5) return { R, status:'APPROVED', amt:null, note:null };
+  if (R.dueVal > 0 && R.dueVal < R.openTotal) return { R, status:'PARTLY', amt: R.dueVal, note: 'Scheme ' + R.schemeCode + ' entitles ' + R.duePlain + '; the balance ₹ ' + inr(R.excess) + ' given on the bill is not due under the scheme.' };
+  return { R, status:'REJECTED', amt:null, note: 'Nothing is due under ' + R.schemeCode + ' for what was given on the bill (' + R.givenPlain + ').' };
+}
+async function schPlanRun(plan){
+  let bad = 0;
+  for (const p of plan){
+    const { error } = await db.schema('sales').rpc('scheme_claim_decide', { p_scheme: p.R.sid, p_party: p.R.pid, p_retailer: p.R.rid, p_status: p.status, p_amount: p.amt, p_note: p.note, p_claimed: p.R.openTotal, p_claim_ids: p.R.openIds || [] });
+    if (error){ bad++; console.warn('decide failed', p.R.name, p.R.schemeCode, error.message); }
+  }
+  window.__schRC = null;
+  await schDecRefresh();
+  if (bad) alert(bad + ' claim(s) could not be decided — see the detail and decide them one by one.');
+}
+// v171: ONE decision per retailer covering every scheme he claimed under (all-schemes report, retailer-wise view)
+function schRetOpen(pid, rid){
+  const prio = {}; (window.__schemes||[]).forEach(s=>prio[s.id] = Number(s.priority)||99);
+  return Object.values(window.__schRowReg||{}).filter(R=>R.pid===pid && R.rid===rid && R.openTotal > 0.5).sort((a,b)=>(prio[a.sid]||99)-(prio[b.sid]||99));
+}
+async function schRetDecide(pid, rid, status){
+  if (!(await canMarkReimb())){ alert('Only the Directors or Pradeep can approve or reject scheme claims.'); return; }
+  const Rs = schRetOpen(pid, rid); if (!Rs.length){ alert('Nothing is waiting for a decision for this retailer.'); return; }
+  window.__schDecSid = Rs[0].sid;
+  const name = Rs[0].name, claimed = Rs.reduce((t,R)=>t+R.openTotal,0), due = Rs.reduce((t,R)=>t+(R.slabReached&&!R.done?Math.min(R.dueVal||0,R.openTotal):0),0);
+  const plan = Rs.map(schPlanFor), asPer = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0)),0);
+  const title = status==='APPROVED' ? '✔ Claim approved' : (status==='PARTLY' ? '◐ Claim approved partly' : '✖ Claim rejected');
+  const col = status==='APPROVED' ? '#1a7f37' : (status==='PARTLY' ? '#7a5c10' : '#b3261e');
+  const html = `
+    <p style="font-size:12.5px;margin:0 0 8px;"><b>${esc(name)}</b>${Rs[0].code?' <span style="color:#777">'+esc(Rs[0].code)+'</span>':''} · ${Rs.length} scheme${Rs.length===1?'':'s'} in one decision<br><span style="color:#555">Distributor: ${esc(schDistName(pid))}</span></p>
+    <table class="mkt-fit" style="font-size:12px;margin-bottom:8px;"><colgroup><col style="width:22%"><col style="width:30%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup><thead><tr><th>Scheme</th><th>Given on bills · due</th><th class="amount">Claimed ₹</th><th class="amount">As per scheme ₹</th><th class="amount">Over ₹</th></tr></thead><tbody>
+      ${plan.map(p=>`<tr><td><b>${esc(p.R.schemeCode)}</b></td><td style="font-size:11.5px;">${esc(p.R.givenPlain)}<br><span style="color:#555">due: ${esc(p.R.duePlain)}</span></td><td class="amount">${inr(p.R.openTotal)}</td><td class="amount" style="color:#1a7f37">${inr(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0))}</td><td class="amount" style="color:${p.R.excess>0.5||p.status==='REJECTED'?'#b3261e':'#777'}">${p.status==='REJECTED'?inr(p.R.openTotal):(p.R.excess>0.5?inr(p.R.excess):'—')}</td></tr>`).join('')}
+      <tr style="font-weight:700;background:#faf6ea"><td colspan="2">Total</td><td class="amount">${inr(claimed)}</td><td class="amount" style="color:#1a7f37">${inr(asPer)}</td><td class="amount" style="color:#b3261e">${claimed-asPer>0.5?inr(claimed-asPer):'—'}</td></tr>
+    </tbody></table>
+    ${status==='APPROVED' ? (claimed-asPer>0.5 ? `<label style="font-weight:normal;font-size:12.5px;display:flex;gap:6px;align-items:flex-start;"><input type="checkbox" id="rd-full"> <span><b>Approve the full claimed ₹ ${inr(claimed)}</b>, including the ₹ ${inr(claimed-asPer)} that is over the scheme. Leave unticked to approve <b>₹ ${inr(asPer)} as per the scheme</b> and reject the balance with the scheme's reason.</span></label>` : `<p style="font-size:12px;color:#1a7f37;margin:0;">Everything claimed is within the schemes — ₹ ${inr(asPer)} will be approved.</p>`) : ''}
+    ${status==='PARTLY' ? `<div class="row2c"><div><label>Total amount approved ₹ *</label><input type="number" id="rd-amt" min="0" step="any" value="${asPer>0&&asPer<claimed?Math.round(asPer*100)/100:''}" oninput="schRetCalc(${claimed})" placeholder="less than ₹ ${inr(claimed)}"></div><div><label>Rejected (balance)</label><div id="rd-bal" style="padding:8px 0;font-weight:700;color:#b3261e;"></div></div></div><p style="font-size:11.5px;color:#555;margin:4px 0 0;">The approved amount is applied scheme by scheme in the order the schemes apply (#${Rs.map(R=>(window.__schemes||[]).find(s=>s.id===R.sid)?.priority||'—').join(', #')}).</p>` : ''}
+    ${status!=='REJECTED' ? `<p style="font-size:11.5px;color:#555;margin:6px 0 0;">On approval the purchases each scheme uses for ${esc(name)} are <b>settled</b> — never counted again; only new lifting counts for the next claim.</p>` : ''}
+    <label style="margin-top:6px;">${status==='APPROVED' ? 'Note (optional)' : 'Reason for rejecting * <span style="font-weight:400;color:#777">— the distributor sees this on the statement</span>'}</label>
+    <textarea id="rd-note" rows="2" style="width:100%;font-size:12.5px;"></textarea>
+    <div style="display:flex;gap:8px;margin-top:10px;align-items:center;"><button class="btn gold sm" id="rd-save" style="background:${col};border-color:${col};" onclick="schRetDecideSave('${pid}','${rid}','${status}',${claimed})">${title}</button><span id="rd-msg" style="font-size:12px;"></span></div>`;
+  apprModal(title, html);
+  if (status==='PARTLY') schRetCalc(claimed);
+}
+function schRetCalc(total){ const a = Number(($('rd-amt')||{}).value)||0; const b = $('rd-bal'); if (b) b.textContent = (a>0 && a<total) ? '₹ ' + inr(Math.round((total-a)*100)/100) : (a>=total ? 'use ✔ Claim approved for the full amount' : '—'); }
+async function schRetDecideSave(pid, rid, status, claimed){
+  const note = ($('rd-note').value||'').trim();
+  if (status!=='APPROVED' && !note){ say('rd-msg','Write the reason for rejecting.',false); return; }
+  const Rs = schRetOpen(pid, rid); let plan;
+  if (status==='APPROVED'){
+    const full = !!($('rd-full') && $('rd-full').checked);
+    plan = full ? Rs.map(R=>({ R, status:'APPROVED', amt:null, note: note||null })) : Rs.map(R=>{ const p = schPlanFor(R); if (note) p.note = (p.note ? p.note + ' ' : '') + note; return p; });
+  } else if (status==='REJECTED'){
+    plan = Rs.map(R=>({ R, status:'REJECTED', amt:null, note }));
+  } else {
+    const amt = Number($('rd-amt').value)||0;
+    if (!(amt>0 && amt<claimed)){ say('rd-msg','Enter an amount above zero and below the claimed ₹ '+inr(claimed)+'.',false); return; }
+    let left = amt; plan = Rs.map(R=>{ const give = Math.min(left, R.openTotal); left = Math.round((left-give)*100)/100;
+      if (give >= R.openTotal - 0.005) return { R, status:'APPROVED', amt:null, note };
+      if (give <= 0.005) return { R, status:'REJECTED', amt:null, note };
+      return { R, status:'PARTLY', amt: Math.round(give*100)/100, note }; });
+  }
+  $('rd-save').disabled = true; apprModalClose();
+  await schPlanRun(plan);
+}
+async function schRetAllAsPerScheme(pid){
+  if (!(await canMarkReimb())){ alert('Only the Directors or Pradeep can approve or reject scheme claims.'); return; }
+  const rows = Object.values(window.__schRowReg||{}).filter(R=>R.pid===pid && R.openTotal > 0.5);
+  if (!rows.length){ alert('Every claim of this distributor has already been decided.'); return; }
+  const plan = rows.map(schPlanFor), rets = new Set(rows.map(R=>R.rid)).size;
+  const nA = plan.filter(p=>p.status==='APPROVED').length, nP = plan.filter(p=>p.status==='PARTLY').length, nR = plan.filter(p=>p.status==='REJECTED').length;
+  const appr = plan.reduce((t,p)=>t+(p.status==='APPROVED'?p.R.openTotal:(p.status==='PARTLY'?p.amt:0)),0), rej = plan.reduce((t,p)=>t+p.R.openTotal,0)-appr;
+  if (!confirm(`Decide every open claim of ${schDistName(pid)} — ${rets} retailer(s), ${plan.length} scheme claim(s) — as per the scheme rules?\n\n✔ ${nA} approved in full\n◐ ${nP} approved partly (the due amount)\n✖ ${nR} rejected\n\nApproved ₹ ${inr(appr)} · rejected ₹ ${inr(rej)}\n\nApproved claims settle the purchases they cover. You can undo any single decision afterwards.`)) return;
+  window.__schDecSid = rows[0].sid;
+  await schPlanRun(plan);
+}
 async function schClaimAllAsPerScheme(sid, pid){
   if (!(await canMarkReimb())){ alert('Only the Directors or Pradeep can approve or reject scheme claims.'); return; }
   const reg = window.__schRowReg || {};
@@ -17488,6 +17566,46 @@ async function schAllReimb(){
       </tbody></table></div>` : '<p style="font-size:12px;color:#777;margin:0;">No distributor has given a benefit under this scheme on any bill yet.</p>'}
     </div>`;
   });
+  // v171: retailer-wise view — one decision per retailer across every scheme he claimed under
+  const retMode = (window.__schRMode || 'ret') === 'ret';
+  const retSections = retMode ? (()=>{
+    const schBy = {}; allSchemes.forEach(s=>schBy[s.id]=s);
+    const rowsAll = []; schemes.forEach(s=>{ const cl = C.claims.filter(c=>c.x.scheme_id===s.id); if (cl.length) schRetailerRows(cl, entBy[s.id], s, C).forEach(r=>rowsAll.push(Object.assign(r, { s }))); });
+    const byDist = {}; rowsAll.forEach(r=>{ const D = (byDist[r.pid] ??= { pid:r.pid, rets:{} }); const RT = (D.rets[r.rid] ??= { rid:r.rid, name:r.name, code:r.code, cat:r.cat, list:[] }); RT.list.push(r); });
+    const paidBy = {}; C.paid.forEach(p=>{ const k = p.party_id||'none'; paidBy[k] = (paidBy[k]||0) + (Number(p.amount)||0); });
+    return Object.values(byDist).sort((a,b)=>schDistName(a.pid==='none'?null:a.pid).localeCompare(schDistName(b.pid==='none'?null:b.pid))).map(D=>{
+      const rets = Object.values(D.rets).map(RT=>{ RT.list.sort((a,b)=>(Number(a.s.priority)||99)-(Number(b.s.priority)||99));
+        RT.open = RT.list.reduce((t,r)=>t+r.openTotal,0); RT.total = RT.list.reduce((t,r)=>t+r.total,0); RT.due = RT.list.reduce((t,r)=>t+(r.e&&r.e.slab&&!r.done?Math.min(r.dueVal||0, r.openTotal):0),0); RT.excess = RT.list.reduce((t,r)=>t+(r.excess||0),0);
+        RT.approved = RT.list.reduce((t,r)=>t+(r.approved||0),0); RT.rejected = RT.list.reduce((t,r)=>t+(r.rejected||0),0); RT.decs = RT.list.flatMap(r=>(r.decs||[]).map(d=>Object.assign({}, d, { schemeCode: r.s.code }))).sort((a,b)=>String(b.decided_at).localeCompare(String(a.decided_at))); return RT; })
+        .sort((a,b)=>(b.open-a.open)||(b.total-a.total)||a.name.localeCompare(b.name));
+      const T = { open: rets.reduce((t,r)=>t+r.open,0), total: rets.reduce((t,r)=>t+r.total,0), due: rets.reduce((t,r)=>t+r.due,0), excess: rets.reduce((t,r)=>t+r.excess,0), approved: rets.reduce((t,r)=>t+r.approved,0), rejected: rets.reduce((t,r)=>t+r.rejected,0), paid: paidBy[D.pid]||0 };
+      T.pending = Math.max(0, Math.round((T.approved - T.paid)*100)/100);
+      const nOpen = rets.filter(r=>r.open>0.5).length;
+      const rowId = 'schr-ret-' + String(D.pid).slice(0,8);
+      const decCell = RT => {
+        const hist = RT.decs.slice(0,6).map(d=>`<div style="font-size:11px;">${schDecLine(d,false).replace('<div>','<div><span style="color:#777">'+esc(d.schemeCode)+' · </span>')}</div>`).join('');
+        if (!canEd) return (RT.open>0.5?`<div style="color:#7a5c10;font-size:11.5px;">⏳ ₹ ${inr(RT.open)} awaiting review</div>`:'') + (hist||'—');
+        if (D.pid==='none') return '<span style="font-size:11px;color:#b3261e">no distributor on the bill — edit the entry first</span>';
+        const k = `'${D.pid}','${RT.rid}'`;
+        if (RT.open <= 0.5) return hist || '—';
+        return `<div style="display:flex;flex-direction:column;gap:3px;min-width:118px;"><div style="color:#7a5c10;font-size:11.5px;">⏳ ₹ ${inr(RT.open)} awaiting review${RT.list.filter(r=>r.openTotal>0.5).length>1?' · '+RT.list.filter(r=>r.openTotal>0.5).length+' schemes':''}</div>
+          <button class="mini" style="color:#1a7f37;border-color:#1a7f37;font-weight:600;" onclick="schRetDecide(${k},'APPROVED')">✔ Claim approved</button>
+          <button class="mini" style="color:#7a5c10;border-color:#b8860b;" onclick="schRetDecide(${k},'PARTLY')">◐ Approved partly</button>
+          <button class="mini" style="color:#b3261e;border-color:#b3261e;" onclick="schRetDecide(${k},'REJECTED')">✖ Claim rejected</button></div>${hist?'<div style="margin-top:4px;border-top:1px dashed #ddd;padding-top:3px;">'+hist+'</div>':''}`;
+      };
+      const schCell = RT => RT.list.map(r=>`<div style="padding:2px 0;border-bottom:1px dotted #eee;"><b>${esc(r.s.code)}</b> <span style="color:#777">${esc(r.s.name)}</span><br><span style="font-size:11px;">${r.done?'<span style="color:#1a7f37">✔ settled — done</span>':(r.e&&r.e.slab?'✅ '+esc(r.slabTxt):'<span style="color:#b3261e">slab not reached</span>')} · counted ${r.counted!=null?inr(r.counted):'—'} cs · due ${r.dueTxt} · given ${r.givenTxt}${r.openTotal>0.5?' · <b>₹ '+inr(r.openTotal)+'</b> claimed':(r.total>0.5?' · <span style="color:#777">decided</span>':'')}${r.excess>0.5?' · <span style="color:#b3261e">₹ '+inr(r.excess)+' over</span>':''}</span></div>`).join('');
+      return `<div class="card" style="margin:0 0 14px;padding:12px;border-left:4px solid #1c2455;">
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><h4 style="margin:0;font-size:14.5px;">🏬 ${esc(schDistName(D.pid==='none'?null:D.pid))}</h4><span style="font-size:11.5px;color:#777">${rets.length} retailer${rets.length===1?'':'s'} · ${nOpen} awaiting a decision</span>
+          <span style="flex:1"></span>${canEd && nOpen && D.pid!=='none' ? `<button class="mini" style="color:#1c2455;border-color:#1c2455" title="Decide every open claim of this distributor — all retailers, all schemes — as per the scheme rules" onclick="schRetAllAsPerScheme('${D.pid}')">⚡ Decide all as per scheme</button>` : ''}<button class="mini" onclick="schDistStatement('${D.pid}','${F.sid}')">📄 Statement</button></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px;">
+          ${[['Claimed on bills','₹ '+inr(T.total),''],['Awaiting review','₹ '+inr(T.open),'#7a5c10'],['Due as per schemes (open)','₹ '+inr(T.due),''],['Over the schemes','₹ '+inr(T.excess),T.excess>0.5?'#b3261e':''],['Approved','₹ '+inr(T.approved)+(T.rejected>0.5?'<br><span style="font-size:10.5px;color:#b3261e;font-weight:400">✖ ₹ '+inr(T.rejected)+' rejected</span>':''),'#1a7f37'],['Reimbursed','₹ '+inr(T.paid),'#1a7f37'],['Pending','₹ '+inr(T.pending),T.pending>0.005?'#b3261e':'#1a7f37']].map(([l,v,c])=>`<div class="card" style="flex:1 1 0;min-width:96px;text-align:center;padding:6px 4px;"><div style="font-size:10.5px;color:#777">${l}</div><div style="font-size:14.5px;font-weight:700;${c?'color:'+c:''}">${v}</div></div>`).join('')}
+        </div>
+        <div class="table-scroll"><table class="mkt-fit" style="font-size:12px;"><colgroup><col style="width:15%"><col style="width:41%"><col style="width:8%"><col style="width:8%"><col style="width:8%"><col style="width:20%"></colgroup><thead><tr><th>Retailer</th><th>Schemes claimed under — slab · due · given</th><th class="amount">Claimed ₹ (open)</th><th class="amount">Due ₹</th><th class="amount">Over ₹</th><th>One decision for the retailer</th></tr></thead><tbody>
+          ${rets.map(RT=>`<tr${RT.open>0.5?'':' style="color:#777"'}><td><b style="color:#1c2455">${esc(RT.name)}</b>${RT.cat?'<br><span style="font-size:10.5px;color:#777">'+esc(RT.cat)+'</span>':''}</td><td style="font-size:11.5px;">${schCell(RT)}</td><td class="amount"><b>${RT.open>0.5?inr(RT.open):'—'}</b>${RT.total>RT.open+0.5?'<br><span style="font-size:10px;color:#999;white-space:normal">₹ '+inr(RT.total)+' in all</span>':''}</td><td class="amount">${RT.open>0.5?inr(RT.due):'—'}</td><td class="amount" style="color:${RT.excess>0.5?'#b3261e':'#1a7f37'}">${RT.excess>0.5?inr(RT.excess):'—'}</td><td>${decCell(RT)}</td></tr>`).join('')}
+          <tr style="font-weight:700;background:#faf6ea"><td>Total · ${rets.length} retailer${rets.length===1?'':'s'}</td><td></td><td class="amount">${inr(T.open)}</td><td class="amount">${inr(T.due)}</td><td class="amount" style="color:${T.excess>0.5?'#b3261e':'#1a7f37'}">${T.excess>0.5?inr(T.excess):'—'}</td><td style="font-weight:400;font-size:11.5px;"><span style="color:#1a7f37">✔ ₹ ${inr(T.approved)} approved</span>${T.rejected>0.5?'<br><span style="color:#b3261e">✖ ₹ '+inr(T.rejected)+' rejected</span>':''}${T.open>0.5?'<br><span style="color:#7a5c10">⏳ ₹ '+inr(T.open)+' awaiting review ('+nOpen+')</span>':''}</td></tr>
+        </tbody></table></div></div>`;
+    });
+  })() : null;
   const fSch = allSchemes.find(x=>x.id===F.sid), fDist = F.pid ? schDistName(F.pid==='none'?null:F.pid) : '';
   box.innerHTML = `<div class="card" style="margin-bottom:14px;"><h3 style="font-size:15px;">💰 Distributor reimbursements${fSch?' — '+esc(fSch.code)+' · '+esc(fSch.name):' — all schemes'}${fDist?' — '+esc(fDist):''}</h3>
     <p style="font-size:12px;color:#555;margin:4px 0 8px;">Which distributors gave the scheme benefit to retailers on their bills (₹ deducted, or free cases valued at landed cost), what the scheme rules say is due, and what you have approved. Open <b>▸ retailer-wise</b> under a distributor and decide each retailer's claim — <b>✔ approved</b>, <b>◐ approved partly</b> or <b>✖ rejected</b> with the reason; <b>⚡ Decide all as per scheme</b> does it in one go by the scheme rules (approves what is within the scheme, approves the due amount and rejects the excess where a claim is over it). Only approved ₹ is payable. <b>✔ Mark reimbursed</b> (Directors or Pradeep only) deducts the approved amount from that distributor's basic payable to MMC. <b>📄 Statement</b> makes a retailer-wise statement — with your decisions and reasons — to print or send to the distributor.</p>
@@ -17497,14 +17615,16 @@ async function schAllReimb(){
       <div style="flex:1"></div>
       ${F.pid?`<button class="btn gold sm" onclick="schDistStatement('${F.pid}','${F.sid}')">📄 Statement for ${esc(fDist)}${fSch?' · '+esc(fSch.code):' · all schemes'}</button>`:'<span style="font-size:11.5px;color:#777;">Pick a distributor to make a statement you can send him (or use 📄 Statement on any row).</span>'}
     </div>
-    <button class="mini" style="margin-bottom:8px;" onclick="window.__schAllOpen=false;$('sc-report').innerHTML=''">✕ Close report</button> <button class="mini" onclick="schExportCsv()" title="Every table of this report as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button> <button class="mini" onclick="schPrintReport()" title="Print or save as PDF">🖨 Print / save PDF</button>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;"><span style="display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:#fff;gap:2px;"><button class="chip ${retMode?'on':''}" style="margin:0;" onclick="window.__schRMode='ret';schAllReimb()">🏪 Retailer-wise — one decision per retailer</button><button class="chip ${retMode?'':'on'}" style="margin:0;" onclick="window.__schRMode='sch';schAllReimb()">🎁 Scheme-wise</button></span>
+    <button class="mini" onclick="window.__schAllOpen=false;$('sc-report').innerHTML=''">✕ Close report</button> <button class="mini" onclick="schExportCsv()" title="Every table of this report as a CSV file that opens in Excel">⬇ Download (CSV / Excel)</button> <button class="mini" onclick="schPrintReport()" title="Print or save as PDF">🖨 Print / save PDF</button></div>
+    ${retMode ? '<p style="font-size:12px;color:#555;margin:0 0 8px;">Each retailer is one line with every scheme he claimed under; <b>✔ Claim approved</b> approves what the schemes entitle (and rejects anything over them with the scheme\'s reason — or tick to approve the full amount), <b>◐ Approved partly</b> takes one total and applies it scheme by scheme in the order the schemes apply, <b>✖ Claim rejected</b> rejects every scheme claim with one reason. <b>⚡ Decide all as per scheme</b> does the whole distributor in one go. Approvals are open to the Directors and Pradeep only.</p>' : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 12px;">
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">Claimed on bills${fSch?'':' — all schemes'}${fDist?' — '+esc(fDist):''}</div><div style="font-size:17px;font-weight:700;">₹ ${inr(G.total)}</div></div>
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">Approved</div><div style="font-size:17px;font-weight:700;color:#1a7f37">₹ ${inr(G.approved)}</div><div style="font-size:10.5px;color:#777">${G.awaiting>0.5?'⏳ ₹ '+inr(G.awaiting)+' awaiting review':''}${G.awaiting>0.5&&G.rejected>0.5?' · ':''}${G.rejected>0.5?'<span style="color:#b3261e">✖ ₹ '+inr(G.rejected)+' rejected</span>':''}</div></div>
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">Reimbursed</div><div style="font-size:17px;font-weight:700;color:#1a7f37">₹ ${inr(G.paid)}</div></div>
       <div class="card" style="flex:1;min-width:150px;text-align:center;padding:10px;"><div style="font-size:11px;color:#777">Pending</div><div style="font-size:17px;font-weight:700;color:${G.pending>0.005?'#b3261e':'#1a7f37'}">₹ ${inr(G.pending)}</div></div>
     </div>
-    ${sections.join('') || '<p style="color:#777">No schemes yet.</p>'}</div>`;
+    ${retMode ? (retSections.join('') || '<p style="color:#777">No scheme benefit recorded on any bill yet.</p>') : (sections.join('') || '<p style="color:#777">No schemes yet.</p>')}</div>`;
   box.scrollIntoView({behavior:'smooth', block:'start'});
 }
 /* ---- Statement for one distributor (v115): scheme-wise, retailer-wise — what he gave on bills and what Aurum reimburses. Print / PDF, Excel, WhatsApp. ---- */
