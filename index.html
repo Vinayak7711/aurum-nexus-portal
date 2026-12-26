@@ -9124,6 +9124,7 @@ async function ssEdit(id){
   if (window.__schViewCtx && document.getElementById('appr-modal')){ window.__schReturn = window.__schViewCtx; apprModalClose(); }   // v175: came from the scheme claim viewer — go back there after saving
   if (!$('ss-card') || $('view-order-new').classList.contains('hidden')){ await openNewOrder('retail'); }   // v134: the form lives on the New order screen
   if (!$('ss-card')) return;
+  for (let i = 0; i < 100 && !window.__ssFormReady; i++) await new Promise(r=>setTimeout(r, 100));   // v175: wait for the pick-lists before filling them in
   window.__ssEditId = id;
   $('ss-date').value = x.sale_date;
   if (x.party_id){ if (![...$('ss-dist').options].some(o=>o.value===x.party_id)){ const p = M.parties.find(q=>q.id===x.party_id); $('ss-dist').insertAdjacentHTML('beforeend', `<option value="${x.party_id}">${esc(p?p.code+' — '+p.name:'(distributor)')}</option>`); } $('ss-dist').value = x.party_id; }
@@ -9205,6 +9206,7 @@ async function ssDsmAdd(){
   ssDsmOpts(data.id); return data.id;
 }
 async function srSecFormInit(){
+  window.__ssFormReady = false;
   const dists = M.parties.filter(p=>p.is_active && (p.party_type||'DISTRIBUTOR')==='DISTRIBUTOR');
   $('ss-dist').innerHTML = dists.map(p=>`<option value="${p.id}">${esc(p.code)} — ${esc(p.name)}</option>`).join('');
   await ssDsmLoad(); ssDsmOpts();
@@ -9214,6 +9216,7 @@ async function srSecFormInit(){
   try { const { data: sch } = await db.schema('sales').from('schemes').select('id, code, name, date_from, date_to, status, slabs, brand_ids, categories').order('date_from', {ascending:false}); window.__ssSchemes = sch || []; }
   catch(e){ window.__ssSchemes = []; }
   ssSchemeOpts();
+  window.__ssFormReady = true;
 }
 // Scheme dropdown: schemes announced in Scheme master whose period covers the sale date (others listed below, marked)
 function ssSchemeOpts(keepId){
