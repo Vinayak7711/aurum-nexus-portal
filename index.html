@@ -3820,7 +3820,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales · v183 distributor dashboard: salesman incentive given by Aurum (tab + overview card) */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales · v183 distributor dashboard: salesman incentive given by Aurum (tab + overview card) · v184 Party Master: 👁 View for distributors, vendors, retailers */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -4932,6 +4932,46 @@ function pmCanEdit(p){
   const sp = (me && me.permissions_json && me.permissions_json.sales) || {};
   return !!(sp.edit && p && p.owner_id === me.id);   // a salesman may edit his own parties
 }
+/* v184: one-glance view of a trade partner — distributor, vendor or retailer */
+function pmView(kind, v, p, dists){
+  const X = Object.assign({}, p||{}, v||{});   // a vendor mirrored from a party: the vendor master wins where both exist
+  const dmy = d => d ? String(d).slice(0,10).split('-').reverse().join('/') : '';
+  const ownerName = id => ((M.users||[]).find(u=>u.id===id)||{}).full_name || '';
+  const tname = p && p.territory_id ? (((M.terr||[]).find(t=>t.id===p.territory_id)||{}).name||'') : '';
+  const active = kind==='RETAILER' ? X.status==='ACTIVE' : (p ? !!p.is_active : X.status==='ACTIVE');
+  const bank = typeof X.bank === 'object' && X.bank ? Object.entries(X.bank).filter(([k,val])=>val).map(([k,val])=>k.replace(/_/g,' ')+': '+val).join(' · ') : (X.bank||'');
+  const distName = kind==='RETAILER' && X.distributor_id ? (typeof rtDistName==='function' ? rtDistName(X.distributor_id, dists||[]) : '') : '';
+  const kindLbl = kind==='DISTRIBUTOR' ? '🤝 Distributor' : kind==='VENDOR' ? '🏭 Vendor' : '🏪 Retailer';
+  const sub = kind==='RETAILER' ? (X.category||'') : kind==='VENDOR' ? [X.category && X.category!=='Party Master' ? X.category : '', typeof vnKindLabel==='function' ? vnKindLabel(X) : ''].filter(Boolean).join(' · ') : '';
+  const sec = (title, rows) => { const R = rows.filter(([k,val])=>val!=null && String(val).trim()!==''); if (!R.length) return '';
+    return `<div style="margin-top:12px;"><div style="font-size:10.5px;color:#777;text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px;">${title}</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px 14px;">${R.map(([k,val])=>`<div style="padding:6px 8px;background:#faf8f2;border-radius:8px;"><div style="font-size:10.5px;color:#999;">${k}</div><div style="font-size:13px;font-weight:600;color:#222;word-break:break-word;">${esc(String(val))}</div></div>`).join('')}</div></div>`; };
+  const html = `
+    <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start;border-left:4px solid ${kind==='DISTRIBUTOR'?'#c9a227':kind==='VENDOR'?'#1c2455':'#1a7f37'};padding-left:12px;">
+      <div><div style="font-size:11.5px;color:#777;">${kindLbl}${sub?' · '+esc(sub):''}</div>
+        <div style="font-size:19px;font-weight:700;line-height:1.2;margin-top:2px;">${esc(X.name||'')}</div>
+        <div style="font-size:12px;color:#555;margin-top:2px;"><b>${esc(X.code||'')}</b>${X.city||X.district?' · '+esc(X.city||X.district):''}${X.area?' · '+esc(X.area):''}</div></div>
+      <div style="text-align:right;"><span class="pill ${active?'DELIVERED':'CANCELLED'}">${active?'ACTIVE':'INACTIVE'}</span>${X.created_at?'<div style="font-size:11px;color:#999;margin-top:6px;">on record since '+dmy(X.created_at)+'</div>':''}</div>
+    </div>
+    ${sec('Registration', [['Licence no.', X.license_no], ['GSTIN', X.gstin], ['PAN', X.pan], ['VAT no.', X.vat_no], ['FSSAI licence', X.fssai_no]])}
+    ${sec('Contact', [['Contact person', X.contact_person], ['Phone', X.phone], ['WhatsApp', X.whatsapp], ['Email', X.email]])}
+    ${sec('Address', [['Address', X.address], [kind==='RETAILER'?'District':'City / district', X.city||X.district], ['Area', X.area], ['Territory', tname], ['State', X.state], ['Pincode', X.pincode]])}
+    ${sec(kind==='RETAILER' ? 'Trade' : 'Commercial', kind==='RETAILER'
+        ? [['Category', X.category], ['Supplied by (distributor)', distName]]
+        : kind==='DISTRIBUTOR'
+          ? [['Credit on basic', p && Number(p.credit_days)>0 ? p.credit_days+' days' : ''], ['Aurum salesperson', ownerName(p && p.owner_id)]]
+          : [['Vendor type', typeof vnKindLabel==='function' ? vnKindLabel(X) : X.vendor_kind], ['Expense head', X.expense_head], ['Bank', bank]])}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+      ${kind==='DISTRIBUTOR' && p ? `<button class="btn gold sm" onclick="apprModalClose();window.ddParty='${p.id}';window.ddTabKey='ov';openDistDash()">📊 Open distributor dashboard</button>` : ''}
+      ${kind==='DISTRIBUTOR' && p && pmCanEdit(p) ? `<button class="btn ghost sm" onclick="apprModalClose();openPartyEdit(window.__pmViewP)">✎ Edit</button>` : ''}
+      ${kind==='VENDOR' && (p ? pmCanEdit(p) : (isDir() || canPartyAct('edit'))) ? `<button class="btn ghost sm" onclick="apprModalClose();${p ? 'openPartyEdit(window.__pmViewP)' : `vnEdit('${X.id}','pmv-editbox');$('pmv-editbox').scrollIntoView({behavior:'smooth'})`}">✎ Edit</button>` : ''}
+      ${kind==='RETAILER' && canPartyWrite() ? `<button class="btn ghost sm" onclick="apprModalClose();onbTab('retailers')">✎ Manage retailer</button>` : ''}
+      <button class="btn ghost sm" onclick="apprModalClose()">Close</button>
+    </div>`;
+  window.__pmViewP = p;
+  apprModal(kindLbl.replace(/^\S+\s/, '') + ' — ' + (X.name||''), html);
+  const b2 = document.querySelector('#appr-modal > div'); if (b2) b2.style.maxWidth = '760px';
+}
 async function openParties(){
   await loadMasters();
   if (canPartyWrite() && !M.users.length){
@@ -4962,7 +5002,8 @@ async function openParties(){
       tr.innerHTML = `<td><b>${esc(p ? p.code : v.code)}</b></td><td>${esc(v.name)}${v.category && v.category!=='Party Master'?'<br><span style="font-size:11px;color:#777">'+esc(v.category)+'</span>':''}${vnKindLabel(v)?'<br><span style="font-size:11px;color:#1a5fb4">'+vnKindLabel(v)+'</span>':''}</td>` +
         `<td>${esc(place||'—')}</td><td>${esc(v.gstin||(p&&p.gstin)||'—')}</td>` +
         `<td>${esc(v.contact_person||v.phone||(p&&(p.contact_person||p.phone))||'—')}</td><td>${active?'✔':'✖'}</td>` +
-        `<td style="white-space:nowrap">${canEd?'<button class="mini btn-edit">Edit</button>':''} ${p ? dirDelBtn('sales','parties', p.id, p.name, "openParties()") : dirDelBtn('sales','vendors', v.id, v.name, "openParties()")}</td>`;
+        `<td style="white-space:nowrap"><button class="mini btn-view" style="color:#1c2455;border-color:#1c2455;font-weight:600;">👁 View</button> ${canEd?'<button class="mini btn-edit">Edit</button>':''} ${p ? dirDelBtn('sales','parties', p.id, p.name, "openParties()") : dirDelBtn('sales','vendors', v.id, v.name, "openParties()")}</td>`;
+      tr.querySelector('.btn-view').onclick = ()=>pmView('VENDOR', v, p);
       if (tr.querySelector('.btn-edit')) tr.querySelector('.btn-edit').onclick = p ? ()=>openPartyEdit(p) : ()=>{ vnEdit(v.id, 'pmv-editbox'); $('pmv-editbox').scrollIntoView({behavior:'smooth'}); };
       tbV.appendChild(tr);
     }
@@ -4976,7 +5017,8 @@ async function openParties(){
       nV++;
       tr.innerHTML = `<td><b>${esc(p.code)}</b></td><td>${esc(p.name)}</td><td>${esc(p.city||'—')}</td><td>${esc(p.gstin||'—')}</td>` +
         `<td>${esc(p.contact_person||p.phone||'—')}</td><td>${p.is_active?'✔':'✖'}</td>` +
-        `<td style="white-space:nowrap">${pmCanEdit(p)?'<button class="mini btn-edit">Edit</button>':''} ${dirDelBtn('sales','parties', p.id, p.name, "openParties()")}</td>`;
+        `<td style="white-space:nowrap"><button class="mini btn-view" style="color:#1c2455;border-color:#1c2455;font-weight:600;">👁 View</button> ${pmCanEdit(p)?'<button class="mini btn-edit">Edit</button>':''} ${dirDelBtn('sales','parties', p.id, p.name, "openParties()")}</td>`;
+      tr.querySelector('.btn-view').onclick = ()=>pmView('VENDOR', null, p);
       if (tr.querySelector('.btn-edit')) tr.querySelector('.btn-edit').onclick = ()=>openPartyEdit(p);
       tbV.appendChild(tr);
     } else {
@@ -4985,7 +5027,8 @@ async function openParties(){
       tr.innerHTML = `<td><b>${esc(p.code)}</b></td><td>${esc(p.name)}${p.license_no?'<br><span style="font-size:11px;color:#777">Lic: '+esc(p.license_no)+'</span>':''}${p.gstin?'<br><span style="font-size:11px;color:#777">GSTIN: '+esc(p.gstin)+'</span>':''}</td><td>${esc(p.city||'—')}</td><td>${esc(tname||'—')}</td>` +
         `<td>${esc(p.vat_no||'—')}</td><td>${esc(p.fssai_no||'—')}</td>` +
         `<td>${esc(ownerName(p.owner_id))}</td><td>${p.is_active?'✔':'✖'}</td>` +
-        `<td style="white-space:nowrap">${pmCanEdit(p)?'<button class="mini btn-edit">Edit</button>':''} ${dirDelBtn('sales','parties', p.id, p.name, "openParties()")}</td>`;
+        `<td style="white-space:nowrap"><button class="mini btn-view" style="color:#1c2455;border-color:#1c2455;font-weight:600;">👁 View</button> ${pmCanEdit(p)?'<button class="mini btn-edit">Edit</button>':''} ${dirDelBtn('sales','parties', p.id, p.name, "openParties()")}</td>`;
+      tr.querySelector('.btn-view').onclick = ()=>pmView('DISTRIBUTOR', null, p);
       if (tr.querySelector('.btn-edit')) tr.querySelector('.btn-edit').onclick = ()=>openPartyEdit(p);
       tbD.appendChild(tr);
     }
@@ -5009,7 +5052,8 @@ async function openParties(){
         `<td>${esc(r.district||'—')}</td><td>${esc(r.area||'—')}</td>` +
         `<td>${esc(r.contact_person||'—')}${r.phone?'<br><span style="font-size:11px;color:#777">'+esc(r.phone)+'</span>':''}</td>` +
         `<td>${r.status==='ACTIVE'?'✔':'✖'}</td>` +
-        `<td style="white-space:nowrap"><button class="mini" onclick="onbTab('retailers')">Manage</button></td>`;
+        `<td style="white-space:nowrap"><button class="mini btn-view" style="color:#1c2455;border-color:#1c2455;font-weight:600;">👁 View</button> <button class="mini" onclick="onbTab('retailers')">Manage</button></td>`;
+      tr.querySelector('.btn-view').onclick = ()=>pmView('RETAILER', r, null, dists);
       tbR.appendChild(tr);
     }
     $('party-count-r').textContent = nR;
