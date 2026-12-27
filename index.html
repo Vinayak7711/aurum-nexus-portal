@@ -4966,7 +4966,6 @@ function pmView(kind, v, p, dists){
       ${kind==='DISTRIBUTOR' && p && pmCanEdit(p) ? `<button class="btn ghost sm" onclick="apprModalClose();openPartyEdit(window.__pmViewP)">✎ Edit</button>` : ''}
       ${kind==='VENDOR' && (p ? pmCanEdit(p) : (isDir() || canPartyAct('edit'))) ? `<button class="btn ghost sm" onclick="apprModalClose();${p ? 'openPartyEdit(window.__pmViewP)' : `vnEdit('${X.id}','pmv-editbox');$('pmv-editbox').scrollIntoView({behavior:'smooth'})`}">✎ Edit</button>` : ''}
       ${kind==='RETAILER' && canPartyWrite() ? `<button class="btn ghost sm" onclick="apprModalClose();onbTab('retailers')">✎ Manage retailer</button>` : ''}
-      <button class="btn ghost sm" onclick="apprModalClose()">Close</button>
     </div>`;
   window.__pmViewP = p;
   apprModal(kindLbl.replace(/^\S+\s/, '') + ' — ' + (X.name||''), html);
