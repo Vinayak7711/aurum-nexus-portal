@@ -3820,7 +3820,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales · v183 distributor dashboard: salesman incentive given by Aurum (tab + overview card) · v184 Party Master: 👁 View for distributors, vendors, retailers · v185 Expense ledger: ✎ Edit and 🗑 on each line (DB expense_update) */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales · v183 distributor dashboard: salesman incentive given by Aurum (tab + overview card) · v184 Party Master: 👁 View for distributors, vendors, retailers · v185 Expense ledger: ✎ Edit and 🗑 on each line (DB expense_update) · v186 ✎ Edit from the Pending-approvals view and the PO viewer (po_edit) */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -10632,7 +10632,8 @@ async function purchaseTab(t){
     poHeadKeep(); const H = window.__poHead || {};
     if (!preVendor && H.vendor) preVendor = H.vendor; else if (preVendor) H.vendor = preVendor;   // a request's vendor wins over the kept one
     B.innerHTML = `
-      <h4 class="sec">New purchase order</h4>
+      <h4 class="sec">${window.__poEditId ? '✎ Edit purchase order ' + esc(window.__poEditNo||'') + ' <button class="mini" style="margin-left:8px;" onclick="poEditCancel()">✖ Cancel edit</button>' : 'New purchase order'}</h4>
+      ${window.__poEditId && !window.__poEditLines ? '<p style="font-size:12px;color:#b26a00;margin:0 0 8px;">This order is already dispatched / received — the vendor, delivery date, terms, remarks, category and flags can change; its lines are fixed.</p>' : ''}
       <div class="row2c">
         <div><label>Vendor (registered) *</label><select id="po-vendor">${(vendors||[]).map(v=>`<option value="${v.id}" ${preVendor===v.id?'selected':''}>${esc(v.name)} (${esc(v.code)})${v.status==='PENDING'?' — pending':''}</option>`).join('')}</select>${preVendor && poLinkReqs.length ?'<span style="font-size:11px;color:#1a7f37;">✔ vendor taken from the material request</span>':''}
           <div class="switch" style="margin:6px 0 0;"><input type="checkbox" id="po-newven" onchange="poNewVenToggle()"><span><b>Vendor is not registered</b> — type the name below; the vendor is added to the list as <i>pending</i> and the order is placed on it</span></div>
@@ -10712,7 +10713,7 @@ async function purchaseTab(t){
       <input type="text" id="po-terms" placeholder="e.g. 50% advance, balance within 30 days of delivery">
       <label>Remarks</label><input type="text" id="po-remarks">
       ${canPurApprove() ? '' : '<p style="font-size:12px;color:#b8860b;margin-top:6px;">This order will wait for approval by the Accounts head or the Director before it can be dispatched or received.</p>'}
-      <button class="btn gold" style="margin-top:10px;" onclick="poPlace()">${canPurApprove() ? 'Place purchase order' : 'Submit for approval'}</button>
+      <button class="btn gold" style="margin-top:10px;" onclick="poPlace()">${window.__poEditId ? '✔ Save changes to ' + esc(window.__poEditNo||'the order') : (canPurApprove() ? 'Place purchase order' : 'Submit for approval')}</button>
       <div id="pon-msg"></div>`;
     poHeadRestore(); poCatChange(); poNewVenToggle();
     return;
@@ -11097,10 +11098,14 @@ async function poView(id){
     (po && po.payment_terms) ? ['Payment terms', esc(po.payment_terms)] : null,
     (po && po.remarks) ? ['Remarks', esc(po.remarks)] : null,
   ].filter(Boolean);
+  const canEdPo = canPurEdit() && !['CLOSED','CANCELLED'].includes(status);
   apprModal('Purchase order '+(p.po_no||(po&&po.po_no)||''), apprRowsHtml(rows)
+    + '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">'
     + (status!=='PENDING_APPROVAL'
-        ? '<div style="margin-top:10px;"><button class="mini" onclick="poPrint(\''+id+'\')" title="Print or save as PDF">🖨 Print / save PDF</button></div>'
-        : '<p style="font-size:12px;color:#b3261e;margin-top:8px;">This order is awaiting approval — it can be printed once approved.</p>'));
+        ? '<button class="mini" onclick="poPrint(\''+id+'\')" title="Print or save as PDF">🖨 Print / save PDF</button>'
+        : '<span style="font-size:12px;color:#b3261e;">This order is awaiting approval — it can be printed once approved.</span>')
+    + (canEdPo ? ' <button class="btn gold sm" onclick="apprModalClose();poEditOpen(\''+id+'\', window.__poViewBack||null)" title="Change the vendor, delivery date, remarks' + (['PENDING_APPROVAL','PLACED'].includes(status)?', lines, taxes and terms':' and terms (lines are fixed once dispatched)') + '">✎ Edit order</button>' : '')
+    + '</div>');
 }
 async function poTransportSave(id){
   const amt = Number($('po-tr-amt').value)||0, oth = Number($('po-ot-amt').value)||0;
@@ -11236,13 +11241,13 @@ function poNewTotals(){
 // Header of the New PO form survives the redraws that adding / removing a line causes
 function poHeadKeep(){
   const v = $('po-vendor'); if (!v) return;
-  window.__poHead = { vendor: v.value, newven: !!(($('po-newven')||{}).checked), nvName: ($('po-newven-name')||{}).value || '', nvPhone: ($('po-newven-phone')||{}).value || '', nvGstin: ($('po-newven-gstin')||{}).value || '', expected: ($('po-expected')||{}).value || '', cat: ($('po-cat')||{}).value || 'RM', exphead: ($('po-exphead')||{}).value || '', mmc: !!(($('po-billmmc')||{}).checked), terms: ($('po-terms')||{}).value || '', remarks: ($('po-remarks')||{}).value || '' };
+  window.__poHead = { vendor: v.value, newven: !!(($('po-newven')||{}).checked), nvName: ($('po-newven-name')||{}).value || '', nvPhone: ($('po-newven-phone')||{}).value || '', nvGstin: ($('po-newven-gstin')||{}).value || '', expected: ($('po-expected')||{}).value || '', cat: ($('po-cat')||{}).value || 'RM', exphead: ($('po-exphead')||{}).value || '', mmc: !!(($('po-billmmc')||{}).checked), delmmc: !!(($('po-delmmc')||{}).checked), terms: ($('po-terms')||{}).value || '', remarks: ($('po-remarks')||{}).value || '' };
 }
 function poHeadRestore(){
   const H = window.__poHead; if (!H) return;
   const set = (id, val) => { const el = $(id); if (!el) return; if (el.type === 'checkbox') el.checked = !!val; else if (val !== undefined && val !== null) { el.value = val; } };
   if (H.vendor && $('po-vendor') && [...$('po-vendor').options].some(o=>o.value===H.vendor)) $('po-vendor').value = H.vendor;
-  set('po-expected', H.expected); set('po-cat', H.cat); set('po-billmmc', H.mmc); set('po-terms', H.terms); set('po-remarks', H.remarks);
+  set('po-expected', H.expected); set('po-cat', H.cat); set('po-billmmc', H.mmc); set('po-delmmc', H.delmmc); set('po-terms', H.terms); set('po-remarks', H.remarks);
   if (H.exphead && $('po-exphead')) $('po-exphead').value = H.exphead;
   set('po-newven', H.newven); set('po-newven-name', H.nvName); set('po-newven-phone', H.nvPhone); set('po-newven-gstin', H.nvGstin);
   poCatChange(); poNewVenToggle();
@@ -11307,6 +11312,7 @@ async function poPlace(){
     if (vErr || !vid){ say('pon-msg','Could not add the vendor: ' + (vErr ? vErr.message : 'unknown error'), false); return; }
     vendorId = vid; window.__enVendors = null;
   }
+  if (window.__poEditId){ await poEditSave(vendorId); return; }
   const { data, error } = await db.schema('mfg').rpc('create_po', {
     p_vendor: vendorId,
     p_lines: poLines.map(l=>({ rm_item_id: l.rm_item_id, qty: l.qty, rate: l.rate })),
@@ -11348,6 +11354,51 @@ async function poPlace(){
     if (cat === 'EXPENSE'){ const head = ($('po-exphead')||{}).value || ''; const { error: hErr } = await db.schema('mfg').rpc('po_set_expense_head', { p_po: data, p_head: head }); if (hErr){ say('pon-msg','PO created, but the expense head could not be saved: '+hErr.message,false); return; } }
   }
   poLines = []; poLinkReq = null; poLinkReqs = []; poClubVendor = null; window.__poHead = null; reqSel.clear(); purchaseTab('pos');
+}
+/* v186: edit a purchase order — opened from the PO viewer, the PO list or Pending approvals; the same form as a new order */
+async function poEditOpen(id, back){
+  if (!canPurEdit()){ alert('Only Accounts (purchase / finance edit) or a Director can change a purchase order.'); return; }
+  const G = db.schema('mfg');
+  const [{ data: po }, { data: lines }] = await Promise.all([ G.from('purchase_orders').select('*').eq('id', id).maybeSingle(), G.from('po_lines').select('*').eq('po_id', id) ]);
+  if (!po){ alert('Purchase order not found.'); return; }
+  if (['CLOSED','CANCELLED'].includes(po.status)){ alert('A ' + po.status.toLowerCase() + ' order cannot be changed.'); return; }
+  let vals = []; if (lines && lines.length){ const vr = await G.from('po_values').select('*').in('line_id', lines.map(l=>l.id)); vals = vr.data||[]; }
+  const vBy = {}; vals.forEach(v=>vBy[v.line_id]=v);
+  const linesOpen = ['PENDING_APPROVAL','PLACED'].includes(po.status);
+  window.__poEditId = id; window.__poEditNo = po.po_no; window.__poEditLines = linesOpen; window.__poEditBack = back || null; window.__poEditStatus = po.status;
+  poLines = (lines||[]).map(l=>{ const v = vBy[l.id]||{}; const ex = v.margin_per_unit != null;
+    return { rm_item_id: l.rm_item_id, qty: Number(l.qty), rate: Number(v.rate_per_unit)||0, tax_type: ex ? 'GST' : (v.tax_type||'NONE'), tax_rate: Number(v.tax_rate)||0, exempt: ex, margin: ex ? Number(v.margin_per_unit) : null, cgst: Number(v.cgst_rate)||null, sgst: Number(v.sgst_rate)||null, igst: Number(v.igst_rate)||null }; });
+  poLinkReq = null; poLinkReqs = []; poClubVendor = null; reqSel.clear();
+  window.__poHead = { vendor: po.vendor_id, expected: po.expected_date || '', cat: po.category || 'RM', mmc: !!po.bill_to_mmc, delmmc: !!po.deliver_to_mmc, terms: po.payment_terms || '', remarks: po.remarks || '', exphead: po.expense_head || '' };
+  await openPurchase(); await purchaseTab('new');
+  if ($('po-delmmc')) $('po-delmmc').checked = !!po.deliver_to_mmc;
+  if (!linesOpen) document.querySelectorAll('#pol-rows input, #pol-rows select, #pol-rows button').forEach(el=>{ el.disabled = true; });
+  const h = document.querySelector('#purchase-body h4.sec, #pur-body h4.sec'); if (h) h.scrollIntoView({ behavior:'smooth', block:'start' });
+}
+function poEditCancel(){
+  const back = window.__poEditBack; window.__poEditId = null; window.__poEditNo = null; window.__poEditLines = null; window.__poEditBack = null; poLines = []; window.__poHead = null;
+  if (back === 'appr'){ openAcct().then(()=>acctTab('appr')); } else purchaseTab('pos');
+}
+async function poEditSave(vendorId){
+  const id = window.__poEditId, linesOpen = !!window.__poEditLines;
+  const { error } = await db.schema('mfg').rpc('po_edit', { p_po: id, p_vendor: vendorId, p_expected: $('po-expected').value || null, p_remarks: $('po-remarks').value.trim() || null,
+    p_lines: linesOpen ? poLines.map(l=>({ rm_item_id: l.rm_item_id, qty: l.qty, rate: l.rate })) : null });
+  if (error){ say('pon-msg','Could not save: '+error.message,false); return; }
+  const fail = [];
+  if (linesOpen){
+    const taxes = poLines.filter(l=>l.tax_type && l.tax_type!=='NONE' && Number(l.tax_rate)>0)
+      .map(l=>({ rm_item_id: l.rm_item_id, tax_type: l.tax_type, tax_rate: Number(l.tax_rate), margin_per_unit: l.exempt ? Number(l.margin)||null : null, cgst_rate: l.cgst||null, sgst_rate: l.sgst||null, igst_rate: l.igst||null }));
+    if (taxes.length){ const { error: tErr } = await db.schema('mfg').rpc('po_set_line_tax', { p_po: id, p_taxes: taxes }); if (tErr) fail.push('tax details: ' + tErr.message); }
+  }
+  { const { error: pErr } = await db.schema('mfg').rpc('po_set_payment_terms', { p_po: id, p_terms: ($('po-terms')?$('po-terms').value.trim():'') || null }); if (pErr) fail.push('payment terms: ' + pErr.message); }
+  { const cat = $('po-cat') ? $('po-cat').value : 'RM'; const { error: cErr } = await db.schema('mfg').rpc('po_set_category', { p_po: id, p_cat: cat }); if (cErr) fail.push('category: ' + cErr.message);
+    if (cat === 'EXPENSE'){ const { error: hErr } = await db.schema('mfg').rpc('po_set_expense_head', { p_po: id, p_head: ($('po-exphead')||{}).value || '' }); if (hErr) fail.push('expense head: ' + hErr.message); } }
+  { const { error: mErr } = await db.schema('mfg').rpc('po_set_bill_mmc', { p_po: id, p_flag: !!($('po-billmmc')&&$('po-billmmc').checked) }); if (mErr) fail.push('bill-to-MMC flag: ' + mErr.message); }
+  if ($('po-delmmc')){ const { error: dErr } = await db.schema('mfg').rpc('po_set_deliver_mmc', { p_po: id, p_flag: !!$('po-delmmc').checked }); if (dErr) fail.push('deliver-to-MMC flag: ' + dErr.message); }
+  const no = window.__poEditNo, back = window.__poEditBack;
+  window.__poEditId = null; window.__poEditNo = null; window.__poEditLines = null; window.__poEditBack = null; poLines = []; window.__poHead = null;
+  if (fail.length) alert('Saved ' + no + ', but: ' + fail.join('; '));
+  if (back === 'appr'){ await openAcct(); await acctTab('appr'); alert('Saved ' + no + '.'); } else { await purchaseTab('pos'); say('po-msg', 'Saved ' + no + '.', true); }
 }
 async function poApprove(id){
   const { error } = await db.schema('mfg').rpc('po_approve', { p_po: id });
@@ -14270,8 +14321,9 @@ async function acPettyEditSave(id){
     p_bank: isTop ? $('pe-bank').value : null, p_note: $('pe-note').value.trim() || null });
   if (error){ m.textContent = 'Could not save: ' + error.message; m.style.color = '#b3261e'; return; }
   apprModalClose();
-  await acctTab('petty');
-  say('pc-list-msg', r.pc_no + ' updated.', true);
+  const backTo = window.__pcEditBack || 'petty'; window.__pcEditBack = null;
+  await acctTab(backTo);
+  if (backTo === 'petty') say('pc-list-msg', r.pc_no + ' updated.', true); else alert(r.pc_no + ' updated.');
 }
 async function acPettyDecide(id, approve){
   const note = prompt(approve ? 'Approve this cash expense?\nOptional note:' : 'Reject this cash expense?\nOptional reason:', '');
@@ -14840,7 +14892,7 @@ async function acEditSave(id){
     p_staff: $('ee-staff').value || null, p_party: null, p_reason: reason });
   if (error){ say('ee-msg','Could not save: '+error.message,false); return; }
   if ($('ee-principal')){ const { error: pe } = await db.schema('acct').rpc('entry_set_principal', { p_entry: id, p_principal: $('ee-principal').value || null }); if (pe) alert('Saved, but the director / promoter link could not be: ' + pe.message); }
-  acctTab('ledger');
+  const backTo = window.__acEditBack || 'ledger'; window.__acEditBack = null; acctTab(backTo);
 }
 /* ---- Vendor ledger: edit / delete the lines (purchase bills, payments, TDS) ---- */
 async function vlPayEdit(id){
@@ -15772,7 +15824,20 @@ async function apprView(kind, id){
       ['NET PAY', '<b>'+money(s.net_pay)+'</b><br><span style="font-size:11px;color:#555">'+esc(inrWords(s.net_pay))+'</span>'],
       ['Status', 'DRAFT — awaiting approval']];
   } else return;
-  apprModal(title, apprRowsHtml(rows.filter(r=>r[0])));
+  // v186: edit from the view — bank entries, petty cash, purchase orders and marketing requests have an edit form; the rest are re-made
+  let editBtn = '';
+  if (kind === 'entry' && canFinApprove()) editBtn = `<button class="btn gold sm" onclick="apprModalClose();window.__acEditBack='appr';acEdit('${id}')">✎ Edit entry</button>`;
+  else if (kind === 'petty' && (canFinEdit() || canPetty('admin'))) editBtn = `<button class="btn gold sm" onclick="apprModalClose();window.__pcEditBack='appr';acPettyEdit('${id}')">✎ Edit</button>`;
+  else if (kind === 'po' && canPurEdit()) editBtn = `<button class="btn gold sm" onclick="apprModalClose();poEditOpen('${id}','appr')">✎ Edit order</button>`;
+  else if (kind === 'mkt') editBtn = `<button class="btn gold sm" onclick="apprModalClose();mktReqEditFromAppr('${id}')">✎ Edit request</button>`;
+  else if (kind === 'adv' || kind === 'slip' || kind === 'rm') editBtn = `<span style="font-size:11.5px;color:#777;">To change this ${kind==='adv'?'advance':kind==='slip'?'slip':'request'}, reject or delete it and raise it again${kind==='slip'?' from Salary':kind==='adv'?' from Advances':' from Purchase & Materials'}.</span>`;
+  apprModal(title, apprRowsHtml(rows.filter(r=>r[0])) + (editBtn ? '<div style="margin-top:10px;">' + editBtn + '</div>' : ''));
+}
+async function mktReqEditFromAppr(id){
+  try { await openHub('marketing'); if (typeof mktTab === 'function') await mktTab('requests'); } catch(e){}
+  for (let i = 0; i < 50 && !($('mr-card') && (window.__mktReqs||[]).some(x=>x.id===id)); i++) await new Promise(r=>setTimeout(r, 100));
+  if (!(window.__mktReqs||[]).some(x=>x.id===id)){ alert('Open Marketing → Requests and use ✎ Edit on the request.'); return; }
+  mktReqEdit(id);
 }
 async function apprPrint(kind, id){
   const D = window.__apprData || {};
