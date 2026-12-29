@@ -11370,7 +11370,8 @@ async function poEditOpen(id, back){
     return { rm_item_id: l.rm_item_id, qty: Number(l.qty), rate: Number(v.rate_per_unit)||0, tax_type: ex ? 'GST' : (v.tax_type||'NONE'), tax_rate: Number(v.tax_rate)||0, exempt: ex, margin: ex ? Number(v.margin_per_unit) : null, cgst: Number(v.cgst_rate)||null, sgst: Number(v.sgst_rate)||null, igst: Number(v.igst_rate)||null }; });
   poLinkReq = null; poLinkReqs = []; poClubVendor = null; reqSel.clear();
   window.__poHead = { vendor: po.vendor_id, expected: po.expected_date || '', cat: po.category || 'RM', mmc: !!po.bill_to_mmc, delmmc: !!po.deliver_to_mmc, terms: po.payment_terms || '', remarks: po.remarks || '', exphead: po.expense_head || '' };
-  await openPurchase(); await purchaseTab('new');
+  { const { data: ri } = await G.from('rm_items').select('*').eq('is_active', true).order('code'); rmItems = ri || []; }   // like openPurchase, but straight to the form
+  applyDirOnly(); show('purchase'); await purchaseTab('new');
   if ($('po-delmmc')) $('po-delmmc').checked = !!po.deliver_to_mmc;
   if (!linesOpen) document.querySelectorAll('#pol-rows input, #pol-rows select, #pol-rows button').forEach(el=>{ el.disabled = true; });
   const h = document.querySelector('#purchase-body h4.sec, #pur-body h4.sec'); if (h) h.scrollIntoView({ behavior:'smooth', block:'start' });
