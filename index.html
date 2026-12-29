@@ -3820,7 +3820,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales · v183 distributor dashboard: salesman incentive given by Aurum (tab + overview card) · v184 Party Master: 👁 View for distributors, vendors, retailers · v185 Expense ledger: ✎ Edit and 🗑 on each line (DB expense_update) · v186 ✎ Edit from the Pending-approvals view and the PO viewer (po_edit) · v187 Distributor ledger: 👁 View on every line with Edit inside · v188 MMC ledger fits the screen, dd/mm/yyyy, 👁 View per line · v189 every ledger latest-first, dd/mm/yyyy */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales · v183 distributor dashboard: salesman incentive given by Aurum (tab + overview card) · v184 Party Master: 👁 View for distributors, vendors, retailers · v185 Expense ledger: ✎ Edit and 🗑 on each line (DB expense_update) · v186 ✎ Edit from the Pending-approvals view and the PO viewer (po_edit) · v187 Distributor ledger: 👁 View on every line with Edit inside · v188 MMC ledger fits the screen, dd/mm/yyyy, 👁 View per line · v189 every ledger latest-first, dd/mm/yyyy · v190 TDS as a rupee amount on the expense form (expense_set_tds_amount) */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -14043,7 +14043,9 @@ async function acExpForm(fromKind){
           <div><label>GST % (0 if not applicable)</label><input type="number" id="ex-gst" min="0" max="100" step="any" value="0" oninput="acExpCalc()"></div></div>
         <button class="btn ghost sm" style="margin-top:8px;" onclick="acExpItemAdd()">＋ Add this item to the bill</button>
         <div id="ex-items" style="font-size:12.5px;color:#555;margin-top:6px;"></div>
-        <div class="row2c" style="margin-top:8px;"><div><label>TDS deducted % (0 if none)</label><input type="number" id="ex-tds" min="0" max="99.99" step="any" value="0" oninput="acExpCalc()"></div>
+        <div class="row2c" style="margin-top:8px;"><div><label>TDS deducted % (0 if none)</label><input type="number" id="ex-tds" min="0" max="99.99" step="any" value="0" oninput="acExpCalc()">
+            <div class="switch" style="margin:6px 0 0;"><input type="checkbox" id="ex-tds-asamt" onchange="acExpTdsMode()"><span><b>Enter TDS as an amount</b> — when the deduction is a round figure, not a %</span></div>
+            <div id="ex-tds-amt-wrap" style="display:none;margin-top:6px;"><label>TDS deducted ₹</label><input type="number" id="ex-tds-amt" min="0" step="any" placeholder="e.g. 462" oninput="acExpCalc()"></div></div>
           <div id="ex-paidto-echo" style="font-size:12px;color:#777;align-self:end;padding-bottom:10px;"></div></div>
         <div id="ex-calc" style="font-size:12.5px;color:#555;margin-top:6px;"></div>
         <label style="margin-top:8px;display:block;">Details</label><input type="text" id="ex-desc" placeholder="What this expense was for">
@@ -14125,15 +14127,23 @@ function acExpCalc(){
   const el = $('ex-calc'); if (!el) return;
   const items = [...(window.__exItems||[])];
   const p = acExpPendItem(); if (p) items.push(p);
-  const rate = Number($('ex-tds')?.value) || 0;
+  const asAmt = !!($('ex-tds-asamt') && $('ex-tds-asamt').checked);
+  const rate = asAmt ? 0 : (Number($('ex-tds')?.value) || 0);
   if (!items.length){ el.innerHTML = ''; return; }
   const bill = items.reduce((s,it)=>s+it.amount, 0);
   const gst = items.reduce((s,it)=>s+Math.round(it.amount*it.gst_rate)/100, 0);
-  const tds = Math.round(bill * rate) / 100;
+  const tds = asAmt ? Math.round((Number($('ex-tds-amt')?.value)||0)*100)/100 : Math.round(bill * rate) / 100;
   const paid = Math.round((bill + gst - tds) * 100) / 100;
   el.innerHTML = `<b>${items.length} item${items.length===1?'':'s'}</b> · Taxable ₹ ${inr(bill)}` +
-    (gst > 0 ? ` + GST ₹ ${inr(gst)}` : '') + (rate > 0 ? ` − TDS ${rate}% (₹ ${inr(tds)})` : '') +
+    (gst > 0 ? ` + GST ₹ ${inr(gst)}` : '') + (asAmt && tds > 0 ? ` − TDS ₹ ${inr(tds)}` + (bill>0?` (${Math.round(tds/bill*10000)/100}%)`:'') : rate > 0 ? ` − TDS ${rate}% (₹ ${inr(tds)})` : '') +
     ` = <b>Paid ₹ ${inr(paid)}</b> <span style="color:#999">· GST & TDS show in Purchase Tax</span>`;
+}
+function acExpTdsMode(){
+  const on = !!($('ex-tds-asamt') && $('ex-tds-asamt').checked);
+  if ($('ex-tds-amt-wrap')) $('ex-tds-amt-wrap').style.display = on ? '' : 'none';
+  if ($('ex-tds')){ $('ex-tds').disabled = on; if (on) $('ex-tds').value = '0'; }
+  if (on && $('ex-tds-amt')) $('ex-tds-amt').focus();
+  acExpCalc();
 }
 // an expense vendor chosen on the expense form: its head becomes the category, its name the payee
 function acExpVendorPick(){
@@ -14190,7 +14200,9 @@ async function acExpEdit(id, back){
     <label style="margin-top:8px;">Details</label><input type="text" id="xe-desc" value="${esc(r.description||'')}">
     <div class="row2c" style="margin-top:8px;"><div><label>Bill (taxable) ₹ *</label><input type="number" id="xe-bill" step="any" min="0" value="${bill}" ${itemised?'disabled style="background:#f1efe8;color:#888" title="Itemised bill — the items fix the taxable amount"':''} oninput="acExpEditCalc()"></div>
       <div><label>GST ₹</label><input type="number" id="xe-gst" step="any" min="0" value="${gst}" ${itemised?'disabled style="background:#f1efe8;color:#888"':''} oninput="acExpEditCalc()"></div></div>
-    <div class="row2c" style="margin-top:8px;"><div><label>TDS %</label><input type="number" id="xe-tds" step="any" min="0" max="99.99" value="${Number(r.tds_rate)||0}" ${r.advance_id?'disabled':''} oninput="acExpEditCalc()"></div>
+    <div class="row2c" style="margin-top:8px;"><div><label>TDS %</label><input type="number" id="xe-tds" step="any" min="0" max="99.99" value="${Number(r.tds_rate)||0}" ${r.advance_id?'disabled':''} oninput="acExpEditCalc()">
+        <div class="switch" style="margin:6px 0 0;"><input type="checkbox" id="xe-tds-asamt" ${r.advance_id?'disabled':''} onchange="$('xe-tds').disabled=this.checked;$('xe-tds-amt-wrap').style.display=this.checked?'':'none';acExpEditCalc()"><span>Enter TDS as an amount</span></div>
+        <div id="xe-tds-amt-wrap" style="display:none;margin-top:6px;"><label>TDS deducted ₹</label><input type="number" id="xe-tds-amt" min="0" step="any" value="${Number(r.tds_amount)||''}" oninput="acExpEditCalc()"></div></div>
       <div><label>Paid ₹</label><div id="xe-paid" style="font-size:16px;font-weight:700;padding:8px 0;"></div></div></div>
     ${itemised?`<div style="font-size:11.5px;color:#777;margin-top:6px;">Itemised bill — the taxable amount and GST come from its items: ${r.items.map(it=>esc(it.item_name||'')+' ₹ '+inr(it.amount)+(Number(it.gst_rate)?' + GST '+Number(it.gst_rate)+'%':'')).join(' · ')}</div>`:''}
     <div style="margin-top:12px;display:flex;gap:8px;align-items:center;"><button class="btn gold sm" id="xe-save" onclick="acExpEditSave()">✔ Save changes</button><span id="xe-msg" style="font-size:12px;"></span></div>`);
@@ -14198,8 +14210,8 @@ async function acExpEdit(id, back){
   acExpEditCalc();
 }
 function acExpEditCalc(){
-  const bill = Number($('xe-bill').value)||0, gst = Number($('xe-gst').value)||0, rate = Number($('xe-tds').value)||0;
-  const tds = Math.round(bill*rate)/100, paid = Math.round((bill + gst - tds)*100)/100;
+  const bill = Number($('xe-bill').value)||0, gst = Number($('xe-gst').value)||0, asAmt = !!($('xe-tds-asamt')&&$('xe-tds-asamt').checked), rate = asAmt ? 0 : (Number($('xe-tds').value)||0);
+  const tds = asAmt ? Math.round((Number($('xe-tds-amt').value)||0)*100)/100 : Math.round(bill*rate)/100, paid = Math.round((bill + gst - tds)*100)/100;
   $('xe-paid').innerHTML = `₹ ${inr(paid)} <span style="font-size:11px;color:#777;font-weight:400">= ${inr(bill)}${gst?' + GST '+inr(gst):''}${tds?' − TDS '+inr(tds):''}</span>`;
 }
 async function acExpEditSave(){
@@ -14207,7 +14219,9 @@ async function acExpEditSave(){
   if (!$('xe-payee').value.trim()){ say('xe-msg','Type who was paid.',false); return; }
   if (!$('xe-date').value){ say('xe-msg','Pick the date.',false); return; }
   $('xe-save').disabled = true;
-  const { data, error } = await db.schema('acct').rpc('expense_update', { p_id: r.id, p_date: $('xe-date').value, p_category: $('xe-cat').value, p_dept: $('xe-dept').value, p_payee: $('xe-payee').value, p_desc: $('xe-desc').value, p_invoice: $('xe-inv').value, p_bill: Number($('xe-bill').value)||null, p_gst: Number($('xe-gst').value)||0, p_tds_rate: Number($('xe-tds').value)||0 });
+  const asAmt = !!($('xe-tds-asamt')&&$('xe-tds-asamt').checked), tdsAmt = asAmt ? Math.round((Number($('xe-tds-amt').value)||0)*100)/100 : 0;
+  let { data, error } = await db.schema('acct').rpc('expense_update', { p_id: r.id, p_date: $('xe-date').value, p_category: $('xe-cat').value, p_dept: $('xe-dept').value, p_payee: $('xe-payee').value, p_desc: $('xe-desc').value, p_invoice: $('xe-inv').value, p_bill: Number($('xe-bill').value)||null, p_gst: Number($('xe-gst').value)||0, p_tds_rate: asAmt ? 0 : (Number($('xe-tds').value)||0) });
+  if (!error && asAmt){ const r2 = await db.schema('acct').rpc('expense_set_tds_amount', { p_id: r.id, p_tds: tdsAmt }); if (r2.error) error = r2.error; else data = r2.data; }
   if ($('xe-save')) $('xe-save').disabled = false;
   if (error){ say('xe-msg', error.message, false); return; }
   apprModalClose();
@@ -14219,8 +14233,11 @@ async function acExpenseAdd(){
   const p = acExpPendItem(); if (p) items.push(p);
   if (!items.length){ say('ex-msg','Add at least one bill item (enter the amount).',false); return; }
   if (items.some(it=>it.gst_rate < 0 || it.gst_rate > 100)){ say('ex-msg','GST % must be between 0 and 100.',false); return; }
-  const rate = Number($('ex-tds')?.value) || 0;
+  const tdsAsAmt = !!($('ex-tds-asamt') && $('ex-tds-asamt').checked);
+  const tdsAmt = tdsAsAmt ? Math.round((Number($('ex-tds-amt')?.value)||0)*100)/100 : 0;
+  const rate = tdsAsAmt ? 0 : (Number($('ex-tds')?.value) || 0);
   if (rate < 0 || rate >= 100){ say('ex-msg','TDS % must be between 0 and 100.',false); return; }
+  if (tdsAsAmt){ const billT = items.reduce((s,it)=>s+it.amount,0); if (tdsAmt < 0 || tdsAmt >= billT){ say('ex-msg','Enter the TDS amount — it must be less than the bill.',false); return; } }
   if ($('ex-cat').value === '__ADV__'){
     const advId = $('ex-adv') ? $('ex-adv').value : '';
     if (!advId){ say('ex-msg','Choose the advance this bill settles — there is no open expense advance to settle.',false); return; }
@@ -14230,6 +14247,7 @@ async function acExpenseAdd(){
       p_invoice: $('ex-inv')?.value.trim() || null,
       p_payee: $('ex-payee').value.trim() || null, p_desc: $('ex-desc').value.trim() || null });
     if (aErr){ say('ex-msg','Could not settle: '+aErr.message,false); return; }
+    if (tdsAsAmt && tdsAmt > 0) alert('Booked against the advance. TDS as a rupee amount is not applied on an advance settlement — enter it as a % if needed.');
     window.__exItems = [];
     await acctTab('exp');
     say('ex-msg','Bill booked against the advance — the outstanding advance has come down by the bill amount (see the Advances tab).', true);
@@ -14248,6 +14266,7 @@ async function acExpenseAdd(){
     p_payee: $('ex-payee').value.trim() || (exVen ? exVen.name : null), p_desc: $('ex-desc').value.trim() || null,
     p_mode: mode, p_bank: mode !== 'PETTY' ? $('ex-bank').value : null });
   if (error){ say('ex-msg','Could not record: '+error.message,false); return; }   // v67
+  if (tdsAsAmt && tdsAmt > 0 && newId){ const { error: tErr } = await db.schema('acct').rpc('expense_set_tds_amount', { p_id: newId, p_tds: tdsAmt }); if (tErr) alert('Expense recorded, but the TDS amount could not be set (' + tErr.message + ') — open it from the Expenses tab and edit the TDS.'); }   // v190
   if (exVen && newId){ const r2 = await db.schema('acct').rpc('expense_set_vendor', { p_exp: newId, p_vendor: exVen.id }); if (r2.error) alert('Expense recorded, but the vendor could not be noted on it: ' + r2.error.message); }
   window.__exItems = [];
   acctTab('exp');
