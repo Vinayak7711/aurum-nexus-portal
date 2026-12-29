@@ -14064,7 +14064,7 @@ async function acExpEdit(id, back){
   if (r.auto_mirror){ alert('This line mirrors a payment booked elsewhere (salary, petty cash or a vendor payment) — change it there.'); return; }
   let heads = []; try { const { data } = await db.schema('acct').from('expense_heads').select('name,is_active').order('name'); heads = (data||[]).filter(h=>h.is_active!==false).map(h=>h.name); } catch(e){}
   if (r.category && !heads.includes(r.category)) heads.unshift(r.category);
-  const itemised = Array.isArray(r.items) && r.items.length > 0;
+  const itemised = Array.isArray(r.items) && r.items.length > 1;   // a multi-item bill keeps its items' figures; a single item follows the bill typed here
   const bill = Number(r.bill_amount!=null?r.bill_amount:r.amount)||0, gst = Number(r.gst_amount)||0;
   window.__exEditRow = r; window.__exEditBack = back || 'exp';
   apprModal('Edit expense ' + (r.exp_no||''), `
@@ -14075,11 +14075,11 @@ async function acExpEdit(id, back){
       <div><label>Invoice / bill no.</label><input type="text" id="xe-inv" value="${esc(r.invoice_no||'')}"></div></div>
     <label style="margin-top:8px;">Paid to *</label><input type="text" id="xe-payee" value="${esc(r.payee||'')}">
     <label style="margin-top:8px;">Details</label><input type="text" id="xe-desc" value="${esc(r.description||'')}">
-    <div class="row2c" style="margin-top:8px;"><div><label>Bill (taxable) ₹ *</label><input type="number" id="xe-bill" step="any" min="0" value="${bill}" ${itemised?'disabled title="Itemised bill — the items fix the taxable amount"':''} oninput="acExpEditCalc()"></div>
-      <div><label>GST ₹</label><input type="number" id="xe-gst" step="any" min="0" value="${gst}" ${itemised?'disabled':''} oninput="acExpEditCalc()"></div></div>
+    <div class="row2c" style="margin-top:8px;"><div><label>Bill (taxable) ₹ *</label><input type="number" id="xe-bill" step="any" min="0" value="${bill}" ${itemised?'disabled style="background:#f1efe8;color:#888" title="Itemised bill — the items fix the taxable amount"':''} oninput="acExpEditCalc()"></div>
+      <div><label>GST ₹</label><input type="number" id="xe-gst" step="any" min="0" value="${gst}" ${itemised?'disabled style="background:#f1efe8;color:#888"':''} oninput="acExpEditCalc()"></div></div>
     <div class="row2c" style="margin-top:8px;"><div><label>TDS %</label><input type="number" id="xe-tds" step="any" min="0" max="99.99" value="${Number(r.tds_rate)||0}" ${r.advance_id?'disabled':''} oninput="acExpEditCalc()"></div>
       <div><label>Paid ₹</label><div id="xe-paid" style="font-size:16px;font-weight:700;padding:8px 0;"></div></div></div>
-    ${itemised?`<div style="font-size:11.5px;color:#777;margin-top:6px;">Items: ${r.items.map(it=>esc(it.item_name||'')+' ₹ '+inr(it.amount)+(Number(it.gst_rate)?' + GST '+Number(it.gst_rate)+'%':'')).join(' · ')}</div>`:''}
+    ${itemised?`<div style="font-size:11.5px;color:#777;margin-top:6px;">Itemised bill — the taxable amount and GST come from its items: ${r.items.map(it=>esc(it.item_name||'')+' ₹ '+inr(it.amount)+(Number(it.gst_rate)?' + GST '+Number(it.gst_rate)+'%':'')).join(' · ')}</div>`:''}
     <div style="margin-top:12px;display:flex;gap:8px;align-items:center;"><button class="btn gold sm" id="xe-save" onclick="acExpEditSave()">✔ Save changes</button><span id="xe-msg" style="font-size:12px;"></span></div>`);
   const b2 = document.querySelector('#appr-modal > div'); if (b2) b2.style.maxWidth = '640px';
   acExpEditCalc();
