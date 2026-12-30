@@ -2845,13 +2845,13 @@ function copRender(){
       ${tile('Blend (liquid) cost', '₹ ' + copN(T.blend), '₹ ' + copD(T.cases ? T.blend / T.cases : 0) + ' per case')}
       ${tile('Packing materials', '₹ ' + copN(T.pack), '₹ ' + copD(T.cases ? T.pack / T.cases : 0) + ' per case')}
       ${tile('Overheads + bottling', '₹ ' + copN(T.oh + T.ch), '₹ ' + copD(T.cases ? (T.oh + T.ch) / T.cases : 0) + ' per case')}
-      ${R.basis!=='prod' ? tile(R.basis==='mkt' ? 'Marketing materials loaded' : 'Marketing, office, services & spares loaded', '₹ ' + copN(T.xt), '₹ ' + copD(T.cases ? T.xt / T.cases : 0) + ' per case · spread evenly', '#8e24aa') : ''}
     </div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
       ${tile('Materials — basic', '₹ ' + copN(T.basic), '₹ ' + copD(T.cases ? T.basic / T.cases : 0) + ' per case · before tax & charges')}
       ${tile('Taxation (GST on materials)', '₹ ' + copN(T.gst), '₹ ' + copD(T.cases ? T.gst / T.cases : 0) + ' per case · no input credit on liquor, so it is cost')}
       ${tile('Transport / freight', '₹ ' + copN(T.tr), '₹ ' + copD(T.cases ? T.tr / T.cases : 0) + ' per case · from the purchase orders', T.tr ? '' : '#b3261e')}
       ${tile('Other charges', '₹ ' + copN(T.oth), '₹ ' + copD(T.cases ? T.oth / T.cases : 0) + ' per case · loading, permits, insurance… on the POs', T.oth ? '' : '#b3261e')}
+      ${R.basis!=='prod' ? tile(R.basis==='mkt' ? 'Marketing materials loaded' : 'Marketing, office, services & spares loaded', '₹ ' + copN(T.xt), '₹ ' + copD(T.cases ? T.xt / T.cases : 0) + ' per case · spread evenly over the period', '#8e24aa') : ''}
     </div>
     ${warn.length ? `<div class="msg" style="background:#fff8e6;border:1px solid #f0d9a0;font-size:12px;">${warn.map(w=>'⚠ '+w).join('<br>')}</div>` : ''}
     <div class="subtabs" style="margin:8px 0 10px;">${views.map(([k,l])=>`<button class="chip ${FD.cop.view===k?'on':''}" onclick="copView('${k}')">${l}</button>`).join('')}</div>
