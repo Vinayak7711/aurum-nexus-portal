@@ -3932,7 +3932,7 @@ async function open(){
 return { setMode, setView, xsize, segRender, reset, size, save, load, del, print, open, render };
 })();
 
-/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales · v183 distributor dashboard: salesman incentive given by Aurum (tab + overview card) · v184 Party Master: 👁 View for distributors, vendors, retailers · v185 Expense ledger: ✎ Edit and 🗑 on each line (DB expense_update) · v186 ✎ Edit from the Pending-approvals view and the PO viewer (po_edit) · v187 Distributor ledger: 👁 View on every line with Edit inside · v188 MMC ledger fits the screen, dd/mm/yyyy, 👁 View per line · v189 every ledger latest-first, dd/mm/yyyy · v190 TDS as a rupee amount on the expense form (expense_set_tds_amount) · v191 cost of production: production materials only (RM-store category), PO charges table fits · v192 cost basis: production only / + marketing / all purchases (RM-store categories) · v193 raw material only (blend-wise + case-wise as in RM store) / + marketing / all cost, with cost ladder · v194 wastage & losses line (blend losses from the blend-wise production report, filling loss, case materials above SKU standard) */
+/* v149 home cards shortened · v150 scheme slabs auto-order · v151 mailbox access = own mailbox / Director / handed over · v152 distributor dashboard nets cash & breakage discount · v153 PO list layout + dd/mm/yyyy · v154 MMC receipts edit/delete + distributor ledger in Accounting · v155 Outstanding tab at a glance · v156/v157 secondary sale: “Not as per the scheme” head · v158 distributor's salesman on the secondary sale · v159 retailer-wise report at a glance + entry search · v160 retailer × brand × SKU matrix · v161 matrix grouped FL-2 / FL-3 alphabetical; entries only on search, oldest first · v162 Sales team: company / distributor sales team · v163 per-case incentive (CSM) → Accounting approvals · v164 incentive tab: distributor filter, new salesmen asked for a rate, rates behind Edit · v165 retailer pick-list by distributor + search · v166 retailer sale in cases or loose bottles · v167 one entry per bill (SKU lines inside) · v168 names only in the entries list · v170 two schemes on one retailer bill · v171 reimbursements: one decision per retailer across schemes · v172 ₹ given set off against every scheme the retailer is entitled under; lifting under the name · v173 set-off and lifting per distributor · v174 retailers FL-2 then FL-3, alphabetical · v175 View entry from a claim: see / edit / delete the retailer-sale lines · v176 incentive month defaults to a month with bills; zero explained · v177 reimbursements month filter · v178 stock at counters: all / FL-2 / FL-3 / all distributors at a glance · v179 scheme month close in Pending approvals + settle approved ₹ against distributor outstanding · v180 deleting a sale line voids its decision and reverses its settlement (DB trigger) · v181 distributor dashboard: retailer-wise sales FL-2 then FL-3, free issue as entered, claim status · v182 overview: lifting this month / till date, stock on hand, retailer sales · v183 distributor dashboard: salesman incentive given by Aurum (tab + overview card) · v184 Party Master: 👁 View for distributors, vendors, retailers · v185 Expense ledger: ✎ Edit and 🗑 on each line (DB expense_update) · v186 ✎ Edit from the Pending-approvals view and the PO viewer (po_edit) · v187 Distributor ledger: 👁 View on every line with Edit inside · v188 MMC ledger fits the screen, dd/mm/yyyy, 👁 View per line · v189 every ledger latest-first, dd/mm/yyyy · v190 TDS as a rupee amount on the expense form (expense_set_tds_amount) · v191 cost of production: production materials only (RM-store category), PO charges table fits · v192 cost basis: production only / + marketing / all purchases (RM-store categories) · v193 raw material only (blend-wise + case-wise as in RM store) / + marketing / all cost, with cost ladder · v194 wastage & losses line (blend losses from the blend-wise production report, filling loss, case materials above SKU standard) · v195 bank ledger shows the MMC-ledger line on receipts from MMC + link an existing bank-in as receipt from MMC (link_entry_mmc_receipt) */
 /* ===== Scheme calculator (Financial Dashboard tab) — trade scheme slabs, Buzz incentive, budget and contribution.   v148
    Ported from the stand-alone "Aurum Spirits | Scheme Calculator"; the engine (eligibility, validation, calculation) is unchanged.
    Reads the ERP (approved bills, secondary sales, cost of production, scheme masters) on request; writes nothing back except its own named scenarios. */
@@ -12860,6 +12860,7 @@ async function acctTab(t){
       return;
     }
     if (sel === 'M:MMC' || sel === 'T:M:'){
+      if (window.__mmcJump){ window.__mmcJump = ''; let tries = 0; const t = setInterval(()=>{ const el = document.getElementById('mmc-basic-sec'); if (el || ++tries > 20){ clearInterval(t); if (el) el.scrollIntoView({behavior:'smooth',block:'start'}); } }, 300); }
       let qM = A.from('v_mmc_ledger').select('*');
       if (window.acLedFrom) qM = qM.gte('txn_date', window.acLedFrom);
       if (window.acLedTo) qM = qM.lte('txn_date', window.acLedTo);
@@ -12873,6 +12874,7 @@ async function acctTab(t){
       const bsLive = bsRows.filter(r=>r.status!=='REJECTED');
       const totDb = bsLive.filter(r=>r.kind==='DIST_BASIC'||r.kind==='DIST_ADVANCE').reduce((s,r)=>s+Number(r.amount),0);
       const totPa = bsLive.filter(r=>r.kind==='MMC_PAID_AURUM'||r.kind==='ADV_APPLIED').reduce((s,r)=>s+Number(r.amount),0);
+      const totPaOnly = bsLive.filter(r=>r.kind==='MMC_PAID_AURUM').reduce((s,r)=>s+Number(r.amount),0), totAdvAp = totPa - totPaOnly;   // v195: say what is MMC's money to Aurum and what is advances moved onto bills
       const totEx = exRows.reduce((s,r)=>s+Number(r.amount),0);
       const totVt = vtRows.reduce((s,r)=>s+Number(r.amount),0);
       let bal = 0;
@@ -12895,7 +12897,7 @@ async function acctTab(t){
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;"><div style="font-size:12px;color:#777">Paid to MMC (from our banks)</div><div style="font-size:19px;font-weight:700;color:#b3261e">₹ ${inr(totTo)}</div></div>
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;"><div style="font-size:12px;color:#777">Paid by MMC to vendors</div><div style="font-size:19px;font-weight:700;color:#1a7f37">₹ ${inr(totBy)}</div></div>
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;"><div style="font-size:12px;color:#777">Held by MMC (balance)</div><div style="font-size:19px;font-weight:700;color:${bal>=0?'#0b57d0':'#b3261e'}">₹ ${inr(bal)}</div>${pend?`<div style="font-size:11px;color:#b8860b">incl. ₹ ${inr(pend)} awaiting approval</div>`:''}</div>
-        <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;border:2px solid #0b57d0;"><div style="font-size:12px;color:#777">Basic account — net due from MMC</div><div style="font-size:19px;font-weight:700;">₹ ${inr(bsBal)}</div><div style="font-size:11px;color:#777">received ₹ ${inr(totDb)} − paid to Aurum ₹ ${inr(totPa)} · separate</div></div>
+        <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;border:2px solid #0b57d0;"><div style="font-size:12px;color:#777">Basic account — net due from MMC</div><div style="font-size:19px;font-weight:700;">₹ ${inr(bsBal)}</div><div style="font-size:11px;color:#777">received by MMC ₹ ${inr(totDb)} − paid to Aurum ₹ ${inr(totPaOnly)}${totAdvAp>0.005?' − advances applied to bills ₹ '+inr(totAdvAp):''} · <a href="#" onclick="event.preventDefault();document.getElementById('mmc-basic-sec').scrollIntoView({behavior:'smooth',block:'start'})">entries ↓</a></div></div>
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;border:2px solid #c9a227;"><div style="font-size:12px;color:#777">Excise account — paid by distributors to MMC</div><div style="font-size:19px;font-weight:700;">₹ ${inr(totEx)}</div><div style="font-size:11px;color:#777">not our money · not in the balance above</div></div>
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;border:2px solid #1a7f37;"><div style="font-size:12px;color:#777">VAT account — VAT paid by distributors to MMC</div><div style="font-size:19px;font-weight:700;">₹ ${inr(totVt)}</div><div style="font-size:11px;color:#777">not our money · not in the balance above</div></div>
       </div>
@@ -12904,7 +12906,7 @@ async function acctTab(t){
         <button class="btn ghost sm" onclick="acMmcPrint()">🖨 Print / save PDF</button>
       </div>
       <div id="ac-entry-form"></div>
-      <h4 class="sec" style="margin-top:12px;">MMC ledger · ${window.acLedFrom?schDMY(window.acLedFrom):'beginning'} → ${window.acLedTo?schDMY(window.acLedTo):'today'} · ${mm.length} entr${mm.length===1?'y':'ies'}</h4>
+      <h4 class="sec" style="margin-top:12px;">MMC ledger · ${window.acLedFrom?schDMY(window.acLedFrom):'beginning'} → ${window.acLedTo?schDMY(window.acLedTo):'today'} · ${mm.length} entr${mm.length===1?'y':'ies'} <span style="font-weight:normal;font-size:11.5px;color:#777;">— money Aurum sent to MMC and what MMC paid vendors with it. Receipts <i>from</i> MMC (basic collected from distributors) are in the <a href="#" onclick="event.preventDefault();document.getElementById('mmc-basic-sec').scrollIntoView({behavior:'smooth',block:'start'})">MMC basic account ↓</a></span></h4>
       <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:7%"><col style="width:9%"><col style="width:17%"><col style="width:13%"><col style="width:16%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:6%"><col style="width:5%"></colgroup><thead><tr><th>Date</th><th>No.</th><th>Entry</th><th>Vendor / PO</th><th>Bank · ref</th><th class="amount">Into MMC ₹</th><th class="amount">Paid out by MMC ₹</th><th class="amount">Held by MMC ₹</th><th>Status</th><th></th></tr></thead><tbody>
       ${mm.map((r,i)=>[r,i]).reverse().map(([r,i])=>`<tr style="${r.status==='REJECTED'?'opacity:.5;text-decoration:line-through;':''}"><td style="white-space:nowrap">${schDMY(r.txn_date)}</td><td><b>${esc(r.txn_no)}</b></td>` +
         `<td>${mmcKindLabel(r.kind)}${r.narration?'<br><span style="font-size:10.5px;color:#777">'+esc(r.narration)+'</span>':''}</td>` +
@@ -12918,7 +12920,7 @@ async function acctTab(t){
         || '<tr><td colspan="10" style="color:#777">Nothing routed through MMC in this date range yet. Record money paid to MMC from New Entry → Bank ledger entry (kind “Payment to MMC”).</td></tr>'}
       ${mm.length?`<tr style="font-weight:700;background:#faf6ea;"><td colspan="5">Total</td><td class="amount">${inr(totIn)}</td><td class="amount">${inr(totOut)}</td><td class="amount">${inr(bal)}</td><td colspan="2"></td></tr>`:''}
       </tbody></table></div>
-      <h4 class="sec" style="margin-top:14px;">MMC basic account — basic paid by distributors to MMC, and MMC's payments to Aurum · ${bsRows.length} entr${bsRows.length===1?'y':'ies'}</h4>
+      <h4 class="sec" id="mmc-basic-sec" style="margin-top:14px;">MMC basic account — basic paid by distributors to MMC, and MMC's payments to Aurum · ${bsRows.length} entr${bsRows.length===1?'y':'ies'}</h4>
       <p style="font-size:11.5px;color:#777;margin:-4px 0 8px;">Basic receipts are recorded on the sales order (after cash discount); MMC's payments to Aurum from New Entry → “Receipt from MMC”. The balance is the net due from MMC — kept separate from every other MMC account.</p>
       <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:7%"><col style="width:9%"><col style="width:15%"><col style="width:15%"><col style="width:18%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:5%"><col style="width:4%"></colgroup><thead><tr><th>Date</th><th>No.</th><th>Entry</th><th>Order / bank</th><th>Reference</th><th class="amount">Basic received by MMC ₹</th><th class="amount">Paid by MMC to Aurum ₹</th><th class="amount">Net due from MMC ₹</th><th>Status</th><th></th></tr></thead><tbody>
       ${bsRows.slice().reverse().map(r=>`<tr style="${r.status==='REJECTED'?'opacity:.5;text-decoration:line-through;':''}"><td style="white-space:nowrap">${schDMY(r.txn_date)}</td><td><b>${esc(r.txn_no)}</b></td><td>${mmcKindLabel(r.kind)}</td>` +
@@ -13017,13 +13019,21 @@ async function acctTab(t){
     let es = (all||[]).filter(e => isAllLed ? true : matchLed(e, sel));
     // which head each money-out entry is linked to (vendor / MMC / expense / salary / petty)
     const linkOf = {};
-    { const ids = es.filter(e=>e.direction==='OUT').map(e=>e.id);
+    { const ids = es.map(e=>e.id);   // v195: money-in entries too (receipts from MMC sit in the MMC basic account)
       for (let i = 0; i < ids.length; i += 200){
         const { data: lk } = await A.from('v_entry_links').select('*').in('entry_id', ids.slice(i, i+200));
         (lk||[]).forEach(l => { linkOf[l.entry_id] = l; });
       } }
     const linkHtml = e => {
-      const l = linkOf[e.id]; if (!l || e.direction !== 'OUT') return '';
+      const l = linkOf[e.id];
+      if (e.direction === 'IN'){   // v195: a receipt from MMC shows its MMC-ledger line; a bank-in from MMC that is not there yet can be linked
+        if (l && l.mmc_link) return '<div style="font-size:10.5px;color:#1a7f37;margin-top:2px;">🔗 🏭 MMC ledger ' + esc(l.mmc_link.split(';').map(x=>x.split('|')[0]).join(', ')) + ' — MMC paid Aurum · <a href="#" onclick="event.preventDefault();window.acLedType=\'M:\';window.acLedSel=\'M:MMC\';window.__mmcJump=\'basic\';acctTab(\'ledger\')">open the MMC basic account</a></div>';
+        const txt = ((e.payee||'') + ' ' + (e.narration||'')).toUpperCase();
+        if (e.kind === 'BANK_IN' && !e.staff_id && !e.party_id && e.status !== 'REJECTED' && /\bMMC\b/.test(txt) && !(l && (l.vendor_link||l.expense_link||l.salary_link||l.petty_link)))
+          return '<div style="font-size:10.5px;color:#b8860b;margin-top:2px;">⚠ not in the MMC ledger' + (canFinApprove() ? ` <button class="mini" style="padding:1px 7px;font-size:10.5px;" onclick="acLinkMmcReceipt('${e.id}')">🔗 Link as receipt from MMC</button>` : '') + '</div>';
+        return '';
+      }
+      if (!l) return '';
       const parts = [];
       if (l.mmc_link) parts.push('🏭 MMC ledger ' + esc(l.mmc_link.split(';').map(x=>x.split('|')[0]).join(', ')));
       if (l.vendor_link) parts.push('💳 Vendor: ' + esc(l.vendor_link.split(';').map(x=>x.split('|')[1]||'').join(', ')));
@@ -14056,6 +14066,17 @@ async function acLinkSave(id){
     res = await db.schema('acct').rpc('link_entry_expense', { p_entry: id, p_category: cat, p_dept: $('lk-dept').value || null, p_payee: ev ? ev.name : null, p_desc: note });
     if (!res.error && ev && res.data){ const r2 = await db.schema('acct').rpc('expense_set_vendor', { p_exp: res.data, p_vendor: ev.id }); if (r2.error) alert('Linked under ' + cat + ', but the vendor could not be noted on it: ' + r2.error.message); } }
   if (res.error){ say('lk-msg','Could not link: '+res.error.message,false); return; }
+  acctTab('ledger');
+}
+/* v195: put an existing bank-in from MMC into the MMC basic account (MMC paid Aurum) without re-entering it */
+async function acLinkMmcReceipt(id){
+  if (!canFinApprove()){ alert('Only the Director or the approving authority can link entries.'); return; }
+  const { data: e } = await db.schema('acct').from('v_entries').select('*').eq('id', id).single();
+  if (!e){ alert('Could not open that entry.'); return; }
+  if (!confirm('Put ' + e.entry_no + ' · ₹ ' + inr(e.amount) + ' · ' + schDMY(e.entry_date) + ' into the MMC ledger as “MMC paid Aurum” (basic collected from distributors)?\n\nThe bank entry stays exactly as it is; the MMC basic account gets a matching line and the net due from MMC comes down by this amount.')) return;
+  const { error } = await db.schema('acct').rpc('link_entry_mmc_receipt', { p_entry: id, p_note: null });
+  if (error){ alert('Could not link: ' + error.message); return; }
+  alert('Linked — ' + e.entry_no + ' now shows in the MMC basic account.');
   acctTab('ledger');
 }
 async function acMmcUnlink(id, no){
