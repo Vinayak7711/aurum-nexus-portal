@@ -2826,20 +2826,29 @@ function copRender(){
   const pc = v => T.cases > 0 ? v / T.cases : 0;
   const othLoad = ld('OFFICE') + ld('SERVICES') + ld('SPARES');
   const rmPc = pc(T.rm), mktPc = pc(ld('MARKETING')), prodPc = pc(T.oh + T.ch), othPc = pc(othLoad);
-  const step = (lbl, amt, perCase, on, color, sub) => `<div style="flex:1 1 150px;min-width:140px;border:1px solid ${on?color:'#e5e1d6'};border-radius:10px;padding:8px 10px;background:${on?'#fff':'#faf9f6'};opacity:${on?1:.6};">
-        <div style="font-size:11px;color:#666;">${lbl}</div><div style="font-size:16px;font-weight:700;color:${on?color:'#888'};">₹ ${copD(perCase)} <span style="font-size:10.5px;font-weight:400;color:#888;">/ case</span></div>
-        <div style="font-size:10.5px;color:#888;">₹ ${copN(amt)} in the period${sub?' · '+sub:''}</div></div>`;
-  const arrow = '<div style="align-self:center;color:#aaa;font-size:16px;padding:0 2px;">+</div>';
-  const eq = (lbl, perCase, color) => `<div style="align-self:center;display:flex;align-items:center;gap:6px;padding:0 4px;"><span style="color:#aaa;font-size:16px;">=</span><div style="border-radius:10px;padding:8px 12px;background:${color};color:#fff;"><div style="font-size:10.5px;opacity:.85;">${lbl}</div><div style="font-size:16px;font-weight:700;">₹ ${copD(perCase)} <span style="font-size:10.5px;font-weight:400;opacity:.85;">/ case</span></div></div></div>`;
+  const lrow = (icon, lbl, perCase, amt, sub, kind, key) => { const isRes = kind === 'res'; const sel = key && key === R.basis;
+    const col = key === 'rm' ? '#1a4d8f' : key === 'mkt' ? '#8e24aa' : key === 'all' ? '#b26a00' : '#333';
+    return `<tr style="${isRes ? 'background:' + (sel ? col : '#f3f1ea') + ';color:' + (sel ? '#fff' : col) + ';font-weight:700;' : ''}${key ? 'cursor:pointer;' : ''}" ${key ? `onclick="copBasis('${key}')" title="Show the cost of production on this basis"` : ''}>
+      <td style="padding:5px 8px;white-space:nowrap;">${isRes ? '= ' : '+ '}${icon} ${lbl}${sub ? ` <span style="font-size:10px;font-weight:400;opacity:.75;">· ${sub}</span>` : ''}</td>
+      <td class="amount" style="padding:5px 8px;white-space:nowrap;font-size:${isRes?'14px':'12px'};">₹ ${copD(perCase)}<span style="font-size:10px;font-weight:400;opacity:.75;"> / case</span></td>
+      <td class="amount" style="padding:5px 8px;white-space:nowrap;font-size:11px;${isRes?'':'color:#777;'}">₹ ${copN(amt)}</td>
+      <td style="padding:5px 8px;white-space:nowrap;font-size:10.5px;">${isRes ? (sel ? '◀ showing' : '<span style="opacity:.7;">click to show</span>') : ''}</td></tr>`; };
+  const ladder = `<table style="border-collapse:collapse;font-size:12px;min-width:430px;width:100%;max-width:980px;"><tbody>
+      ${lrow('🧴','Blend-wise RM', pc(T.blend), T.blend, 'ENA, flavours, additives', 'part').replace('+ ','&nbsp;&nbsp; ')}
+      ${lrow('📦','Case-wise RM', pc(T.pack), T.pack, 'bottles, caps, labels, cartons', 'part')}
+      ${T.none > 0.5 ? lrow('❓','Consumables not yet sorted', pc(T.none), T.none, 'set case-wise / blend-wise in RM store', 'part') : ''}
+      ${lrow('🧪','Raw material', rmPc, T.rm, '', 'res', 'rm')}
+      ${lrow('📣','Marketing purchases', mktPc, ld('MARKETING'), ldn('MARKETING') + ' PO line' + (ldn('MARKETING')===1?'':'s') + ' · spread per case', 'part')}
+      ${lrow('📣','Raw material + marketing', rmPc + mktPc, T.rm + ld('MARKETING'), '', 'res', 'mkt')}
+      ${lrow('🏭','Production overheads + bottling charge', prodPc, T.oh + T.ch, 'dept “Production / MMC” + ₹/case bottling', 'part')}
+      ${lrow('🏢','Office, services & spares purchases', othPc, othLoad, ldn('OFFICE') + ' · ' + ldn('SERVICES') + ' · ' + ldn('SPARES') + ' PO lines · spread per case', 'part')}
+      ${lrow('🏭','All-in cost of production', rmPc + mktPc + prodPc + othPc, T.rm + ld('MARKETING') + T.oh + T.ch + othLoad, '', 'res', 'all')}
+    </tbody></table>`;
   const basisBar = `<div class="card" style="padding:10px 12px;margin-bottom:10px;border-left:4px solid #1a4d8f;">
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><div style="font-size:12px;font-weight:700;color:#1c2455;">Cost basis — raw material as sorted in the RM store, then what is loaded on top</div>
-        <span style="display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;background:#fff;gap:2px;">${basisChip('rm','🧪 Raw material only','Blend-wise + case-wise raw material actually consumed, at the latest PO landed rate — nothing else')}${basisChip('mkt','📣 Raw material + marketing','Raw material plus every Marketing-category purchase of the period, spread evenly per case')}${basisChip('all','🏭 All cost','Raw material + production-dept overheads + bottling charge + marketing, office, services and spares purchases of the period')}</span>
-        <span style="margin-left:auto;font-size:11.5px;color:#555;">Showing <b style="color:#1a4d8f;">${copBasisLabel(R.basis)}</b> — ₹ ${copD(T.perCase)} per case · ₹ ${copN(T.total)}</span></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;align-items:stretch;">
-        ${step('🧴 Blend-wise RM', T.blend, pc(T.blend), true, '#1a4d8f', 'ENA, flavours, additives')}${arrow}${step('📦 Case-wise RM', T.pack, pc(T.pack), true, '#1a4d8f', 'bottles, caps, labels, cartons')}${T.none > 0.5 ? arrow + step('❓ Consumables not yet sorted', T.none, pc(T.none), true, '#b3261e', 'set case-wise / blend-wise in RM store') : ''}${eq('Raw material', rmPc, '#1a4d8f')}
-        ${arrow}${step('📣 Marketing purchases', ld('MARKETING'), mktPc, R.basis!=='rm', '#8e24aa', ldn('MARKETING') + ' PO line' + (ldn('MARKETING')===1?'':'s'))}${R.basis==='mkt' ? eq('Raw material + marketing', rmPc + mktPc, '#8e24aa') : ''}
-        ${arrow}${step('🏭 Production overheads + bottling charge', T.oh + T.ch, prodPc, R.basis==='all', '#b26a00', 'dept “Production / MMC” + ₹/case bottling')}${arrow}${step('🏢 Office, services & spares purchases', othLoad, othPc, R.basis==='all', '#b26a00', ldn('OFFICE') + ' · ' + ldn('SERVICES') + ' · ' + ldn('SPARES') + ' PO lines')}${eq('All-in cost', rmPc + mktPc + prodPc + othPc, '#b26a00')}
-      </div>
+        <span style="display:inline-flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:999px;padding:3px;background:#fff;gap:2px;">${basisChip('rm','🧪 Raw material only','Blend-wise + case-wise raw material actually consumed, at the latest PO landed rate — nothing else')}${basisChip('mkt','📣 Raw material + marketing','Raw material plus every Marketing-category purchase of the period, spread evenly per case')}${basisChip('all','🏭 All cost','Raw material + production-dept overheads + bottling charge + marketing, office, services and spares purchases of the period')}</span>
+        <span style="margin-left:auto;font-size:12px;color:#333;">Showing <b style="color:${R.basis==='rm'?'#1a4d8f':R.basis==='mkt'?'#8e24aa':'#b26a00'};">${copBasisLabel(R.basis)}</b> — <b>₹ ${copD(T.perCase)} per case</b> · ₹ ${copN(T.total)} for ${copN(T.cases)} cases</span></div>
+      <div style="margin-top:8px;overflow-x:auto;">${ladder}</div>
       <div style="font-size:11px;color:#777;margin-top:6px;">Raw material = only what the batches and blends actually consumed, valued at the latest PO landed rate (basic + GST + transport + other, shared by value) and split exactly as the RM store sorts <i>Consumable</i> items: blend-wise and case-wise. Marketing, office, services and spares are taken as bought (PO date inside the chosen months; cancelled and unapproved POs left out) and spread evenly over every case produced. Change an item's category or sub-category in the RM store and it moves between these groups on refresh.</div></div>`;
   const warn = [];
   if (R.unpricedItems.length) warn.push(`<b>${R.unpricedItems.length} material${R.unpricedItems.length===1?' has':'s have'} no purchase order yet</b>, so their cost is counted as ₹ 0: ${R.unpricedItems.map(x=>esc(x.code)).join(', ')} — raise or price the PO in Purchase and this tab picks it up.`);
