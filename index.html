@@ -12860,7 +12860,7 @@ async function acctTab(t){
       return;
     }
     if (sel === 'M:MMC' || sel === 'T:M:'){
-      if (window.__mmcJump){ window.__mmcJump = ''; let tries = 0; const t = setInterval(()=>{ const el = document.getElementById('mmc-basic-sec'); if (el || ++tries > 20){ clearInterval(t); if (el) el.scrollIntoView({behavior:'smooth',block:'start'}); } }, 300); }
+      if (window.__mmcJump){ window.__mmcJump = ''; let tries = 0; const t = setInterval(()=>{ const el = document.getElementById('mmc-basic-sec'); if (el || ++tries > 20){ clearInterval(t); if (el) mmcJumpBasic(); } }, 300); }
       let qM = A.from('v_mmc_ledger').select('*');
       if (window.acLedFrom) qM = qM.gte('txn_date', window.acLedFrom);
       if (window.acLedTo) qM = qM.lte('txn_date', window.acLedTo);
@@ -12897,7 +12897,7 @@ async function acctTab(t){
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;"><div style="font-size:12px;color:#777">Paid to MMC (from our banks)</div><div style="font-size:19px;font-weight:700;color:#b3261e">₹ ${inr(totTo)}</div></div>
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;"><div style="font-size:12px;color:#777">Paid by MMC to vendors</div><div style="font-size:19px;font-weight:700;color:#1a7f37">₹ ${inr(totBy)}</div></div>
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;"><div style="font-size:12px;color:#777">Held by MMC (balance)</div><div style="font-size:19px;font-weight:700;color:${bal>=0?'#0b57d0':'#b3261e'}">₹ ${inr(bal)}</div>${pend?`<div style="font-size:11px;color:#b8860b">incl. ₹ ${inr(pend)} awaiting approval</div>`:''}</div>
-        <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;border:2px solid #0b57d0;"><div style="font-size:12px;color:#777">Basic account — net due from MMC</div><div style="font-size:19px;font-weight:700;">₹ ${inr(bsBal)}</div><div style="font-size:11px;color:#777">received by MMC ₹ ${inr(totDb)} − paid to Aurum ₹ ${inr(totPaOnly)}${totAdvAp>0.005?' − advances applied to bills ₹ '+inr(totAdvAp):''} · <a href="#" onclick="event.preventDefault();document.getElementById('mmc-basic-sec').scrollIntoView({behavior:'smooth',block:'start'})">entries ↓</a></div></div>
+        <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;border:2px solid #0b57d0;"><div style="font-size:12px;color:#777">Basic account — net due from MMC</div><div style="font-size:19px;font-weight:700;">₹ ${inr(bsBal)}</div><div style="font-size:11px;color:#777">received by MMC ₹ ${inr(totDb)} − paid to Aurum ₹ ${inr(totPaOnly)}${totAdvAp>0.005?' − advances applied to bills ₹ '+inr(totAdvAp):''} · <a href="#" onclick="event.preventDefault();mmcJumpBasic()">entries ↓</a></div></div>
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;border:2px solid #c9a227;"><div style="font-size:12px;color:#777">Excise account — paid by distributors to MMC</div><div style="font-size:19px;font-weight:700;">₹ ${inr(totEx)}</div><div style="font-size:11px;color:#777">not our money · not in the balance above</div></div>
         <div class="card" style="flex:1;min-width:150px;text-align:center;padding:12px;border:2px solid #1a7f37;"><div style="font-size:12px;color:#777">VAT account — VAT paid by distributors to MMC</div><div style="font-size:19px;font-weight:700;">₹ ${inr(totVt)}</div><div style="font-size:11px;color:#777">not our money · not in the balance above</div></div>
       </div>
@@ -12906,7 +12906,7 @@ async function acctTab(t){
         <button class="btn ghost sm" onclick="acMmcPrint()">🖨 Print / save PDF</button>
       </div>
       <div id="ac-entry-form"></div>
-      <h4 class="sec" style="margin-top:12px;">MMC ledger · ${window.acLedFrom?schDMY(window.acLedFrom):'beginning'} → ${window.acLedTo?schDMY(window.acLedTo):'today'} · ${mm.length} entr${mm.length===1?'y':'ies'} <span style="font-weight:normal;font-size:11.5px;color:#777;">— money Aurum sent to MMC and what MMC paid vendors with it. Receipts <i>from</i> MMC (basic collected from distributors) are in the <a href="#" onclick="event.preventDefault();document.getElementById('mmc-basic-sec').scrollIntoView({behavior:'smooth',block:'start'})">MMC basic account ↓</a></span></h4>
+      <h4 class="sec" style="margin-top:12px;">MMC ledger · ${window.acLedFrom?schDMY(window.acLedFrom):'beginning'} → ${window.acLedTo?schDMY(window.acLedTo):'today'} · ${mm.length} entr${mm.length===1?'y':'ies'} <span style="font-weight:normal;font-size:11.5px;color:#777;">— money Aurum sent to MMC and what MMC paid vendors with it. Receipts <i>from</i> MMC (basic collected from distributors) are in the <a href="#" onclick="event.preventDefault();mmcJumpBasic()">MMC basic account ↓</a></span></h4>
       <div class="table-scroll"><table class="mkt-fit"><colgroup><col style="width:7%"><col style="width:9%"><col style="width:17%"><col style="width:13%"><col style="width:16%"><col style="width:9%"><col style="width:9%"><col style="width:9%"><col style="width:6%"><col style="width:5%"></colgroup><thead><tr><th>Date</th><th>No.</th><th>Entry</th><th>Vendor / PO</th><th>Bank · ref</th><th class="amount">Into MMC ₹</th><th class="amount">Paid out by MMC ₹</th><th class="amount">Held by MMC ₹</th><th>Status</th><th></th></tr></thead><tbody>
       ${mm.map((r,i)=>[r,i]).reverse().map(([r,i])=>`<tr style="${r.status==='REJECTED'?'opacity:.5;text-decoration:line-through;':''}"><td style="white-space:nowrap">${schDMY(r.txn_date)}</td><td><b>${esc(r.txn_no)}</b></td>` +
         `<td>${mmcKindLabel(r.kind)}${r.narration?'<br><span style="font-size:10.5px;color:#777">'+esc(r.narration)+'</span>':''}</td>` +
@@ -14068,6 +14068,7 @@ async function acLinkSave(id){
   if (res.error){ say('lk-msg','Could not link: '+res.error.message,false); return; }
   acctTab('ledger');
 }
+function mmcJumpBasic(){ const el = document.getElementById('mmc-basic-sec'); if (!el) return; window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 110, behavior: 'smooth' }); }
 /* v195: put an existing bank-in from MMC into the MMC basic account (MMC paid Aurum) without re-entering it */
 async function acLinkMmcReceipt(id){
   if (!canFinApprove()){ alert('Only the Director or the approving authority can link entries.'); return; }
