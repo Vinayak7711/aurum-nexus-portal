@@ -14096,6 +14096,7 @@ async function acMmcUnlink(id, no){
 /* v188: one MMC-ledger line at a glance, with the actions that apply to it */
 function acMmcView(i){
   const r = (window.__mmcRows||[])[i]; if (!r) return;
+  { const j = (window.__mmcBsRows||[]).findIndex(x=>x.id===r.id); if (j >= 0) return acMmcBasicView(j); }   // v198: basic-account lines open the view that can edit them
   const rows = [['Date', schDMY(r.txn_date)], ['No.', '<b>'+esc(r.txn_no)+'</b>'], ['Entry', mmcKindLabel(r.kind)],
     r.vendor_name ? ['Vendor', esc(r.vendor_name)] : null, r.po_no ? ['Purchase order', esc(r.po_no)] : null,
     r.so_no ? ['Sales order', esc(r.so_no) + (r.party_name ? ' · ' + esc(r.party_name) : '')] : null,
